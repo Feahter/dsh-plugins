@@ -222,9 +222,53 @@ node ~/.dsh/skills/plugin-release/scripts/publish-index.mjs --root . --check   #
 
 ---
 
-## 10. 待拍板
+## 10. 已定（2026-12-07）
 
-1. **名字**：Browser Takeover / 接管浏览器（推荐）还是 `browser-helm`？
-2. **扩展身份**：沿用上游公钥（ID 不变、与上游共用身份）还是生成自己的 key（推荐换）？
-3. **分发**：V1 只做「手动加载扩展」，还是同时准备 Chrome Web Store 上架？
-4. **是否回馈上游**：改动只留在本仓库，还是给 ChromeHelm 提 PR？（建议先在本仓库稳定，再挑通用部分回馈）
+| # | 决策 | 结果 |
+| --- | --- | --- |
+| 1 | 名字 | **Browser Takeover / 接管浏览器**，包名 `dsh-browser-takeover`，目录 `plugins/browser-takeover` |
+| 2 | 扩展身份 | **生成自己的 RSA 公钥**（不再沿用上游）。扩展 ID：`faphpoegpfdnamcolmggameiblbofdfm`；私钥只在本机 `~/.dsh/browser-takeover-keys/extension-key.pem`（0600，**不进仓库**） |
+| 3 | 分发 | 两条腿：V1 先手动加载；同步准备 Chrome Web Store（清单见 §11） |
+| 4 | 回馈上游 | 先在本仓库稳定，M3 之后再挑通用部分（帧路由修复、macOS 测试）给 ChromeHelm 提 PR |
+
+**由此产生的改动**：`extension/manifest.json` 的 `key` 换成新公钥；`shared.mjs` 的 `EXTENSION_ID` 换成上面的 ID；`HOST_NAME` 改为 `com.feahter.browser_takeover`；宿主与凭据目录从 `~/.chrome-agent-bridge` 改为 `~/.dsh/browser-takeover/`，避免与已装的上游 ChromeHelm 互相抢占锁与端口。
+
+---
+
+## 11. Chrome Web Store 准备清单
+
+上架是**公开发布**，必须单独确认；下面是物料与流程，代码侧只需保证 `manifest.json` 可打包。
+
+**代码侧**
+- [x] 自己的 RSA 公钥（CWS 会重签并分配新 ID，公钥仅本地开发用）
+- [ ] `manifest.json` 只声明实际用到的权限：`tabs, tabGroups, scripting, nativeMessaging, debugger, storage, webNavigation, alarms` + `host_permissions: http/https`
+- [ ] 去掉 `key` 字段后再打包（商店构建不带 key，ID 由商店分配）
+- [ ] 权限用途逐条写成商店文案（每项一句话，见下）
+
+**商店物料**
+- [ ] 图标：128×128 PNG（商店用）+ 小图标 16/32/48
+- [ ] 截图：1280×800 至少 1 张（后台窗口干活 + 胶囊接管各一张）
+- [ ] 视频（可选）：30 秒「安装 → 开页 → 接管」
+- [ ] 隐私说明：**收集的数据：无**；所有请求只在 `127.0.0.1`，不向任何服务器发送页面内容
+- [ ] 单一用途声明：「在用户授权下操作其本机 Chrome 完成网页任务」
+- [ ] 权限理由：
+  - `debugger`：仅在截图/原生输入时临时附加，用完立即 detach
+  - `nativeMessaging`：与本机 DSH 进程通信，不连接外网
+  - `host_permissions`：用户指定站点上的 DOM 读取与交互
+- [ ] 审核账号：给审核员一份「不装 DSH 也能验证扩展可加载」的说明（扩展在无宿主时应显示未连接，不报错）
+
+**流程**
+1. 注册开发者账号（一次性 $5）→ 2. 打包 zip（`npm run pack` 待加）→ 3. 填商店条目 → 4. 提交审核（首次 1–3 工作日）→ 5. 通过后把商店 ID 写回 `shared.mjs` 与 native host manifest 的 `allowed_origins`
+
+> 注意：商店版与解压版的扩展 ID 不同，`allowed_origins` 必须同时包含两个 ID，否则装了商店版连不上宿主。
+
+---
+
+## 12. 实施顺序（修订）
+
+原 M1「骨架 + status」与上架耦合太紧（只有 status 的插件上市场没有意义），调整为：
+
+1. **M1a（本次）**：插件宿主半边 —— `index.js` + `lib/bridge.mjs` + `lib/helpers.mjs` + `runner-worker.mjs` + `icon.svg` + `README.md` + `.verify-host.mjs`（用假 bridge 测试）。**不写 `package.json`**，避免插件计数先于功能上线。
+2. **M1b**：vendor 扩展与宿主（换 key、换目录、写安装器），手动加载扩展后跑通 `browser_status`。
+3. **M2**：`browser_run` 端到端 + 审计 + allowlist，补 `package.json` 并一次性上架（index / 双语 README 表 / llms.txt）。
+4. **M3**：CWS 物料与提交。
