@@ -238,7 +238,7 @@
       <li>Replaces the built-in dictation button instead of sitting next to it: it registers at <code>conversation.input.activity</code> with <code>priority: -1</code>.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.4.0</code></span>
+      <span><b>Version</b> <code>0.4.1</code></span>
       <span><b>Data</b> browser <code>localStorage</code> key <code>dsh.realtime-voice.settings.v2</code>; no on-disk data directory</span>
       <span><b>Status</b> superseded by Voice companion ≥0.4.0</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/realtime-voice">plugins/realtime-voice</a></span>
@@ -257,7 +257,7 @@
       <li>A task view draws one spoken task as a node chain — heard, dispatched, every tool call and reply, delivered — refreshing every 1.6 s and freezing into a snapshot when the task ends.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.7.0</code></span>
+      <span><b>Version</b> <code>0.7.1</code></span>
       <span><b>Data</b> browser <code>localStorage</code> (<code>dsh.voice-companion.themes</code>, <code>.face</code>, <code>.pos</code>, <code>.hotkey</code>); task records live in Host memory and clear on restart</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/voice-companion">plugins/voice-companion</a></span>
     </p>
@@ -277,7 +277,7 @@
       <li>The Host half holds the API key and drives <code>sessionController</code>; the browser half records, shows the HUD and speaks, so the key never reaches the page.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.2.0</code></span>
+      <span><b>Version</b> <code>0.2.1</code></span>
       <span><b>Data</b> hotkey override in <code>localStorage['dsh.voice-control.hotkey']</code>; no on-disk data directory</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/voice-control">plugins/voice-control</a></span>
     </p>
@@ -295,7 +295,7 @@
       <li>The panel and the tools share one implementation, so an issue created by a tool call shows up in the panel without a refresh.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>1.2.0</code></span>
+      <span><b>Version</b> <code>1.2.1</code></span>
       <span><b>Data</b> no data directory — credentials come from <code>gh auth login</code> or <code>GH_TOKEN</code> / <code>GITHUB_TOKEN</code></span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/github-manager">plugins/github-manager</a></span>
     </p>
@@ -314,7 +314,7 @@
       <li>0.5.0 cut the resident tool surface from eleven tools to three, shrinking the tool catalog from 7352 B to 5231 B — context you pay for every step.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.5.0</code></span>
+      <span><b>Version</b> <code>0.5.1</code></span>
       <span><b>Data</b> <code>~/.dsh/archive-rsi/</code></span>
       <span><b>Requires</b> Node ≥ 22.15</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/archive-rsi">plugins/archive-rsi</a></span>
@@ -333,7 +333,7 @@
       <li>Four <code>dsh360_*</code> tools take a <code>surface</code> parameter (<code>skills</code>, <code>agents</code> or <code>both</code>); every write is backed up and undoable.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.3.0</code></span>
+      <span><b>Version</b> <code>0.3.1</code></span>
       <span><b>Data</b> <code>~/.dsh/dsh-360/</code> (backups, reports, state, cache)</span>
       <span><b>Requires</b> Node ≥ 22.15</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/dsh-360">plugins/dsh-360</a></span>
@@ -353,7 +353,7 @@
       <li>Agent tools <code>mind_canvas_read</code> (outline plus stats) and <code>mind_canvas_add</code> (branch a node by text match) let the model work on the same map.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.4.0</code></span>
+      <span><b>Version</b> <code>0.4.1</code></span>
       <span><b>Data</b> <code>~/.dsh/mind-canvas/state.json</code></span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/mind-canvas">plugins/mind-canvas</a></span>
     </p>
@@ -372,7 +372,7 @@
       <li>Pack a collection into one readable block when a whole topic has to be loaded at once.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.3.1</code></span>
+      <span><b>Version</b> <code>0.3.2</code></span>
       <span><b>Data</b> <code>~/.dsh/context-lib/</code> (index.json, notes, blobs, cached thumbnails)</span>
       <span><b>Requires</b> macOS for previews</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/context-lib">plugins/context-lib</a></span>
@@ -392,7 +392,7 @@
       <li>A failed ledger write is reported in the run report instead of being silently swallowed.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>1.1.0</code></span>
+      <span><b>Version</b> <code>1.1.1</code></span>
       <span><b>Data</b> <code>~/.dsh/task-ledger/</code> (state.json, task.json, JSONL logs)</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/task-ledger">plugins/task-ledger</a></span>
     </p>
@@ -447,7 +447,7 @@
       <li><code>novel_*</code> tools activate per session, so a session that is not writing a novel carries zero resident tokens.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.9.0</code></span>
+      <span><b>Version</b> <code>0.9.1</code></span>
       <span><b>Data</b> <code>~/.dsh/novel-forge/</code>; projects export to Markdown or EPUB</span>
       <span><b>Requires</b> a configured model</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/novel-forge">plugins/novel-forge</a></span>
