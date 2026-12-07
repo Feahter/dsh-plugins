@@ -2075,6 +2075,21 @@ function createAvatar(options = {}) {
   actions.appendChild(endButton);
   actions.appendChild(receipt);
 
+  const PKG = 'dsh-voice-companion';
+
+  function openInPluginCenter() {
+    const ctx = typeof runtime !== 'undefined' && runtime ? runtime.ctx : null;
+    if (!ctx || typeof ctx.get !== 'function') return false;
+    try {
+      const nav = ctx.get('pluginNavigation');
+      if (nav && typeof nav.openBundle === 'function') {
+        nav.openBundle(PKG);
+        return true;
+      }
+    } catch (_error) {}
+    return false;
+  }
+
   const versionLink = element(doc, 'a', {
     class: 'vc-version',
     href: 'https://github.com/Feahter/dsh-plugins',
@@ -2088,6 +2103,10 @@ function createAvatar(options = {}) {
   const versionNumber = element(doc, 'span', { class: 'vc-version-number' });
   versionLink.appendChild(versionLabel);
   versionLink.appendChild(versionNumber);
+  versionLink.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (openInPluginCenter()) event.preventDefault();
+  });
 
   const micNote = element(doc, 'div', {
     class: 'vc-mic-note',
@@ -6655,6 +6674,7 @@ const THEME_ACTIVE_KEY = 'dsh.voice-companion.theme.active';
 const MIC_INTRO_KEY = 'dsh.voice-companion.mic-intro';
 const MIC_DEFAULT_NOTE = '麦克风仅在本机识别，音频不出机器 · Mic audio stays on this device.';
 const FILLERS = ['嗯，我看一下。', '好呀。', '我在呢。'];
+let runtime = null;
 
 function storedValue(key) {
   try {
@@ -6768,7 +6788,8 @@ async function requestJson(path, options, timeoutMs) {
 }
 
 function apply(ctx) {
-  const runtime = {
+  runtime = {
+    ctx,
     avatar: null,
     engine: null,
     dictation: null,

@@ -22,6 +22,8 @@ const MIC_DEFAULT_NOTE = '麦克风仅在本机识别，音频不出机器 · Mi
 // Pre-synthesised so the first 0.9 s after the user stops talking is never dead air:
 // the filler starts playing while the model is still thinking.
 const FILLERS = ['嗯，我看一下。', '好呀。', '我在呢。'];
+// apply() 时把 ctx 挂到这里；avatar.js 的版本徽标点击时从它拿 pluginNavigation。
+let runtime = null;
 
 function storedValue(key) {
   try {
@@ -138,7 +140,8 @@ async function requestJson(path, options, timeoutMs) {
 }
 
 function apply(ctx) {
-  const runtime = {
+  runtime = {
+    ctx,
     avatar: null,
     engine: null,
     dictation: null,

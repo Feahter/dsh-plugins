@@ -261,7 +261,7 @@ test('GET /version exposes the version-check payload', async () => {
   const versionChecker = {
     check: async ({ refresh }) => ({
       plugin: 'dsh-voice-companion',
-      current: '0.7.0',
+      current: '0.7.1',
       latest: '0.4.3',
       updateAvailable: true,
       homepage: 'https://example.test/voice-companion',
@@ -287,7 +287,7 @@ test('GET /health exposes providers, voices, key state and tracked tasks', async
   })
   assert.equal(response.status, 200)
   assert.equal(response.json.ok, true)
-  assert.equal(response.json.version, '0.7.0')
+  assert.equal(response.json.version, '0.7.1')
   assert.deepEqual(response.json.tts.voices, ['stella', 'tide'])
   assert.equal(response.json.tts.apiKeyConfigured, true)
   assert.deepEqual(response.json.asr.providers, ['sensevoice', 'parakeet'])

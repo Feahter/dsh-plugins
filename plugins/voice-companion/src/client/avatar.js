@@ -467,6 +467,25 @@ export function createAvatar(options = {}) {
   actions.appendChild(receipt);
 
   // 版本徽标：只在宿主说有新版本时显示，默认完全隐藏（面板本身很窄）。
+  // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
+  const PKG = 'dsh-voice-companion';
+
+  // 「新版本」徽标点击：优先跳到插件中心里本插件的详情页，由插件中心完成
+  // 下载与安装；拿不到 pluginNavigation（旧版核心）时退回 href 主页。
+  function openInPluginCenter() {
+    // avatar.js 也能被 node 测试单独 import，那里没有 index.js 的 runtime。
+    const ctx = typeof runtime !== 'undefined' && runtime ? runtime.ctx : null;
+    if (!ctx || typeof ctx.get !== 'function') return false;
+    try {
+      const nav = ctx.get('pluginNavigation');
+      if (nav && typeof nav.openBundle === 'function') {
+        nav.openBundle(PKG);
+        return true;
+      }
+    } catch (_error) {}
+    return false;
+  }
+
   const versionLink = element(doc, 'a', {
     class: 'vc-version',
     href: 'https://github.com/Feahter/dsh-plugins',
@@ -480,6 +499,10 @@ export function createAvatar(options = {}) {
   const versionNumber = element(doc, 'span', { class: 'vc-version-number' });
   versionLink.appendChild(versionLabel);
   versionLink.appendChild(versionNumber);
+  versionLink.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (openInPluginCenter()) event.preventDefault();
+  });
 
   // Why the microphone is needed, always visible before the first permission
   // prompt. A denied/busy/unavailable mic turns this into the notice below.
