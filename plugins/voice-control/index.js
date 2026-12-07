@@ -11,6 +11,7 @@
  * way the realtime-voice plugin already does on this profile.
  */
 
+import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -22,6 +23,8 @@ import { createSpeechSynthesizer, readApiKeyFromConfig, VOICES } from './host/tt
 import { createVersionChecker, createVersionRoute } from './version-check.js'
 
 export const name = 'dsh-voice-control'
+// /health 报的版本号直接读 package.json：手写常量在发版时总会漏改（0.2.0 时还停在 0.1.0）。
+const PKG_VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 
 /** Route prefix. Must match the client half. */
 export const ROUTE_PREFIX = '/api/voice-control'
@@ -108,7 +111,7 @@ export function apply(ctx) {
           return {
             body: {
               ok: true,
-              version: '0.1.0',
+              version: PKG_VERSION,
               tts: { voices: [...VOICES], apiKeyConfigured: (await getApiKey()) !== undefined },
               asr: { providers: asrProviderIds() },
               sessions: { available: sessionError === undefined, count: sessionCount, error: sessionError },

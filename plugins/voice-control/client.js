@@ -5,6 +5,8 @@ window.__ModuleLoader__.load({
 
     // ---------------------------------------------------------------- constants
 
+    // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
+    const PKG = 'dsh-voice-control';
     const ROUTE_PREFIX = '/api/voice-control';
     const PLAN_PATH = ROUTE_PREFIX + '/plan';
     const DISPATCH_PATH = ROUTE_PREFIX + '/dispatch';
@@ -783,7 +785,21 @@ window.__ModuleLoader__.load({
       return { label: 'Update', tip: 'Update {version} is available — click to update on the plugin page' };
     }
 
-    /** 有新版本时在右下角挂一个「新版本 ↑ vX.Y.Z」，点击打开插件页；否则什么都不渲染。 */
+    // 有新版本时在右下角挂一个「新版本 ↑ vX.Y.Z」，点击跳到插件中心里本插件的
+    // 详情页，更新由插件中心完成；拿不到 pluginNavigation（旧版核心）时退回 href 主页。
+    function openInPluginCenter() {
+      const ctx = runtime && runtime.ctx;
+      if (!ctx || typeof ctx.get !== 'function') return false;
+      try {
+        const nav = ctx.get('pluginNavigation');
+        if (nav && typeof nav.openBundle === 'function') {
+          nav.openBundle(PKG);
+          return true;
+        }
+      } catch {}
+      return false;
+    }
+
     function mountUpdateBadge() {
       if (runtime.updateBadge) return runtime.updateBadge;
       const doc = typeof document !== 'undefined' ? document : null;
@@ -807,6 +823,7 @@ window.__ModuleLoader__.load({
         'font:600 11.5px/1.3 system-ui,-apple-system,"PingFang SC",sans-serif',
         'box-shadow:0 8px 20px rgba(79,140,255,.35)',
       ].join(';');
+      anchor.addEventListener('click', (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; if (openInPluginCenter()) event.preventDefault(); });
       doc.body.appendChild(anchor);
       runtime.updateBadge = { anchor };
       void requestVersion().then((data) => {
