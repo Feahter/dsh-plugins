@@ -5,6 +5,8 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
 
     const NS = 'task-ledger';
+    // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
+    const PKG = 'dsh-task-ledger';
     const PANEL_KEY = 'task-ledger';
     const API_PREFIX = '/api/task-ledger';
     // The sidebar icon sits beside the other panel entries of the profile.
@@ -481,7 +483,23 @@ window.__ModuleLoader__.load({
       return h('span', { className: 'dsh-task-ledger-spinner', 'aria-hidden': true });
     }
 
-    // 有新版本时显示「↑ vX.Y.Z」，点击打开插件页；检查失败或已最新时什么都不渲染。
+    // 有新版本时显示「↑ vX.Y.Z」，点击跳到插件中心里本插件的详情页，
+    // 更新由插件中心完成（下载 / 安装）；检查失败或已最新时什么都不渲染。
+    //
+    // 更新动作由插件中心完成（下载 / 校验 / 安装 / 重启），这里只负责跳转；
+    // 拿不到 pluginNavigation（旧版核心）时退回 href 指向的主页。
+    function openInPluginCenter() {
+      const ctx = runtime && runtime.ctx;
+      if (!ctx || typeof ctx.get !== 'function') return false;
+      try {
+        const nav = ctx.get('pluginNavigation');
+        if (nav && typeof nav.openBundle === 'function') {
+          nav.openBundle(PKG);
+          return true;
+        }
+      } catch {}
+      return false;
+    }
     function VersionBadge(props) {
       const t = props.t;
       const [version, setVersion] = React.useState(null);
@@ -500,6 +518,7 @@ window.__ModuleLoader__.load({
         rel: 'noreferrer',
         title: tip,
         'aria-label': tip,
+        onClick: (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; if (openInPluginCenter()) event.preventDefault(); },
       },
         h('span', { className: 'dsh-task-ledger-versionLabel' }, t('updateLabel')),
         h('span', { className: 'dsh-task-ledger-versionNumber' }, '↑ v' + version.latest));
@@ -1598,6 +1617,7 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       runtime = {
+        ctx,
         locale: ctx.locale,
         t: (key, vars) => fallbackTranslate(key, vars),
       };
