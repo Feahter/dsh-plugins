@@ -437,8 +437,26 @@ function Canvas(props) {
 }
 
 // ------------------------------------------------------------------ 版本徽标
-/** 有新版本时在顶栏右端显示「新版本 ↑ vX.Y.Z」，点击打开插件页；无更新或失败时不渲染。 */
-function VersionBadge({ t }) {
+// 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
+const PKG = 'dsh-mind-canvas'
+
+// 「新版本」徽标点击：优先跳到插件中心里本插件的详情页，由插件中心完成
+// 下载与安装；拿不到 pluginNavigation（旧版核心）时退回 href 主页。
+function openInPluginCenter(ctx) {
+  if (!ctx || typeof ctx.get !== 'function') return false
+  try {
+    const nav = ctx.get('pluginNavigation')
+    if (nav && typeof nav.openBundle === 'function') {
+      nav.openBundle(PKG)
+      return true
+    }
+  } catch {}
+  return false
+}
+
+/** 有新版本时在顶栏右端显示「新版本 ↑ vX.Y.Z」，点击跳插件中心本插件详情页
+ *  （更新由插件中心做）；无更新或失败时不渲染。 */
+function VersionBadge({ t, ctx }) {
   const [version, setVersion] = React.useState(null)
   React.useEffect(() => {
     let alive = true
@@ -455,6 +473,7 @@ function VersionBadge({ t }) {
     rel: 'noreferrer',
     title: tip,
     'aria-label': tip,
+    onClick: (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; if (openInPluginCenter(ctx)) event.preventDefault() },
   },
   h('span', { className: 'mc-version-label' }, t('updateLabel')),
   h('span', { className: 'mc-version-number' }, `↑ v${version.latest}`))
@@ -464,6 +483,7 @@ function VersionBadge({ t }) {
 export function MindCanvasPage(props) {
   const t = props.t
   const onExit = props.onExit
+  const ctx = props.ctx
   const lang = props.lang === 'en' ? 'en' : 'zh'
   const [state, setState] = React.useState(EMPTY)
   const [status, setStatus] = React.useState('loading')
@@ -1130,7 +1150,7 @@ export function MindCanvasPage(props) {
       h('button', {
         type: 'button', className: 'mc-btn mc-icon', title: t('deleteDoc'), onClick: () => setDialog({ kind: 'deleteDoc' }),
       }, icons.trash),
-      h(VersionBadge, { t }),
+      h(VersionBadge, { t, ctx }),
     ),
 
     // 画布

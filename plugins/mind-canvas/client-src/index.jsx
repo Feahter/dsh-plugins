@@ -65,7 +65,7 @@ function Page() {
       style: { padding: '24px', color: 'var(--dsw-alias-label-secondary, #666)' },
     }, '加载画布…')
   }
-  return React.createElement(Panel, { t: runtime.t, lang: runtime.lang, onExit: exitPanel })
+  return React.createElement(Panel, { t: runtime.t, lang: runtime.lang, onExit: exitPanel, ctx: runtime.ctx })
 }
 
 /**
@@ -73,6 +73,7 @@ function Page() {
  * 所有注册都放进 ctx.effect / ctx.slots.inject，HMR 重跑 apply 时才能干净地拆掉。
  */
 export function apply(ctx) {
+  runtime.ctx = ctx
   runtime.t = typeof ctx.locale?.bind === 'function' ? ctx.locale.bind(NS) : key => key
   runtime.lang = (() => {
     try {

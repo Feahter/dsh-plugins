@@ -7,8 +7,8 @@ import { bindVoiceApi } from './voice.jsx'
 
 injectStylesOnce(document)
 
-export function Panel({ t, lang, onExit }) {
-  return React.createElement(MindCanvasPage, { t, lang, onExit })
+export function Panel({ t, lang, onExit, ctx }) {
+  return React.createElement(MindCanvasPage, { t, lang, onExit, ctx })
 }
 
 /**
