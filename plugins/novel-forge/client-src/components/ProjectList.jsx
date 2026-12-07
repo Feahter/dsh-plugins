@@ -1,5 +1,6 @@
 // 书架：项目卡片、进度、继续/打开/删除，以及空态。
 import React from 'react'
+import { splitLaunchPrompt } from '../../src/recipes/novel/launch-prompt.js'
 import { Badge, Button, Empty, Icon, ProgressBar, formatRelative, formatWords } from './bits.jsx'
 
 /** 项目摘要可能来自 engine 的 summary，也可能是完整 project.json，这里都兜住。 */
@@ -16,7 +17,7 @@ export function normalizeProject(raw) {
     id: raw?.id ?? '',
     title: raw?.title || params.title || '未命名',
     genre: params.genre || '通用',
-    premise: params.premise || '',
+    premise: splitLaunchPrompt(params.launchPrompt).seed || params.premise || '',
     chapters,
     drafted,
     words: Number(stats.words) || 0,
@@ -27,12 +28,12 @@ export function normalizeProject(raw) {
   }
 }
 
-function Card({ project, onOpen, onContinue, onDelete, confirming, onConfirm, onCancelConfirm, deleting }) {
+function Card({ project, onOpen, onContinue, onDelete, confirming, onConfirm, onCancelConfirm, deleting, busy }) {
   const done = project.drafted >= project.chapters && project.chapters > 0
   const started = project.drafted > 0 || Boolean(project.activeRunId)
 
-  return React.createElement('article', { className: 'nf-card', 'data-project': project.id },
-    React.createElement('div', { className: 'nf-card-top' },
+  return React.createElement('article', { className: 'nf-card nf-relative nf-flex nf-flex-col nf-min-h-[196px] nf-p-[18px_18px_14px]', 'data-project': project.id },
+    React.createElement('div', { className: 'nf-card-top nf-flex nf-items-center nf-gap-[8px] nf-mb-[10px]' },
       React.createElement(Badge, { tone: 'accent' }, project.genre),
       project.activeRunId ? React.createElement(Badge, { tone: 'muted' }, '运行中') : null,
       project.pendingReview ? React.createElement(Badge, { tone: 'warn' }, '待确认') : null,
@@ -41,8 +42,8 @@ function Card({ project, onOpen, onContinue, onDelete, confirming, onConfirm, on
     React.createElement('h3', { className: 'nf-card-title' }, project.title),
     React.createElement('p', { className: 'nf-premise' }, project.premise || '（还没有故事核心）'),
 
-    React.createElement('div', { className: 'nf-card-progress' },
-      React.createElement('div', { className: 'nf-card-nums' },
+    React.createElement('div', { className: 'nf-card-progress nf-mt-[14px]' },
+      React.createElement('div', { className: 'nf-card-nums nf-flex nf-justify-between nf-mb-[6px]' },
         React.createElement('span', null, `已写 ${project.drafted}/${project.chapters || '—'} 章`),
         React.createElement('span', null, formatWords(project.words)),
       ),
@@ -50,16 +51,22 @@ function Card({ project, onOpen, onContinue, onDelete, confirming, onConfirm, on
     ),
 
     confirming
-      ? React.createElement('div', { className: 'nf-card-actions' },
+      ? React.createElement('div', { className: 'nf-card-actions nf-flex nf-items-center nf-gap-[4px] nf-mt-[10px] nf-pt-[10px]' },
         React.createElement('span', { className: 'nf-muted' }, '删除后放进回收站，确定？'),
         React.createElement('span', { className: 'nf-grow' }),
         React.createElement(Button, { size: 'sm', variant: 'quiet', onClick: onCancelConfirm, disabled: deleting }, '取消'),
         React.createElement(Button, { size: 'sm', variant: 'danger', onClick: onConfirm, busy: deleting }, '删除'),
       )
-      : React.createElement('div', { className: 'nf-card-actions' },
-        React.createElement(Button, { size: 'sm', variant: 'primary', onClick: onOpen }, done ? '打开' : started ? '继续' : '打开'),
+      : React.createElement('div', { className: 'nf-card-actions nf-flex nf-items-center nf-gap-[4px] nf-mt-[10px] nf-pt-[10px]' },
+        React.createElement(Button, {
+          size: 'sm', variant: 'primary', onClick: onOpen,
+          title: '打开工作台',
+        }, '打开'),
         started && !done && !project.activeRunId
-          ? React.createElement(Button, { size: 'sm', variant: 'quiet', onClick: onContinue }, '续跑')
+          ? React.createElement(Button, {
+            size: 'sm', variant: 'quiet', onClick: onContinue, busy,
+            title: '不打开工作台，直接从下一步接着炼',
+          }, '接着炼')
           : null,
         React.createElement('span', { className: 'nf-grow' }),
         React.createElement(Button, {
@@ -70,7 +77,7 @@ function Card({ project, onOpen, onContinue, onDelete, confirming, onConfirm, on
   )
 }
 
-export function ProjectList({ projects, loading, error, onCreate, onOpen, onContinue, onDelete, onRetry }) {
+export function ProjectList({ projects, loading, error, onCreate, onOpen, onContinue, onDelete, onRetry, busyId }) {
   const [confirmId, setConfirmId] = React.useState(null)
   const [deleting, setDeleting] = React.useState(false)
 
@@ -90,8 +97,8 @@ export function ProjectList({ projects, loading, error, onCreate, onOpen, onCont
   }
 
   return React.createElement('div', { className: 'nf-scroll' },
-    React.createElement('div', { className: 'nf-shelf' },
-      React.createElement('div', { className: 'nf-shelf-head' },
+    React.createElement('div', { className: 'nf-shelf nf-max-w-[1020px] nf-mx-auto nf-my-0 nf-pt-[44px] nf-px-[32px] nf-pb-[96px] [@media(max-width:860px)]:nf-p-[28px_18px_80px]' },
+      React.createElement('div', { className: 'nf-shelf-head nf-flex nf-items-end nf-gap-[18px] nf-mb-[30px]' },
         React.createElement('div', null,
           React.createElement('h1', null, '书架'),
           React.createElement('p', null, '每一本都停在你上次离开的地方。'),
@@ -119,7 +126,7 @@ export function ProjectList({ projects, loading, error, onCreate, onOpen, onCont
         ),
         React.createElement(Button, { variant: 'primary', onClick: onCreate }, '用一句话开始'),
         )
-        : React.createElement('div', { className: 'nf-grid' },
+        : React.createElement('div', { className: 'nf-grid nf-grid-cols-2 nf-gap-[16px] [@media(max-width:860px)]:nf-grid-cols-1' },
           projects.map(raw => {
             const project = normalizeProject(raw)
             return React.createElement(Card, {
@@ -132,6 +139,7 @@ export function ProjectList({ projects, loading, error, onCreate, onOpen, onCont
               onCancelConfirm: () => setConfirmId(null),
               confirming: confirmId === project.id,
               deleting,
+              busy: busyId === project.id,
             })
           }),
         ),

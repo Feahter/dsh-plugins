@@ -6,6 +6,7 @@
 
 import { readFile, stat } from 'node:fs/promises'
 import { httpError } from './json.js'
+import { checkLaunchReadiness, readinessDetail, unreadyMessage } from './launch-readiness.js'
 import { countCjk } from '../forge/text.js'
 import { KIND, validMaterialId } from '../forge/materials.js'
 import { audit as auditChapters } from '../recipes/novel/consistency.js'
@@ -307,7 +308,11 @@ function chapterIdsIn(project, prefix, extra = []) {
   }
   if (prefix === 'review') {
     for (const id of ids) {
-      if (reviewPredatesDraft(project, id)) ids.delete(id)
+      const meta = project.artifacts?.[`review/${id}`]
+      // 0.9 之前的 novel_commit 会把确定性检查写成 review/<章>（by.stage=agent）。
+      // 那不是模型审校，读取时不计入 reviewed；新提交已改写到 check/<章>。
+      const deterministic = meta?.by?.deterministic === true || meta?.by?.stage === 'agent'
+      if (deterministic || reviewPredatesDraft(project, id)) ids.delete(id)
     }
   }
   return ids
@@ -494,11 +499,17 @@ export function createTools(engine) {
 
     defineTool(
       'novel_create',
-      '新建一个小说项目。只需一句话故事核（premise），其他参数可选。创建后不会自动开写，需要 novel_run 启动流水线。',
+      '新建一个小说项目。只需一句话故事核（premise）或一份开书 prompt（launchPrompt），其他参数可选。创建后不会自动开写，需要 novel_run 启动流水线。',
       paramsSchema,
       async args => {
         const params = { ...args, title: args.title ?? '' }
         for (const key of Object.keys(params)) if (params[key] === undefined) delete params[key]
+        const readiness = await checkLaunchReadiness({ engine, recipeId: 'novel', params })
+        if (readiness.status !== 'ready') {
+          throw httpError(422, 'LAUNCH_NOT_READY', unreadyMessage(readiness), {
+            readiness: readinessDetail(readiness),
+          })
+        }
         const project = await engine.createProject({ recipeId: 'novel', title: args.title, params })
         const estimate = await engine.estimate(project.id)
         return { ok: true, project: { id: project.id, title: project.title }, estimate }
@@ -736,73 +747,75 @@ export function createTools(engine) {
         if (!String(args.text ?? '').trim()) {
           throw httpError(400, 'EMPTY_TEXT', '正文为空：novel_commit 需要整章正文（可以带 <<<SUMMARY>>> / <<<CANON>>> 内联块）。')
         }
-        const project = await resolve(engine, args.project)
-        const params = project.params ?? {}
-        const read = await preloadProject(engine, project, { prefixes: [] })
-        const outline = outlineOf(read, params)
-        const knownKeys = Object.keys(project.artifacts ?? {})
-        const chapterId = resolveChapterId(args.chapter, outline, knownKeys, params)
-        if (!chapterId) throw httpError(400, 'BAD_PARAMS', `看不懂章节号：${args.chapter ?? '（未给）'}；给 chapter，如 ch03 或 3。`)
-        // 显式章号必须已经在大纲里（v1 会在 outlineOf 里内存迁移成 v2）。否则允许落盘等于
-        // 把正文写进一本还没有这章的书：novel_next / 正典 / 审校全都对不上。
-        const inOutline = (outline?.chapters ?? []).some(chapter => chapter?.id === chapterId)
-        if (!inOutline) {
-          throw httpError(
-            404,
-            'CHAPTER_NOT_FOUND',
-            `大纲里没有第 ${chapterId} 章；先 novel_plan 展开所在卷，再提交。`,
-            { chapter: chapterId },
+        const initialProject = await resolve(engine, args.project)
+        return await engine.withProjectCommitLock(initialProject.id, async () => {
+          const project = await resolve(engine, initialProject.id)
+          const params = project.params ?? {}
+          const read = await preloadProject(engine, project, { prefixes: [] })
+          const outline = outlineOf(read, params)
+          const knownKeys = Object.keys(project.artifacts ?? {})
+          const chapterId = resolveChapterId(args.chapter, outline, knownKeys, params)
+          if (!chapterId) throw httpError(400, 'BAD_PARAMS', `看不懂章节号：${args.chapter ?? '（未给）'}；给 chapter，如 ch03 或 3。`)
+          // 显式章号必须已经在大纲里（v1 会在 outlineOf 里内存迁移成 v2）。否则允许落盘等于
+          // 把正文写进一本还没有这章的书：novel_next / 正典 / 审校全都对不上。
+          const inOutline = (outline?.chapters ?? []).some(chapter => chapter?.id === chapterId)
+          if (!inOutline) {
+            throw httpError(
+              404,
+              'CHAPTER_NOT_FOUND',
+              `大纲里没有第 ${chapterId} 章；先 novel_plan 展开所在卷，再提交。`,
+              { chapter: chapterId },
+            )
+          }
+          const beatsKey = `beats/${chapterId}`
+          await read.load([beatsKey])
+          const beats = read(beatsKey)
+          const hasScenes = Array.isArray(beats?.scenes) && beats.scenes.length > 0
+          const hasBeats = Array.isArray(beats?.beats) && beats.beats.length > 0
+          if (!beats || typeof beats !== 'object' || Array.isArray(beats) || (!hasScenes && !hasBeats)) {
+            throw httpError(409, 'MISSING_BEATS', `第 ${chapterId} 章缺少有效细纲；先跑 novel_context 生成细纲再提交。`, { chapter: chapterId })
+          }
+
+          const result = commitChapter({
+            read,
+            params,
+            outline,
+            chapterId,
+            text: args.text,
+            summary: args.summary,
+            canonPatch: args.canonPatch,
+          })
+          const draftArtifact = await engine.writeArtifact(project.id, `draft/${chapterId}`, result.artifacts.draft, { stage: 'agent' })
+          const summaryArtifact = await engine.writeArtifact(project.id, `summary/${chapterId}`, result.artifacts.summary, { stage: 'agent' })
+          const canonArtifact = await engine.writeArtifact(project.id, 'canon', { kind: 'json', content: result.canon }, { stage: 'agent' })
+          // 确定性校验独立存入 check，不代表模型审校已完成。
+          await engine.writeArtifact(
+            project.id,
+            `check/${chapterId}`,
+            { kind: 'json', content: { findings: result.findings, counts: result.counts, verdict: result.verdict, deterministic: true } },
+            { stage: 'agent' },
           )
-        }
-        const beatsKey = `beats/${chapterId}`
-        await read.load([beatsKey])
-        const beats = read(beatsKey)
-        const hasScenes = Array.isArray(beats?.scenes) && beats.scenes.length > 0
-        const hasBeats = Array.isArray(beats?.beats) && beats.beats.length > 0
-        if (!beats || typeof beats !== 'object' || Array.isArray(beats) || (!hasScenes && !hasBeats)) {
-          throw httpError(409, 'MISSING_BEATS', `第 ${chapterId} 章缺少有效细纲；先跑 novel_context 生成细纲再提交。`, { chapter: chapterId })
-        }
 
-        const result = commitChapter({
-          read,
-          params,
-          outline,
-          chapterId,
-          text: args.text,
-          summary: args.summary,
-          canonPatch: args.canonPatch,
+          const written = chapterIdsIn(project, 'draft', [chapterId])
+          const actions = outline ? actionsOf({ project, outline, written }) : []
+          const chapterMeta = (outline?.chapters ?? []).find(chapter => chapter?.id === chapterId) ?? null
+          return {
+            ok: true,
+            project: { id: project.id, title: project.title },
+            chapter: { id: chapterId, title: chapterMeta?.title ?? '' },
+            written: {
+              draft: { key: `draft/${chapterId}`, version: draftArtifact?.meta?.version ?? null },
+              summary: { key: `summary/${chapterId}`, version: summaryArtifact?.meta?.version ?? null },
+              canon: { key: 'canon', version: canonArtifact?.meta?.version ?? null },
+            },
+            words: countCjk(result.artifacts.draft.content),
+            findings: result.findings,
+            counts: result.counts,
+            verdict: result.verdict,
+            canon: { stats: result.stats },
+            nextActions: actions,
+          }
         })
-        const draftArtifact = await engine.writeArtifact(project.id, `draft/${chapterId}`, result.artifacts.draft, { stage: 'agent' })
-        const summaryArtifact = await engine.writeArtifact(project.id, `summary/${chapterId}`, result.artifacts.summary, { stage: 'agent' })
-        const canonArtifact = await engine.writeArtifact(project.id, 'canon', { kind: 'json', content: result.canon }, { stage: 'agent' })
-        // 确定性校验结果落成 review/<章>：novel_next 才不会对已提交的章反复建议 check，
-        // 也留下「当时抓到了什么」的记录。它不是模型审校，用 deterministic 标出来。
-        await engine.writeArtifact(
-          project.id,
-          `review/${chapterId}`,
-          { kind: 'json', content: { findings: result.findings, canonPatch: null, verdict: result.verdict, deterministic: true } },
-          { stage: 'agent' },
-        )
-
-        const written = chapterIdsIn(project, 'draft', [chapterId])
-        const actions = outline ? actionsOf({ project, outline, written }) : []
-        const chapterMeta = (outline?.chapters ?? []).find(chapter => chapter?.id === chapterId) ?? null
-        return {
-          ok: true,
-          project: { id: project.id, title: project.title },
-          chapter: { id: chapterId, title: chapterMeta?.title ?? '' },
-          written: {
-            draft: { key: `draft/${chapterId}`, version: draftArtifact?.meta?.version ?? null },
-            summary: { key: `summary/${chapterId}`, version: summaryArtifact?.meta?.version ?? null },
-            canon: { key: 'canon', version: canonArtifact?.meta?.version ?? null },
-          },
-          words: countCjk(result.artifacts.draft.content),
-          findings: result.findings,
-          counts: result.counts,
-          verdict: result.verdict,
-          canon: { stats: result.stats },
-          nextActions: actions,
-        }
       },
       {
         timeoutMs: 60_000,
@@ -959,8 +972,8 @@ export function createTools(engine) {
         const warning = pending && pending.id !== chosen.id
           ? `卷纲只能按顺序展开：这轮先展开 ${pending.id}（${pending.title || ''}），${chosen.id} 要等后续轮次。`
           : null
-        // 上一卷还没写完时展开下一卷会重排章号（mergeVolumeChapters 会重发 id），
-        // 所以这里直接拒绝并说明还差几章——比启动一个什么也不做的 run 更诚实。
+        // 卷纲要接在已写剧情之后：还有章节没写时先拒绝并说明还差几章，
+        // 比启动一个什么也不做的 run 更诚实（章号已按卷窗口固定，不再重排）。
         const written = new Set(
           Object.keys(project.artifacts ?? {})
             .filter(key => key.startsWith('draft/'))
@@ -976,7 +989,7 @@ export function createTools(engine) {
             volume: { id: chosen.id, title: chosen.title, targetChapters: chosen.targetChapters },
             blockedBy: { chapter: missing[0].id, remaining: missing.length },
             warning,
-            hint: `${chosen.id} 还不能展开：前一卷还有 ${missing.length} 章没写（从 ${missing[0].id} 起）。先写完再展开，章号才不会重排。用 novel_next 继续写。`,
+            hint: `${chosen.id} 还不能展开：还有 ${missing.length} 章没写（从 ${missing[0].id} 起）。先写完再展开，卷纲才能接上剧情；章号已固定，不会重排。用 novel_next 继续写。`,
           }
         }
         const run = await engine.startRun(project.id, { stages: ['outline'] })
@@ -1462,7 +1475,7 @@ function openThreadRows(canon, currentChapter) {
 export function registerNovelTools(tools, engine, options = {}) {
   const offs = []
   const activation = options?.activation
-  // 有 activation 且宿主支持条件注册时，13 个工具默认不激活：
+  // 有 activation 且宿主支持条件注册时，17 个工具默认不激活：
   // when 返回 false 就不进提示、不能执行，闲置成本是 0 token。
   const register = activation && typeof tools.register === 'function'
     ? definition => tools.register(definition, {

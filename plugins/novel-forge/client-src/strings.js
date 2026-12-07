@@ -33,6 +33,31 @@ export const POVS = ['第三人称限知', '第三人称全知', '第一人称']
 // 网文长篇定位：频道决定读者契约，更新节奏决定卷末钩子与存稿建议。
 export const CHANNELS = ['男频', '女频', '通用']
 export const CADENCES = ['日更', '周更', '不定期']
+export const TONES = [
+  '冷、克制、潮湿的温情',
+  '短句、硬、少形容词',
+  '明亮、快、带一点刺',
+  '古雅、留白、器物感',
+  '阴冷、缓慢、日常里的不对劲',
+  '淡、口语、把疼藏在玩笑里',
+]
+
+export const LAUNCH_SHORTCUTS = [
+  { group: '题材与标签', section: '创作偏好', rows: [
+    { label: '类型', values: GENRES },
+    { label: '标签', values: ['群像', '成长', '民俗', '推理', '异能', '职场'], custom: true },
+  ] },
+  { group: '读者与连载', section: '创作偏好', rows: [
+    { label: '频道', values: CHANNELS },
+    { label: '平台', values: ['起点', '番茄', '晋江', '七猫', '未定'] },
+    { label: '读者', values: ['成年', '青少年', '泛读者'] },
+    { label: '更新', values: CADENCES },
+  ] },
+  { group: '文风与禁用语', section: '持续文风', rows: [
+    { label: '文风', values: TONES, custom: true },
+    { label: '禁用语', custom: true },
+  ] },
+]
 
 // 市场坐标：把「今年榜单在写什么」变成开书时可选的输入。
 export const MARKET_MODES = [

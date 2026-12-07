@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { createPrompts } from '../src/recipes/novel/prompts/zh.js'
-import { createFakeCtx } from './fixtures/novel-fixtures.mjs'
+import { splitLaunchPrompt } from '../src/recipes/novel/launch-prompt.js'
+import { createFakeCtx, SAMPLE_PARAMS } from './fixtures/novel-fixtures.mjs'
 
 const STAGES = [
   'pitch',
@@ -46,6 +47,68 @@ test('14 个 builder 都能用假 ctx 调用，system 均不超过 2500 字符',
   for (const [stage, length] of lengths) console.log('  %s: %d', stage.padEnd(16), length)
 
   assert.equal(lengths.length, STAGES.length)
+})
+
+test('2000 字开书 prompt 分段进入 pitch，完整进入 premise，JSON 契约保留', () => {
+  const prompts = createPrompts()
+  const tail = `\n\n## 创作偏好\n偏${'好'.repeat(500)}\n\n## 持续文风\n风${'格'.repeat(500)}`
+  const launchPrompt = '种'.repeat(2000 - tail.length) + tail
+  const ctx = { params: { launchPrompt, title: '书'.repeat(80), premise: '旧故事核标记', seed: '旧母题标记', genre: '武侠',
+    sellingPoint: '旧卖点标记', tone: '旧文风标记', styleGuide: '旧样本标记', protagonistGender: '女', chapters: 100, wordsPerChapter: 3000 },
+    pitch: { promise: '已有定位标记', sellingPoint: '位'.repeat(3000) } }
+  const pitch = prompts.pitch(ctx)
+  const premise = prompts.premise(ctx)
+  const bodies = ['故事种子', '用户创作偏好', '文风与尺度'].map(label => pitch.user.split(`【${label}】\n`)[1].split('\n\n')[0])
+  assert.match(bodies[0], /^种+…（已截断）$/)
+  assert.match(bodies[1], /^偏好+…（已截断）$/)
+  assert.match(bodies[2], /^风格+…（已截断）$/)
+  bodies.forEach((body, i) => assert.ok(body.length <= [800, 400, 400][i]))
+  assert.ok(bodies.join('').length <= 1200)
+  assert.ok(pitch.user.length <= 4000)
+  assert.ok(premise.user.length <= 6000)
+  assert.ok(premise.user.includes(launchPrompt))
+  assert.match(premise.user, /主角性别：女/)
+  assert.match(premise.system, /以开书 prompt 为准/)
+  for (const [name, result] of Object.entries({ pitch, premise })) {
+    assert.doesNotMatch(result.user, /旧(?:故事核|母题|卖点|文风|样本)标记|武侠/)
+    const legacy = prompts[name]({ params: { ...ctx.params, launchPrompt: '' } })
+    const sample = result => JSON.parse(result.user.match(/```json\n([\s\S]+)\n```$/)[1])
+    assert.deepEqual(sample(result), sample(legacy))
+  }
+})
+
+test('任意标题/未知章节/重复别名与原始正文持续进入 pitch 和 premise', () => {
+  const launchPrompt = [
+    '# 长夜将明',
+    '邮差失踪了，她的最后一封信却每天准时送达。',
+    '## 人物',
+    '她叫阿岚，怕黑。',
+    '## 创作偏好',
+    '- 类型：悬疑',
+    '## 文风：',
+    '短句',
+    '## 写作风格',
+    '更冷',
+  ].join('\n')
+  const split = splitLaunchPrompt(launchPrompt)
+  assert.match(split.seed, /^# 长夜将明/)
+  assert.match(split.seed, /她叫阿岚/)
+  assert.equal(split.preferences, '- 类型：悬疑')
+  assert.equal(split.style, '短句\n\n更冷')
+
+  const prompts = createPrompts()
+  const ctx = createFakeCtx({
+    params: { ...SAMPLE_PARAMS, launchPrompt, premise: '旧故事核标记', seed: '旧母题标记', genre: '旧类型标记' },
+  })
+  const pitch = prompts.pitch(ctx)
+  const premise = prompts.premise(ctx)
+  assert.match(pitch.user, /# 长夜将明/)
+  assert.match(pitch.user, /她叫阿岚/)
+  assert.match(pitch.user, /短句/)
+  assert.match(premise.user, /# 长夜将明/)
+  assert.match(premise.user, /她叫阿岚/)
+  assert.ok(premise.user.includes(launchPrompt))
+  assert.doesNotMatch(pitch.user, /旧(?:故事核|母题|类型)标记/)
 })
 
 test('premise：读者诊断、三种读法、故事核、核心物件都进了 system；user 契约含新字段', () => {

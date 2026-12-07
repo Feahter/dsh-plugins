@@ -172,8 +172,7 @@ function makeHarness({
 
   const engine = {
     llm,
-    calls,
-    files,
+    async withProjectCommitLock(_projectId, fn) { return fn() },
     async listProjects() {
       return [project]
     },
@@ -480,10 +479,39 @@ test('novel_commit：落 draft / summary / canon，正典增长，verdict=pass',
   assert.equal(files.get('canon').content.facts.length, 2)
   assert.equal(value.verdict, 'pass')
   assert.equal(value.findings.some(item => item.severity === 'block'), false)
+  assert.ok(files.has('check/ch02'))
+  assert.equal(files.has('review/ch02'), false)
+  assert.equal(files.get('check/ch02').content.verdict, value.verdict)
+  assert.ok(Array.isArray(files.get('check/ch02').content.findings))
   assert.match(rendered, /verdict pass/)
 
   for (const entry of calls.writeArtifact) assert.equal(entry.by.stage, 'agent')
   assert.ok(value.nextActions.some(item => item.action === 'write'))
+
+  // check/<章> 只是确定性检查，不能让 novel_next 认为这一章已经过模型审校。
+  const next = await run(engine, 'novel_next', {})
+  assert.equal(next.value.progress.reviewed, 0)
+  assert.ok(next.value.actions.some(item => item.action === 'check' && item.chapter === 'ch02'))
+})
+
+test('novel_next：历史 novel_commit 写的 review（by.stage=agent）不算模型审校', async () => {
+  const { engine, project } = makeHarness({ outline: plannedOutline(), drafts: { ch02: cleanProse() }, beats: { ch02: beatsPayload } })
+  project.artifacts['draft/ch02'] = { kind: 'md', version: 1, by: { stage: 'agent' }, updatedAt: '2026-11-12T09:00:00.000Z' }
+  project.artifacts['review/ch02'] = { kind: 'json', version: 1, by: { stage: 'agent' }, updatedAt: '2026-11-12T09:00:01.000Z' }
+
+  const { value } = await run(engine, 'novel_next', {})
+  assert.equal(value.progress.reviewed, 0)
+  assert.ok(value.actions.some(item => item.action === 'check' && item.chapter === 'ch02'))
+})
+
+test('novel_next：agent 重交正文后，旧的人工/模型审校失效', async () => {
+  const { engine, project } = makeHarness({ outline: plannedOutline(), drafts: { ch02: cleanProse() }, beats: { ch02: beatsPayload } })
+  project.artifacts['review/ch02'] = { kind: 'json', version: 1, by: { stage: 'review' }, updatedAt: '2026-11-12T08:00:00.000Z' }
+  project.artifacts['draft/ch02'] = { kind: 'md', version: 2, by: { stage: 'agent' }, updatedAt: '2026-11-12T09:00:00.000Z' }
+
+  const { value } = await run(engine, 'novel_next', {})
+  assert.equal(value.progress.reviewed, 0)
+  assert.ok(value.actions.some(item => item.action === 'check' && item.chapter === 'ch02'))
 })
 
 for (const [label, beats] of [

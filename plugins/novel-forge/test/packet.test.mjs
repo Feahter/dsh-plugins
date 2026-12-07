@@ -250,6 +250,18 @@ test('buildPacket：类型锚有文本才装配，并排在细纲之前', () => 
   assert.ok(!withoutGenre.text.includes('## 类型锚'))
 })
 
+test('开书 prompt 的逐章材料仅带文风摘录，保留风格样本与旧配置回退', () => {
+  const launchPrompt = `故事种子标记\n## 创作偏好\n偏好标记\n## 持续文风\n${'短'.repeat(500)}`
+  const params = { launchPrompt, styleGuide: '旧样本', tone: '旧关键词' }
+  const { text, sections } = buildPacket({ params, styleSample: '风格样本原文' })
+  const style = sections.style.match(/^风格要求：(.+)$/m)[1]
+  assert.equal(style.length, 400)
+  assert.match(style, /…（已截断）$/)
+  assert.match(sections.style, /风格样本原文/)
+  assert.doesNotMatch(text, /故事种子标记|偏好标记|旧样本|旧关键词/)
+  assert.match(buildPacket({ params: { ...params, launchPrompt: '仅种子' } }).sections.style, /^风格要求：旧样本$/m)
+})
+
 test('buildPacket：世界片标题为世界设定', () => {
   const { text } = buildPacket({ worldBrief: '死者头七能回来，只能回答三个问题。' })
   assert.match(text, /## 世界设定\n/)

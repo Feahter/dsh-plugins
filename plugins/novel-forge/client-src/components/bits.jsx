@@ -115,7 +115,7 @@ export function ProgressBar({ value = 0, total = 0, tone = 'ink' }) {
 export function Field({ label, hint, children, className }) {
   // 不用 <label> 包整块：字段里常有按钮（随机、润色），包进 label 会让按钮的
   // 可访问名变成整段字段文案，读屏器把提示连在一起念，按钮也没法按名字定位。
-  return React.createElement('div', { className: cx('nf-field', className) },
+  return React.createElement('div', { className: cx('nf-field nf-flex nf-flex-col nf-gap-[7px]', className) },
     React.createElement('span', { className: 'nf-label' }, label, hint ? React.createElement('em', null, hint) : null),
     children,
   )
@@ -137,8 +137,8 @@ export function Switch({ checked, onChange, label, hint }) {
 }
 
 export function Empty({ title, body, children }) {
-  return React.createElement('div', { className: 'nf-empty' },
-    React.createElement('div', { className: 'nf-empty-mark', 'aria-hidden': true }, '墨'),
+  return React.createElement('div', { className: 'nf-empty nf-max-w-[520px] nf-m-[8vh_auto_0] nf-text-center nf-px-[24px]' },
+    React.createElement('div', { className: 'nf-empty-mark nf-w-[58px] nf-h-[58px] nf-m-[0_auto_22px] nf-flex nf-items-center nf-justify-center', 'aria-hidden': true }, '墨'),
     React.createElement('h2', null, title),
     body ? React.createElement('p', null, body) : null,
     children,
@@ -154,7 +154,7 @@ export function ToastHost({ toast, onDismiss }) {
 
   if (!toast) return null
   return React.createElement('div', { className: cx('nf-toast', `nf-toast-${toast.kind || 'info'}`), role: 'status' },
-    React.createElement('span', { className: 'nf-toast-text' }, toast.message),
+    React.createElement('span', { className: 'nf-toast-text nf-flex-1 nf-min-w-0' }, toast.message),
     React.createElement('button', { type: 'button', className: 'nf-toast-close', onClick: onDismiss, 'aria-label': '关闭' }, '×'),
   )
 }

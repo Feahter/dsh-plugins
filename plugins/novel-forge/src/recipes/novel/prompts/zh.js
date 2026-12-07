@@ -9,7 +9,9 @@
  * 本文件是纯函数：不读盘、不发网络、不调模型、不改 ctx。
  */
 
+import { truncate } from '../../../forge/text.js'
 import { marketBrief } from '../market.js'
+import { splitLaunchPrompt } from '../launch-prompt.js'
 
 const FENCE = '```'
 
@@ -479,21 +481,20 @@ function bookTitle(ctx) {
   return str(brief && brief.title) || '（未定名）'
 }
 
-function projectHeader(ctx) {
+function projectHeader(ctx, launch = false) {
   const p = paramsOf(ctx)
   const chapters = num(p.chapters, 24)
   const perVolume = num(p.chaptersPerVolume, 30)
   const volumeCount = Math.max(1, Math.ceil(chapters / perVolume))
   const parts = [
     `《${bookTitle(ctx)}》`,
-    str(p.genre) || '通用',
-    `${str(p.audience) || '成年'}读者`,
+    ...(launch ? ['类型见开书 prompt'] : [str(p.genre) || '通用', `${str(p.audience) || '成年'}读者`]),
     str(p.pov) || '第三人称限知',
     `${chapters} 章 × ${num(p.wordsPerChapter, 3000)} 字（约 ${volumeCount} 卷）`,
   ]
   const lines = [`【项目】${parts.join('｜')}`]
   const tone = str(p.tone)
-  if (tone) lines.push(`【文风】${tone}`)
+  if (!launch && tone) lines.push(`【文风】${tone}`)
   return lines.join('\n')
 }
 
@@ -1031,9 +1032,9 @@ function goldenFingerText(value) {
 }
 
 /** 商业定位块：pitch.json 已定优先，其次新建参数；两处都没有就返回空串。 */
-function commercialLines(ctx) {
+function commercialLines(ctx, artifactOnly = false) {
   const pitch = pitchOf(ctx)
-  const p = paramsOf(ctx)
+  const p = artifactOnly ? {} : paramsOf(ctx)
   const mode = str(p.marketMode) || 'off'
   const channel = str(pitch.channel) || str(p.channel)
   const platform = str(pitch.platform) || str(p.platform)
@@ -1079,21 +1080,8 @@ function commercialLines(ctx) {
 function pitchPrompt(ctx) {
   const p = paramsOf(ctx)
   const seed = str(p.seed)
-  const user = [
-    projectHeader(ctx),
-    section(
-      '故事种子',
-      fit(ctx, [str(p.premise), seed ? `灵感与母题：${seed}` : ''].filter(Boolean).join('\n'), BUDGET.pitch.premise),
-      '（用户没有给故事核：从类型与文风反推一个能连续生产冲突的核心。）'
-    ),
-    section('类型承诺', genrePromise(p.genre)),
-    section(
-      '已填的定位（用户已定，不得矛盾）',
-      commercialLines(ctx),
-      '（用户还没填：你来定，但要能从上一条类型承诺推出来。）'
-    ),
-    section('文风与尺度', styleText(ctx, BUDGET.pitch.style), '（未指定：克制、具体、少形容词。）'),
-    jsonContract(
+  const launch = splitLaunchPrompt(p.launchPrompt)
+  const contract = jsonContract(
       [
         '- version：number，固定 1',
         '- channel：string，只能是「男频」「女频」「通用」',
@@ -1131,47 +1119,83 @@ function pitchPrompt(ctx) {
         },
         degraded: [],
       }
-    ),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
+  )
+  let user
+  if (launch.raw) {
+    const header = projectHeader(ctx, true)
+    const items = [
+      { label: '故事种子', text: launch.seed, cap: 800 },
+      { label: '用户创作偏好', text: launch.preferences, cap: 400 },
+      { label: '文风与尺度', text: launch.style, cap: 400 },
+    ].filter(item => item.text)
+    const frame = [header, ...items.map(item => section(item.label, '')), contract].join('\n\n')
+    const room = Math.min(1200, BUDGET.pitch.user - frame.length)
+    const bodies = fitSections({ fit: truncate }, items, room)
+    const prior = commercialLines(ctx, true)
+    const priorRoom = BUDGET.pitch.user - frame.length - bodies.join('').length - section('已有定位参考（以开书 prompt 为准）', '').length - 2
+    user = [header, ...items.map((item, index) => section(item.label, bodies[index])),
+      prior && priorRoom > 0 ? section('已有定位参考（以开书 prompt 为准）', truncate(prior, priorRoom)) : '', contract,
+    ].filter(Boolean).join('\n\n')
+  } else {
+    user = [
+      projectHeader(ctx),
+      section(
+        '故事种子',
+        fit(ctx, [str(p.premise), seed ? `灵感与母题：${seed}` : ''].filter(Boolean).join('\n'), BUDGET.pitch.premise),
+        '（用户没有给故事核：从类型与文风反推一个能连续生产冲突的核心。）'
+      ),
+      section('类型承诺', genrePromise(p.genre)),
+      section('已填的定位（用户已定，不得矛盾）', commercialLines(ctx),
+        '（用户还没填：你来定，但要能从上一条类型承诺推出来。）'),
+      section('文风与尺度', styleText(ctx, BUDGET.pitch.style), '（未指定：克制、具体、少形容词。）'),
+      contract,
+    ].join('\n\n')
+  }
   return {
     system: `${CRAFT}\n\n${ADDENDA.pitch}`,
-    user: hardCap(ctx, user, BUDGET.pitch.user),
+    user: launch.raw ? user : hardCap(ctx, user, BUDGET.pitch.user),
     maxTokens: 1600,
     temperature: TEMPERATURE.pitch,
   }
 }
 
-function premisePrompt(ctx) {
+function premisePrompt(ctx, currentPitch) {
   const p = paramsOf(ctx)
   const chapters = num(p.chapters, 24)
   const words = num(p.wordsPerChapter, 3000)
   const seed = str(p.seed)
+  const launch = splitLaunchPrompt(p.launchPrompt)
+  const gender = sexOf(p.protagonistGender) || '由故事决定'
+  const reference = launch.raw ? commercialLines(currentPitch ? { pitch: currentPitch } : ctx, true) : ''
   const user = [
-    projectHeader(ctx),
-    section(
-      '故事种子',
-      str(p.premise),
-      '（用户没有给故事核：请从类型与文风反推一个能连续生产冲突的核心，但不要偏离类型承诺。）'
-    ),
-    seed ? section('灵感与母题', seed) : '',
-    section(
-      '商业定位（已定，不得矛盾）',
-      fit(ctx, commercialLines(ctx), 1200),
-      '（尚未定：按类型承诺给出可执行的定位，不写空泛口号。）'
-    ),
-    section('类型承诺', genrePromise(p.genre)),
+    projectHeader(ctx, Boolean(launch.raw)),
+    ...(launch.raw ? [
+      section('开书 prompt', truncate(launch.raw, 2000)),
+      section('定位优先级', '若 pitch 与开书 prompt 冲突，以开书 prompt 为准，并在 brief 中纠正。'),
+      reference ? section('pitch 参考', truncate(reference, 1200)) : '',
+    ] : [
+      section(
+        '故事种子',
+        str(p.premise),
+        '（用户没有给故事核：请从类型与文风反推一个能连续生产冲突的核心，但不要偏离类型承诺。）'
+      ),
+      seed ? section('灵感与母题', seed) : '',
+      section('商业定位（已定，不得矛盾）', fit(ctx, commercialLines(ctx), 1200),
+        '（尚未定：按类型承诺给出可执行的定位，不写空泛口号。）'),
+      section('类型承诺', genrePromise(p.genre)),
+    ]),
     section(
       '硬约束',
       [
-        `- 类型：${str(p.genre) || '通用'}；目标读者：${str(p.audience) || '成年'}；叙事视角：${str(p.pov) || '第三人称限知'}。`,
+        launch.raw
+          ? `- 叙事视角：${str(p.pov) || '第三人称限知'}。主角性别：${gender}。`
+          : `- 类型：${str(p.genre) || '通用'}；目标读者：${str(p.audience) || '成年'}；叙事视角：${str(p.pov) || '第三人称限知'}。`,
         `- 规模：${chapters} 章 × ${words} 字，约 ${((chapters * words) / 10000).toFixed(1)} 万字。这个体量要求主线能撑住 ${chapters} 次推进，不能是一句话就能讲完的短篇。`,
         '- 结局方向必须回答主题，并让主角付出不可逆的代价。',
         '- 五个书名候选只在草稿里比较，最终只输出一个；不要新增契约之外的 JSON 字段。',
       ].join('\n')
     ),
-    section('文风与尺度', styleText(ctx, BUDGET.premise.style), '（未指定：用克制、具体、少形容词的叙述。）'),
+    launch.raw ? '' : section('文风与尺度', styleText(ctx, BUDGET.premise.style), '（未指定：用克制、具体、少形容词的叙述。）'),
     jsonContract(
       [
         '- readers：string，≤120 字，谁·此刻关心什么·已知什么·想得到什么·读完做什么；默认值标（假设）',
@@ -1179,9 +1203,13 @@ function premisePrompt(ctx) {
         '- title：string，2–8 字，不带书名号，不剧透结局',
         '- logline：string，≤60 字，主角＋处境＋行动＋代价；写完过故事核三检（可反对／有代价／有然后）',
         '- theme：string，一句可被反驳的命题',
-        '- promise：string，≤80 字，必须与 pitch.promise 同义；写明核心物件到结尾怎么变',
+        launch.raw
+          ? '- promise：string，≤80 字，以开书 prompt 为准；写明核心物件到结尾怎么变'
+          : '- promise：string，≤80 字，必须与 pitch.promise 同义；写明核心物件到结尾怎么变',
         '- ending：string，≤80 字，只写落点与代价，不写过程',
-        '- genreTags：string[]，3–5 个，必须覆盖 pitch.tags 里的每一个标签，不含"小说"二字',
+        launch.raw
+          ? '- genreTags：string[]，3–5 个，符合开书 prompt，不含"小说"二字'
+          : '- genreTags：string[]，3–5 个，必须覆盖 pitch.tags 里的每一个标签，不含"小说"二字',
       ],
       {
         readers: '（假设）二十五到三十五岁、夜里读悬疑的上班族：关心母亲死因能否查清，已知殡仪馆夜班规矩，想得到每夜一条新线索，读完想翻回前文找伏笔。',
@@ -1198,7 +1226,9 @@ function premisePrompt(ctx) {
     .filter(Boolean)
     .join('\n\n')
   return {
-    system: `${CRAFT}\n\n${ADDENDA.premise}`,
+    system: `${CRAFT}\n\n${launch.raw ? ADDENDA.premise
+      .replace('若已有 pitch，必须与 pitch.promise 同义，不得另起一套。', '已有 pitch 可参考；如有冲突，以开书 prompt 为准，并在 brief 中纠正。')
+      .replace('genreTags 必须覆盖它的 tags', 'genreTags 采用符合开书 prompt 的标签') : ADDENDA.premise}`,
     user: hardCap(ctx, user, BUDGET.premise.user),
     maxTokens: 1400,
     temperature: TEMPERATURE.premise,

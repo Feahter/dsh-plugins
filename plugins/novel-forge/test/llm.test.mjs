@@ -387,3 +387,37 @@ test('宿主不支持 reasoningEffort：去掉档位再准备一次，正文照�
   assert.equal(calls.length, 1)
   assert.equal(calls[0].config.reasoningEffort, undefined)
 })
+
+/** 每次 prepareCall 都抛可重试错误：数「打了几枪」，不碰真实网络与 sleep。 */
+function failingService() {
+  const service = {
+    prepares: 0,
+    async prepareCall() {
+      service.prepares += 1
+      throw new Error('socket closed')
+    },
+  }
+  return service
+}
+
+test('按调用覆盖重试：maxRetries:0 时开书检查恰好一枪', async () => {
+  const service = failingService()
+  const gw = createLlmGateway({ service, resolveModel: MODEL, retryDelays: [0], maxRetries: 2 })
+  await assert.rejects(
+    () => gw.generate({ user: '检查开书正文', maxRetries: 0 }),
+    error => error.code === 'LLM_ERROR',
+  )
+  assert.equal(service.prepares, 1)
+})
+
+test('按调用覆盖重试：maxRetries:1 时两枪；未提供时完全沿用 config.maxRetries=2（三枪）', async () => {
+  const one = failingService()
+  const gwOne = createLlmGateway({ service: one, resolveModel: MODEL, retryDelays: [0], maxRetries: 2 })
+  await assert.rejects(() => gwOne.generate({ user: '检查', maxRetries: 1 }), error => error.code === 'LLM_ERROR')
+  assert.equal(one.prepares, 2)
+
+  const defaults = failingService()
+  const gwDefault = createLlmGateway({ service: defaults, resolveModel: MODEL, retryDelays: [0], maxRetries: 2 })
+  await assert.rejects(() => gwDefault.generate({ user: '写一章' }), error => error.code === 'LLM_ERROR')
+  assert.equal(defaults.prepares, 3)
+})

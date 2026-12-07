@@ -22,7 +22,7 @@ function makeFakeEngine(reply = '  改好的正文  ') {
     llm: {
       generate: async args => {
         calls.push(args)
-        return { text: reply }
+        return { text: Array.isArray(reply) ? reply[calls.length - 1] : reply }
       },
     },
   }
@@ -86,7 +86,7 @@ test('expand-scene：system 写全三条硬约束，user 带原文与目标字�
     genre: '悬疑',
     tone: '冷峻',
   })
-  assert.equal(output, '改好的正文')
+  assert.equal(output.text, '改好的正文')
 
   const [args] = engine.calls
   assert.equal(args.sessionId, 'dsh-forge-assist')
@@ -98,6 +98,74 @@ test('expand-scene：system 写全三条硬约束，user 带原文与目标字�
   assert.match(args.user, /目标字数：1000 字/)
   assert.match(args.user, /体裁：悬疑/)
   assert.match(args.user, /文风：冷峻/)
+})
+
+test('expand-scene：清理后合格，保留正文且只调用一次', async () => {
+  const text = padTo(PASSAGE, 900)
+  const engine = makeFakeEngine(`\`\`\`text\n${text}\n\`\`\``)
+  const response = await call(engine, { task: 'expand-scene', text: PASSAGE, names: [' 沈砚 ', '', 42] })
+  assert.deepEqual(response, {
+    status: 200,
+    body: { text, check: { ok: true, chars: 900, outside: [], missingNames: [] } },
+  })
+  assert.equal(engine.calls.length, 1)
+})
+
+test('expand-scene：首稿 700 字，追加缺口后重试一次', async () => {
+  const text = padTo(PASSAGE, 900)
+  const engine = makeFakeEngine([padTo(PASSAGE, 700), text])
+  const output = await runAssist({ engine, task: 'expand-scene', text: PASSAGE })
+  assert.equal(engine.calls.length, 2)
+  const [first, retry] = engine.calls
+  assert.deepEqual(retry, { ...first, user: `${first.user}\n\n上稿缺口：少 100 字。` })
+  assert.deepEqual(output, { text, check: { ok: true, chars: 900, outside: [], missingNames: [] } })
+})
+
+test('expand-scene：首稿为空，返回重试成稿与验收结果', async () => {
+  const text = padTo(PASSAGE, 900)
+  const engine = makeFakeEngine(['', text])
+  const output = await runAssist({ engine, task: 'expand-scene', text: PASSAGE })
+  assert.equal(engine.calls.length, 2)
+  assert.deepEqual(output, { text, check: { ok: true, chars: 900, outside: [], missingNames: [] } })
+})
+
+test('expand-scene：两次清理后都为空，抛 LLM_EMPTY', async () => {
+  const engine = makeFakeEngine(['', '```text\n \n```'])
+  await assert.rejects(runAssist({ engine, task: 'expand-scene', text: PASSAGE }), { code: 'LLM_EMPTY' })
+  assert.equal(engine.calls.length, 2)
+})
+
+test('expand-scene：重试后仍过短，返回重试稿与验收结果', async () => {
+  const text = padTo(PASSAGE, 750)
+  const engine = makeFakeEngine([padTo(PASSAGE, 700), text])
+  const output = await runAssist({ engine, task: 'expand-scene', text: PASSAGE, names: '忽略非数组' })
+  assert.equal(engine.calls.length, 2)
+  assert.deepEqual(output, { text, check: { ok: false, chars: 750, outside: ['below-min'], missingNames: [] } })
+})
+
+test('expand-scene：路由透传专名，重试仍改名时回传缺失项', async () => {
+  const text = padTo('沈砚之推门进来。', 900)
+  const engine = makeFakeEngine(text)
+  const response = await call(engine, { task: 'expand-scene', text: PASSAGE, names: ['沈砚'] })
+  assert.equal(engine.calls.length, 2)
+  assert.match(engine.calls[1].user, /上稿缺口：缺少专名：沈砚/)
+  assert.deepEqual(response, {
+    status: 200,
+    body: { text, check: { ok: false, chars: 900, outside: [], missingNames: ['沈砚'] } },
+  })
+})
+
+test('其它任务仍返回字符串，路由仍只返回 text', async () => {
+  const engine = makeFakeEngine()
+  const input = { task: 'title', text: PASSAGE }
+  assert.equal(typeof await runAssist({ engine, ...input }), 'string')
+  assert.deepEqual(await call(engine, input), { status: 200, body: { text: '改好的正文' } })
+})
+
+test('其它任务清理后为空，抛 LLM_EMPTY', async () => {
+  const engine = makeFakeEngine('   ')
+  await assert.rejects(runAssist({ engine, task: 'title', text: PASSAGE }), { code: 'LLM_EMPTY' })
+  assert.equal(engine.calls.length, 1)
 })
 
 test('expand-scene：targetChars 缺省/越界收敛到 800–1200', () => {

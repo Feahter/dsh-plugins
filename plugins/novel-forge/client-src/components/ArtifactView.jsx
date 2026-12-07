@@ -8,17 +8,17 @@ import { chapterMeta, volumeRows } from '../outline.js'
 const asArray = value => (Array.isArray(value) ? value : [])
 
 function FieldCard({ data, fields }) {
-  return React.createElement('dl', { className: 'nf-flat-list' },
+  return React.createElement('dl', { className: 'nf-flat-list nf-flex nf-flex-col' },
     fields.filter(field => data?.[field.key] !== undefined && data?.[field.key] !== null && data?.[field.key] !== '').map(field => {
       const value = data[field.key]
-      return React.createElement('div', { className: 'nf-flat-row', key: field.key },
+      return React.createElement('div', { className: 'nf-flat-row nf-flex nf-items-baseline nf-gap-[12px] nf-p-[11px_2px]', key: field.key },
         React.createElement('span', { className: 'nf-flat-key' }, field.label),
         React.createElement('span', {
           className: `nf-flat-val${field.serif ? ' serif' : ''}`,
           style: field.serif ? { fontSize: 16, lineHeight: 1.9 } : undefined,
         },
         Array.isArray(value)
-          ? React.createElement('span', { className: 'nf-keyline' }, value.map((item, index) =>
+          ? React.createElement('span', { className: 'nf-keyline nf-flex nf-flex-wrap nf-gap-[6px] nf-mt-[14px]' }, value.map((item, index) =>
             React.createElement('span', { key: `${field.key}-${index}`, className: 'nf-badge' }, String(item))))
           : String(value)),
       )
@@ -58,7 +58,7 @@ export function BriefView({ data }) {
       data,
       fields: (data?.blurb || data?.description ? BLURB_FIELDS : BRIEF_FIELDS),
     }),
-    tags.length ? React.createElement('div', { className: 'nf-keyline' },
+    tags.length ? React.createElement('div', { className: 'nf-keyline nf-flex nf-flex-wrap nf-gap-[6px] nf-mt-[14px]' },
       tags.map((tag, index) => React.createElement('span', { key: index, className: 'nf-badge nf-badge-accent' }, String(tag)))) : null,
   )
 }
@@ -72,7 +72,7 @@ export function OutlineView({ data, onOpenChapter }) {
     return React.createElement('button', {
       key: chapterId,
       type: 'button',
-      className: 'nf-chapter-row',
+      className: 'nf-chapter-row nf-grid nf-grid-cols-[42px_minmax(0,1fr)_auto] nf-items-center nf-gap-[10px] nf-w-full nf-text-left nf-p-[11px_4px]',
       onClick: () => onOpenChapter(chapterId, 'beats'),
       'data-chapter': chapterId,
     },
@@ -90,8 +90,8 @@ export function OutlineView({ data, onOpenChapter }) {
     rows.map(({ volume, chapters }, volumeIndex) => {
       const rows = chapters.map((chapter, index) => chapterRow(chapter, offset + index, volumeIndex))
       offset += chapters.length
-      return React.createElement('section', { className: 'nf-volume', key: volumeIndex },
-        React.createElement('div', { className: 'nf-volume-head' },
+      return React.createElement('section', { className: 'nf-volume nf-mt-[22px]', key: volumeIndex },
+        React.createElement('div', { className: 'nf-volume-head nf-flex nf-items-baseline nf-gap-[10px] nf-mb-[4px]' },
           React.createElement('b', null, volume?.title || `第 ${volumeIndex + 1} 卷`),
           React.createElement('span', null, `${chapters.length} 章${volume?.purpose ? ` · ${volume.purpose}` : ''}`),
         ),
@@ -107,9 +107,9 @@ export function OutlineView({ data, onOpenChapter }) {
 export function CharactersView({ data }) {
   const cast = asArray(data?.cast)
   if (!cast.length) return React.createElement(Markdown, { text: data ? '```json\n' + JSON.stringify(data, null, 2) + '\n```' : '' })
-  return React.createElement('div', { className: 'nf-cast' },
+  return React.createElement('div', { className: 'nf-cast nf-grid nf-grid-cols-2 nf-gap-[12px] [@media(max-width:720px)]:nf-grid-cols-1' },
     cast.map((person, index) => React.createElement('article', { className: 'nf-person', key: person?.name || index },
-      React.createElement('div', { className: 'nf-person-head' },
+      React.createElement('div', { className: 'nf-person-head nf-flex nf-items-baseline nf-gap-[8px] nf-mb-[10px]' },
         React.createElement('b', null, person?.name || '无名'),
         React.createElement('span', null, person?.role || ''),
       ),
@@ -125,7 +125,7 @@ export function CharactersView({ data }) {
         person?.arc ? React.createElement(React.Fragment, null,
           React.createElement('dt', null, '弧光'), React.createElement('dd', null, person.arc)) : null,
       ),
-      asArray(person?.relations).length ? React.createElement('div', { className: 'nf-keyline', style: { marginTop: 10 } },
+      asArray(person?.relations).length ? React.createElement('div', { className: 'nf-keyline nf-flex nf-flex-wrap nf-gap-[6px] nf-mt-[14px]', style: { marginTop: 10 } },
         asArray(person.relations).map((relation, relationIndex) => React.createElement('span', {
           key: relationIndex, className: 'nf-badge nf-badge-muted',
         }, `${relation?.to ?? '?'} · ${relation?.kind ?? '关系'}`))) : null,
@@ -143,7 +143,7 @@ export function ReviewView({ data }) {
 
   const verdict = data?.verdict
   return React.createElement('div', null,
-    verdict ? React.createElement('div', { className: 'nf-keyline', style: { marginBottom: 18 } },
+    verdict ? React.createElement('div', { className: 'nf-keyline nf-flex nf-flex-wrap nf-gap-[6px] nf-mt-[14px]', style: { marginBottom: 18 } },
       React.createElement('span', { className: `nf-badge ${verdict === 'pass' ? 'nf-badge-ok' : 'nf-badge-accent'}` },
         verdict === 'pass' ? '审校通过' : '建议修订'),
       React.createElement('span', { className: 'nf-muted', style: { fontSize: 11 } },
@@ -152,7 +152,7 @@ export function ReviewView({ data }) {
 
     findings.length === 0
       ? React.createElement('p', { className: 'nf-muted' }, '这一章没有发现硬伤。')
-      : React.createElement('div', { className: 'nf-findings' },
+      : React.createElement('div', { className: 'nf-findings nf-flex nf-flex-col nf-gap-[16px]' },
         groups.map(group => React.createElement('section', { className: `nf-finding-group ${group.severity}`, key: group.severity },
           React.createElement('header', null,
             React.createElement('span', null, SEVERITY_LABEL[group.severity] ?? group.severity),
@@ -183,7 +183,7 @@ export function LedgerView({ data }) {
     React.createElement('ul', null, list),
   )
 
-  return React.createElement('div', { className: 'nf-ledger' },
+  return React.createElement('div', { className: 'nf-ledger nf-flex nf-flex-col nf-gap-[22px]' },
     facts.length ? block('事实', facts.map((fact, index) => React.createElement('li', { key: fact?.id || index },
       React.createElement('time', null, fact?.chapter || '—'),
       React.createElement('span', null, fact?.text || ''),
@@ -234,15 +234,15 @@ export function CanonView({ data }) {
     rows.length ? React.createElement('ul', null, rows) : React.createElement('p', { className: 'nf-muted' }, emptyText),
   )
 
-  return React.createElement('div', { className: 'nf-canon' },
-    React.createElement('div', { className: 'nf-canon-stats' },
+  return React.createElement('div', { className: 'nf-canon nf-flex nf-flex-col nf-gap-[20px]' },
+    React.createElement('div', { className: 'nf-canon-stats nf-grid nf-grid-cols-4 nf-gap-px [@media(max-width:640px)]:nf-grid-cols-2' },
       stats.map(([label, value]) => React.createElement('div', { className: 'nf-canon-stat', key: label },
         React.createElement('b', null, formatNumber(value)),
         React.createElement('span', null, label),
       )),
     ),
 
-    React.createElement('div', { className: 'nf-ledger' },
+    React.createElement('div', { className: 'nf-ledger nf-flex nf-flex-col nf-gap-[22px]' },
       section('未回收线索', openThreads.length,
         openThreads.map((thread, index) => React.createElement('li', { key: thread?.id || index },
           React.createElement('time', null, thread?.opened || '—'),

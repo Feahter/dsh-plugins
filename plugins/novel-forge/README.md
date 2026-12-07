@@ -31,7 +31,7 @@
 
 ### 面板：整炉炼
 
-1. 「新建长篇」——一句话故事核 + 章数（6–3000）/ 每卷章数 / 每章字数 / 视角 / 文风 / 单章上下文预算，右侧实时预估调用量。
+1. 「新建长篇」——在开书 prompt 写一句故事种子，也可加 `## 创作偏好` 和 `## 持续文风`。快捷项会插入可编辑的文字。「随机生成」填一份完整正文，「模板库」可保存和重用正文。展开「运行设置」可改章数（6–3000）、每卷章数、每章字数、上下文预算、视角、主角性别和审稿门。右侧按运行参数预估篇幅、调用量、token 和耗时。正文旁可一键润色提示词（整份正文优化，可撤销）。
 2. 「开始炼」——从故事核跑到大纲；开了「每步停下」会在草稿、审校、修订后暂停等你确认。
 3. 工作台——左阶段轨（九步）看进度，中间看产物（脊柱/大纲/章节/正典），右抽屉看实时事件；单章可切细纲/草稿/审校/摘要，草稿能直接改。
 4. 导出——Markdown 或 EPUB，落在项目目录。
@@ -50,7 +50,7 @@ novel_audit  → 全书确定性体检（死亡人物说话、时间倒流、线
 
 | 工具 | 作用 |
 |---|---|
-| `novel_create` | 用一句话开书（`chapters`/`chaptersPerVolume`/`contextBudget`/…） |
+| `novel_create` | 用 `launchPrompt`（≤2000 字符，至少一句故事种子）或 `premise`（8–2000 字符）开书，可附运行参数 |
 | `novel_next` | 下一步该干什么（纯脚本判定，不调模型） |
 | `novel_context` | 取某一章的材料包（缺省 = 下一章要写的） |
 | `novel_commit` | 提交一章正文：摘要 + 正典合并 + 确定性检查 |
@@ -61,12 +61,13 @@ novel_audit  → 全书确定性体检（死亡人物说话、时间倒流、线
 | `novel_read` / `novel_write` | 读 / 手改任意产物（设定、大纲、某章细纲草稿审校） |
 | `novel_continue` | 接着某一章已有正文的断点往下写（不重写整章，撞输出上限自动再续） |
 | `novel_deconstruct` | 拆书：导入一本现成小说的纯文本，本地解析出章节骨架 + 文风指纹（不调模型） |
+| `novel_lorebook` | 世界书：常驻 / 关键词 / 正则三种触发，合计 600 字预算 |
 | `novel_materials` | 检索和维护跨书素材库，为指定书籍附加或移除素材 |
 | `novel_list` / `novel_cancel` / `novel_export` | 列表 / 取消（已完成章节保留）/ 导出（markdown / epub / 编辑审稿单 md+csv） |
 
 ## 市场坐标（可选）
 
-墨炉用 2015–2026 年起点月票年榜 TOP10 为商业定位提供参考。面板「新建长篇」可直接选「按年份」或「按标签」，也可以通过 `novel_create` 传入 `marketMode` 和 `marketYear`。
+墨炉用 2015–2026 年起点月票年榜 TOP10 为商业定位提供参考。使用 `premise` 开书的 `novel_create` 调用可以传入 `marketMode` 和 `marketYear`。面板新建页的创作偏好直接写在开书 prompt 里。
 
 - `off`（默认）关闭市场坐标。
 - `year` 配合 `marketYear`，参考指定年份的榜单风向和头部作品。
@@ -77,21 +78,21 @@ novel_audit  → 全书确定性体检（死亡人物说话、时间倒流、线
 ## 长篇怎么撑住
 
 - **部 → 卷 → 章，卷纲惰性展开。** 脚本先建骨架（300 章 0 次调用、<1ms），只有真要写这一卷时才花一次调用产出该卷章表；`chaptersPerVolume` 会在卷数超 40 时自动抬高，保证卷表永远写得完。
-- **单章材料包是硬预算。** `packet.js` 按固定分片与优先级拼装（本章细纲 2500 / 上一章 800 / 近几章摘要 1200 / 正典 3200 / 人物速查 1500 / 下一章目标 300 / 文风 1200 / 上帝视角摘要 1000 / 故事核 900 / 世界规则 600 / 商业定位 300），另有独立分片「到期待收线索」（cap 600，排在正典之前，到期未收的线不会被预算挤掉）；总长硬性 ≤ `contextBudget`（默认 12000），超了按优先级裁并给出每片的 `chars/cap/allocated/dropped`。包的大小不随章号增长：细纲 / 正典 / 人物速查这几片逐片固定上限，第 5 章和第 500 章一样大；第 1 章天然没有上一章与文风样本，会短一些。差别只在检索到了什么。
+- **单章材料包是硬预算。** `packet.js` 按固定分片与优先级拼装（本章细纲 2500 / 上一章 800 / 近几章摘要 1200 / 正典 3200 / 人物速查 1500 / 下一章目标 300 / 文风 1200 / 上帝视角摘要 1000 / 故事核 900 / 世界规则 600 / 类型锚 220 / 商业定位 300），另有独立分片「到期待收线索」（cap 600，排在正典之前，到期未收的线不会被预算挤掉）；总长硬性 ≤ `contextBudget`（默认 12000），超了按优先级裁并给出每片的 `chars/cap/allocated/dropped`。包的大小不随章号增长：细纲 / 正典 / 人物速查这几片逐片固定上限，第 5 章和第 500 章一样大；第 1 章天然没有上一章与文风样本，会短一些。差别只在检索到了什么。
 - **正典只增不减。** `canon.json` 存结构化事实三元组（`s/p/o/chapter/status`）+ 线索（含 payoff）+ 人物档案（含 `knows`/`relations`/`lastSeen`）+ 时间线 + 不变量；没有总数上限，同一 `s|p` 出现不同 `o` 标 conflict 而不是悄悄覆盖。检索用倒排索引，只把与本章 `cast`/地点/关键词相关、且**章节不晚于本章**的事实塞进包——第 5 章看不到第 200 章才写的结局，既不剧透，也不会让角色提前知道后事。v1 的 `ledger.json` 幂等迁移，原章 id 保留。
-- **一致性靠代码查，不靠模型自觉。** 单章体检 30 类、全书体检 18 类，每条都配正反用例（详见下一节）。除 `block` 外都只是提示：`warn` 进审校合并，`note` 只记录，不改稿也不拦流程。宁漏勿误报。
-- **一份产物一套检查。** 审校阶段 = 模型意见 + 确定性检查合并；`block>0 或 warn≥3` 才进入修订，修订有长度保护（0.8–1.25 倍），不会越改越短或膨胀。
+- **一致性靠代码查，不靠模型自觉。** 单章体检 34 类、全书体检 18 类，每条都配正反用例（详见下一节）。除 `block` 外都只是提示：`warn` 进审校合并，`note` 只记录，不改稿也不拦流程。宁漏勿误报。
+- **一份产物一套检查。** 审校阶段 = 模型意见 + 确定性检查合并；`block>0`，或 `warn≥3` 且其中至少一条不是纯词频问题（AI 腔/情绪/感官）才进入修订，修订有长度保护（0.8–1.25 倍），不会越改越短或膨胀。
 
 ## 体检与结构校验清单
 
 `novel_commit` 落盘后跑 `craft.js` 的单章体检，`novel_audit` 跑 `consistency.js` 的全书体检。两张表里的 kind 都是 `findings[].kind` 的原值，级别是该 kind 实际可能出现的全部级别。
 
-### 单章体检（`craft.js`，30 类）
+### 单章体检（`craft.js`，34 类）
 
 | kind | 级别 | 触发条件 | 来源 |
 |---|---|---|---|
 | `empty` | block | 正文为空 | 02 |
-| `length` | warn | 有效字数低于目标 75% 或高于 135% | 07 |
+| `length` | warn | 有效字数低于目标 90% 或高于 115% | 07 |
 | `paragraph` | warn / note | 全文少于 15 段；单段超过 220 字 | 02 |
 | `scene` | note | 场景密度低于 0.4 或高于 1.2 /千字 | 02 |
 | `dialogue` | warn / note | 对话占比低于 8%；高于 45%；在 8%–15% 之间 | 05 |
@@ -111,7 +112,7 @@ novel_audit  → 全书确定性体检（死亡人物说话、时间倒流、线
 | `sensory` | warn | 正文≥800 字且感官词低于 2 /千字 | 02 |
 | `sensory-vision` | note | 感官词总量够，但视觉桶占六成以上 | 02 |
 | `sentence-length` | warn | 平均句长超过 28 字 | 06 |
-| `emotion` | block / warn / note | 抽象情绪词高于 12 / 6 / 3 每千字 | 06 |
+| `emotion` | warn / warn / note | 抽象情绪词高于 12 / 6 / 3 每千字（>12 仍为 warn，不升 block） | 06 |
 | `adverb` | note | 程度副词高于 12 /千字 | 06 |
 | `adverb-universal` | note | 万能副词（缓缓、微微、轻轻等九个）达到 3 /千字 | 06 |
 | `name-density` | note | 正文≥800 字且活跃具名人物超过 5 人 /1500 字，或有 cast 台账时千字具名密度高于 1.5 | 03 |
@@ -120,6 +121,10 @@ novel_audit  → 全书确定性体检（死亡人物说话、时间倒流、线
 | `vocab-flat` | note | 正文≥800 字且二字组多样性低于 0.6（重度重复） | 06 |
 | `dialogue-flat` | note | 对话≥8 轮且轮与轮之间夹叙事的比例低于 25%（纯台词堆） | 05 |
 | `dialogue-no-question` | note | 对话≥8 轮且问句占比低于 15%（没有人在试探） | 05 |
+| `zh-de-density` | note | 正文≥500 字且「的」密度高于 5/百字 | 06 |
+| `zh-bei-density` | note | 正文≥500 字且「被」密度高于 1/百字 | 06 |
+| `zh-short-rhythm` | note | 正文≥500 字且某个 200 字区间没有 ≤8 字的短句 | 06 |
+| `zh-nominal-density` | note | 正文≥500 字且名词化密度高于 25/千字 | 06 |
 
 ### 全书体检（`consistency.js`，18 类）
 
@@ -159,6 +164,8 @@ projects/<id>/artifacts/          所有产物（md/json），旧版本在 .vers
   beats/<章>.json                 细纲（draft 工作单元按需生成）
 projects/<id>/runs/<runId>.json   运行记录与事件
 projects/<id>/exports/            导出文件
+projects/<id>/book/               可读书稿快照（目录自身是 Git 仓库）
+materials/<kind>/<id>.json        跨书素材库（system / user / community 三类来源）
 ```
 
 Markdown 就是纯文本，JSON 就是普通 JSON，随时可以直接看、直接改、直接进 git。
@@ -205,7 +212,7 @@ node dev/mount-check.mjs # 临时 DSH_HOME 起真 dsh web，验证侧栏挂载�
 
 ## 属于 dsh-plugins
 
-本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十一个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
+本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十二个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
 
 ```
 https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json

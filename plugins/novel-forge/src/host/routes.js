@@ -4,6 +4,7 @@
 import { lstat } from 'node:fs/promises'
 import { readBody, sendJson, statusForError, httpError } from './json.js'
 import { runAssist, validateAssistInput } from './assist.js'
+import { checkLaunchReadiness, readinessDetail, unreadyMessage } from './launch-readiness.js'
 import { bookDirectory } from '../forge/bookrepo.js'
 import { openDirectory as systemOpen } from './open.js'
 
@@ -186,8 +187,9 @@ export async function handle({ engine, modelInfo, activation, versionChecker, op
       tone: body?.tone,
       intent: body?.intent,
       targetChars: body?.targetChars,
+      names: body?.names,
     })
-    return { status: 200, body: { text: output } }
+    return { status: 200, body: task === 'expand-scene' ? output : { text: output } }
   }
 
   if (parts[0] !== 'projects') {
@@ -201,9 +203,17 @@ export async function handle({ engine, modelInfo, activation, versionChecker, op
     }
     if (method === 'POST') {
       const params = body?.params ?? body ?? {}
-      assertKnownRecipe(engine, body?.recipeId)
+      const recipeId = body?.recipeId ?? 'novel'
+      assertKnownRecipe(engine, recipeId)
+      // 开书只有一条门槛：脚本先挡，再一次模型判定。失败时项目不会被创建。
+      const readiness = await checkLaunchReadiness({ engine, recipeId, params })
+      if (readiness.status !== 'ready') {
+        throw httpError(422, 'LAUNCH_NOT_READY', unreadyMessage(readiness), {
+          readiness: readinessDetail(readiness),
+        })
+      }
       const project = await engine.createProject({
-        recipeId: body?.recipeId ?? 'novel',
+        recipeId,
         title: body?.title ?? params.title,
         params,
       })

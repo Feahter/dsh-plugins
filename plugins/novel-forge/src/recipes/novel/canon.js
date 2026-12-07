@@ -5,6 +5,8 @@
 //   2. 全部纯函数、零 IO、不调模型；同输入同输出，便于测试与 agent 断点续跑。
 //   3. 模型给的 id 不可信，但 patch 里的线索 id 是唯一能指向既有线索的句柄，按 §4.4 采用。
 
+import { normalizeLaunchPrompt } from './launch-prompt.js'
+
 export const CANON_VERSION = 2
 
 const TRUNCATED_TEXT = '…（已截断）'
@@ -175,8 +177,9 @@ export function createCanon({ brief = {}, characters = null, params = {}, spine 
   const rules = []
   if (params.pov) rules.push(`视角：${norm(params.pov)}`)
   if (params.language) rules.push(`语言：${norm(params.language)}`)
-  if (params.genre) rules.push(`类型：${norm(params.genre)}`)
-  if (params.seed) rules.push(`母题：${norm(params.seed)}`)
+  const launch = normalizeLaunchPrompt(params.launchPrompt)
+  if (params.genre && (!launch || params.genre !== '通用')) rules.push(`类型：${norm(params.genre)}`)
+  if (!launch && params.seed) rules.push(`母题：${norm(params.seed)}`)
   canon.rules = uniqueStrings(rules)
 
   const noteTexts = []

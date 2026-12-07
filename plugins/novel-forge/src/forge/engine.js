@@ -318,6 +318,10 @@ export class ForgeEngine {
     return matched[0]
   }
 
+  async withProjectCommitLock(projectId, fn) {
+    return this.store.withLock(`commit:${projectId}`, fn)
+  }
+
   async getArtifact(idOrPrefix, key) {
     const project = await this.getProject(idOrPrefix)
     return this.store.readArtifact(project.id, safeKey(key))
@@ -364,7 +368,8 @@ export class ForgeEngine {
     const recipeId = input.recipeId || this.recipes.keys().next().value
     if (!recipeId) throw new ForgeError('BAD_RECIPE', '引擎没有注册任何 recipe')
     const recipe = this.#recipe(recipeId)
-    const params = applyDefaults(recipe, input.params || {})
+    const supplied = input.params || {}
+    const params = applyDefaults(recipe, recipe.prepareParams ? recipe.prepareParams(supplied, { creating: true }) : supplied)
     validateParams(recipe.paramsSchema, params)
     const now = this.#now()
     const title = String(input.title ?? params.title ?? '').trim()
@@ -409,7 +414,8 @@ export class ForgeEngine {
       if (!patch.params || typeof patch.params !== 'object' || Array.isArray(patch.params)) {
         throw new ForgeError('BAD_PARAMS', 'params 必须是对象')
       }
-      const merged = { ...project.params, ...patch.params }
+      const supplied = recipe.prepareParams ? recipe.prepareParams(patch.params, { creating: false }) : patch.params
+      const merged = { ...project.params, ...supplied }
       validateParams(recipe.paramsSchema, merged)
       project.params = merged
     }

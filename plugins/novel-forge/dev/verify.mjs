@@ -7,10 +7,15 @@ import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import * as esbuild from 'esbuild'
 import { chromium } from 'playwright'
+import { validateLaunchPrompt } from '../src/recipes/novel/launch-prompt.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCREENS = path.join(ROOT, 'test', 'screens')
 const NOW = Date.now()
+let harnessBundle
+const estimateRequests = []
+const assistRequests = []
+const createRequests = []
 const iso = value => new Date(value).toISOString()
 
 // ------------------------------------------------------------------ fixture
@@ -543,10 +548,12 @@ async function api(req, res, url) {
   // 写作助手：与 src/host/assist.js 同形状，返回固定文本便于断言。
   if (req.method === 'POST' && pathname === '/assist') {
     const body = await readBody(req)
+    assistRequests.push(body)
     const replies = {
       'polish-premise': '旧书店的整理员在每本书的空白页上，看见了下一位借书人的死期；她想通知他们，却发现名单上有自己的名字。',
       'polish-tone': '冷、克制、纸页摩擦的干燥感',
       title: '纸页之下\n借书人的死期\n空白页',
+      'polish-launch': '邮差失踪了，她的最后一封信却每天准时送达；收信人没有一个认识她。\n\n## 创作偏好\n- 类型：悬疑\n\n## 持续文风\n- 短句',
     }
     const text = replies[body?.task]
     if (!text) return sendError(res, 400, '任务不合法', 'invalid_params')
@@ -555,6 +562,7 @@ async function api(req, res, url) {
 
   if (req.method === 'POST' && pathname === '/estimate') {
     const body = await readBody(req)
+    estimateRequests.push(body.params)
     const chapters = Number(body.params?.chapters) || 24
     const words = Number(body.params?.wordsPerChapter) || 3000
     const auto = body.params?.autoReview !== false
@@ -579,7 +587,31 @@ async function api(req, res, url) {
   if (parts.length === 1 && req.method === 'POST') {
     const body = await readBody(req)
     const params = body.params ?? {}
-    if (!params.premise || String(params.premise).trim().length < 8) return sendError(res, 400, 'premise 至少 8 个字', 'invalid_params')
+    const checked = validateLaunchPrompt(params.launchPrompt)
+    if (!checked.ok) return sendError(res, 400, checked.message, 'invalid_params')
+    // 假宿主模拟真门槛：内容不足 422 带问题与改法；模型异常 502；均不创建。
+    if (params.launchPrompt.includes('信息不足')) {
+      return sendJSON(res, 422, {
+        error: {
+          code: 'LAUNCH_NOT_READY',
+          message: '开书信息还不够：缺一个能推动开篇的变化。补一句信送到谁手里。',
+          detail: {
+            readiness: {
+              status: 'needs_changes',
+              issues: [
+                { rule: 'stakes', message: '缺一个能推动开篇的变化', suggestion: '补一句信送到谁手里、为什么反常。' },
+                { rule: 'character', message: '人物处境还太空', suggestion: '写清邮差此刻在哪、怕什么。' },
+              ],
+            },
+          },
+        },
+      })
+    }
+    if (params.launchPrompt.includes('模型异常')) {
+      return sendError(res, 502, '开书检查时模型调用失败：连接中断，请稍后重试', 'LLM_ERROR')
+    }
+    createRequests.push(params)
+    if (params.launchPrompt.includes('慢开')) await new Promise(resolve => setTimeout(resolve, 700))
     const id = `p${state.projects.size + 1}`
     const project = createProject(id, {
       ...params,
@@ -708,7 +740,7 @@ async function serveStatic(res, pathname) {
   const target = path.resolve(ROOT, `.${relative}`)
   if (!target.startsWith(ROOT)) return sendError(res, 403, '越界', 'forbidden')
   try {
-    const data = await fs.readFile(target)
+    const data = relative === '/dev/harness.bundle.js' ? harnessBundle : await fs.readFile(target)
     res.writeHead(200, { 'content-type': MIME[path.extname(target)] ?? 'application/octet-stream' })
     res.end(data)
   } catch {
@@ -751,6 +783,8 @@ const server = http.createServer(async (req, res) => {
 // ------------------------------------------------------------------ Playwright
 const failures = []
 const consoleErrors = []
+const expectedHttpErrors = []
+let expectingHttpFailure = false
 const pageErrors = []
 // 控制台只说「Failed to load resource」，不带 URL；单独记响应才能定位是哪个资源 404。
 const failedResponses = []
@@ -768,9 +802,9 @@ async function main() {
   await fs.mkdir(SCREENS, { recursive: true })
 
   // 浏览器不能直接 import 'react'，先把 harness 打成一个 bundle。
-  await esbuild.build({
+  const bundle = await esbuild.build({
     entryPoints: [path.join(ROOT, 'dev', 'harness.mjs')],
-    outfile: path.join(ROOT, 'dev', 'harness.bundle.js'),
+    write: false,
     bundle: true,
     format: 'iife',
     platform: 'browser',
@@ -779,6 +813,8 @@ async function main() {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
   })
+  harnessBundle = bundle.outputFiles[0].text
+  const otherScreens = await fs.mkdtemp(path.join(os.tmpdir(), 'nf-verify-'))
 
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const port = server.address().port
@@ -789,7 +825,14 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 
   page.on('console', message => {
-    if (message.type() === 'error') consoleErrors.push(message.text())
+    if (message.type() !== 'error') return
+    // 开书门槛的 422/502 分支是主动制造的服务端失败；浏览器会为每个非 2xx 资源
+    // 记一条固定 console error。只豁免这两个预期状态，其它错误仍算失败。
+    if (expectingHttpFailure && /Failed to load resource: the server responded with a status of (422|502)/.test(message.text())) {
+      expectedHttpErrors.push(message.text())
+      return
+    }
+    consoleErrors.push(message.text())
   })
   page.on('pageerror', error => pageErrors.push(error.message))
   page.on('response', response => {
@@ -808,47 +851,202 @@ async function main() {
     check('主面板注册 key=novel-forge', slots.some(item => item.key === 'novel-forge'))
 
     // 1) 书架
-    await page.screenshot({ path: path.join(SCREENS, 'list.png') })
+    await page.screenshot({ path: path.join(otherScreens, 'list.png') })
     const shelfText = await page.locator('.nf-shelf').innerText()
     check('书架显示示例项目与进度', shelfText.includes('雾港旧案') && shelfText.includes('已写 2/6 章'), shelfText.slice(0, 120))
     check('书架有新建入口与空态说明位', shelfText.includes('新建长篇'))
-    console.log('  · 截图 test/screens/list.png')
+    console.log(`  · 其余截图 ${otherScreens}`)
 
-    // 2) 新建
+    // 2) 新建：默认只有正文、模板工具条、折叠设置和一个主操作。
     await page.getByRole('button', { name: '新建长篇' }).click()
     await page.waitForSelector('text=新建长篇')
 
-    // 章节上限：网文动辄几百章，新建页必须放到 recipe 支持的 3000。
-    const chapterInput = page.locator('input[type="number"]').first()
-    check('章数上限为 3000', (await chapterInput.getAttribute('max')) === '3000', await chapterInput.getAttribute('max'))
+    const editor = page.getByRole('textbox', { name: '开书 prompt' })
+    await editor.waitFor()
+    const templateSelect = page.getByRole('combobox', { name: '选择模板' })
+    await templateSelect.waitFor()
+    const start = page.getByRole('button', { name: '检查并开书' })
+    const runSettings = page.locator('.nf-run-settings')
+    check('开书正文编辑器上限 2000', await editor.getAttribute('maxlength') === '2000')
+    check('默认只有正文/模板/一个主操作', await page.getByRole('button', { name: '随机生成' }).count() === 0 &&
+      await page.getByRole('button', { name: '润色种子' }).count() === 0 &&
+      await page.getByRole('button', { name: '起三个' }).count() === 0 &&
+      await page.getByRole('button', { name: '模板库' }).count() === 0 &&
+      await page.getByRole('group', { name: '类型', exact: true }).count() === 0)
+
+    // 一键润色：空正文禁用；整份正文交给假宿主；结果可撤销回原文。
+    const polishBtn = page.getByRole('button', { name: '一键润色提示词' })
+    const polishSource = '邮差失踪了，她的最后一封信却每天准时送达。\n\n## 创作偏好\n- 类型：悬疑'
+    const polishReply = '邮差失踪了，她的最后一封信却每天准时送达；收信人没有一个认识她。\n\n## 创作偏好\n- 类型：悬疑\n\n## 持续文风\n- 短句'
+    check('空正文时一键润色禁用', await polishBtn.isDisabled())
+    await editor.fill(polishSource)
+    check('有正文时一键润色可用', await polishBtn.isEnabled())
+    check('一键润色是可见按钮（有边框）', await polishBtn.evaluate(el => getComputedStyle(el).borderTopColor !== 'rgba(0, 0, 0, 0)'))
+    const assistBefore = assistRequests.length
+    await polishBtn.click()
+    await page.waitForFunction(
+      expected => document.querySelector('textarea[aria-label="开书 prompt"]')?.value === expected,
+      polishReply,
+      { timeout: 5000 },
+    )
+    check('润色结果就地替换正文', await editor.inputValue() === polishReply)
+    check('润色后出现撤销入口', await page.getByRole('button', { name: '撤销润色' }).isVisible())
+    const polishRequest = assistRequests.at(-1)
+    check('润色请求带整份原文', assistRequests.length === assistBefore + 1 &&
+      polishRequest?.task === 'polish-launch' && polishRequest?.text === polishSource,
+      JSON.stringify(polishRequest).slice(0, 160))
+    await page.getByRole('button', { name: '撤销润色' }).click()
+    check('撤销润色恢复原文且状态行消失', await editor.inputValue() === polishSource &&
+      await page.getByRole('button', { name: '撤销润色' }).count() === 0)
+    await editor.fill('')
+    check('运行设置与估算默认折叠', await runSettings.evaluate(el => !el.open) &&
+      await page.locator('.nf-estimate').count() === 0)
+    const initialEstimates = estimateRequests.length
+    await page.waitForTimeout(420)
+    check('默认视图不后台请求估算', estimateRequests.length === initialEstimates)
+    const controlHeights = await page.evaluate(() => [...document.querySelectorAll(
+      '.nf-create .nf-btn, .nf-create .nf-select, .nf-create .nf-textarea-launch')]
+      .filter(el => el.offsetParent !== null)
+      .map(el => Math.round(el.getBoundingClientRect().height)))
+    check('开书控件点击区至少 44px', controlHeights.length > 0 && controlHeights.every(height => height >= 44),
+      JSON.stringify(controlHeights))
+
+    for (const width of [375, 768, 1280]) {
+      await page.setViewportSize({ width, height: 900 })
+      const overflow = await page.evaluate(() => {
+        const scroll = document.querySelector('.nf-scroll')
+        return document.documentElement.scrollWidth > window.innerWidth + 1 ||
+          (scroll && scroll.scrollWidth > scroll.clientWidth + 1)
+      })
+      check(`${width} 宽无横向滚动`, !overflow)
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+
+    await page.locator('.nf-run-settings summary').click()
+    check('运行设置展开后可放书名/数值/视角/审稿门', await runSettings.evaluate(el => el.open) &&
+      await page.getByRole('textbox', { name: '书名' }).isVisible() &&
+      await page.getByRole('spinbutton', { name: '章数', exact: true }).isVisible() &&
+      await page.getByRole('combobox', { name: '视角' }).isVisible() &&
+      await page.getByRole('switch').isVisible())
+    const chapterInput = page.getByRole('spinbutton', { name: '章数', exact: true })
+    check('章数上限为 3000', (await chapterInput.getAttribute('max')) === '3000')
     check('章数提示写明 3000', (await page.locator('.nf-create').innerText()).includes('6–3000 章'))
+    const summaryMeta = await page.locator('.nf-run-settings summary .nf-summary-meta').innerText()
+    check('运行设置摘要显示当前参数', summaryMeta.includes('100 章') && summaryMeta.includes('3000 字/章') && summaryMeta.includes('审稿门开'), summaryMeta)
+    const scaleText = await page.locator('.nf-create-scale').innerText()
+    check('新建页给规模预览', scaleText.includes('100 章') && scaleText.includes('300,000 字'), scaleText)
+    await page.locator('.nf-estimate').getByText(/约 .* 次模型调用/).first().waitFor()
+    const estimatesAfterOpen = estimateRequests.length
+    await chapterInput.fill('24')
+    await page.locator('.nf-estimate').getByText(/约 .* 次模型调用/).first().waitFor()
+    check('改章数触发预估', estimateRequests.length === estimatesAfterOpen + 1 && estimateRequests.at(-1).chapters === 24)
+    await page.locator('.nf-run-settings summary').click()
+    await page.locator('.nf-estimate').waitFor({ state: 'detached' })
+    check('收起运行设置后估算区消失', await page.locator('.nf-estimate').count() === 0)
 
-    if (process.env.NF_DEBUG) {
-      console.log('[debug] create text >>>', (await page.locator('.nf-create').innerText()).slice(0, 300).replace(/\n/g, ' | '))
-      console.log('[debug] buttons >>>', await page.locator('.nf-create button').allInnerTexts())
-      console.log('[debug] url >>>', page.url())
-    } // DEBUG-CREATE
-    // 随机来一个：本地拼素材，不调模型。
-    await page.getByRole('button', { name: '随机来一个' }).click()
-    const randomPremise = await page.locator('.nf-textarea-premise').inputValue()
-    check('随机来一能填出故事核', randomPremise.length >= 8, randomPremise)
-    check('随机同时填了书名', (await page.locator('.nf-input').first().inputValue()).length > 0)
+    for (const text of ['', '## 创作偏好']) {
+      await editor.fill(text)
+      await start.click()
+      check('拒绝空白或只有标题', await page.getByRole('alert').textContent() === '先写一句故事，再添加创作偏好' &&
+        createRequests.length === 0 && await editor.evaluate(el => el === document.activeElement), JSON.stringify(text))
+    }
 
-    // AI 起名：POST /assist，取第一行写回书名。
-    await page.getByRole('button', { name: '起三个' }).click()
-    await page.waitForFunction(() => document.querySelector('.nf-input')?.value === '纸页之下', null, { timeout: 8000 })
-    check('AI 起名写回书名', (await page.locator('.nf-input').first().inputValue()) === '纸页之下')
+    const savedPrompt = '邮差失踪了\n\n## 创作偏好\n- 类型：悬疑'
+    await editor.fill(savedPrompt)
+    await page.getByRole('button', { name: '保存模板' }).click()
+    const nameInput = page.getByRole('textbox', { name: '模板名称' })
+    await nameInput.fill('邮差模板')
+    await page.getByRole('button', { name: '保存为模板' }).click()
+    await page.locator('#nf-template-select option').filter({ hasText: '邮差模板' }).waitFor({ state: 'attached' })
+    check('保存当前正文为用户模板并选中', (await templateSelect.inputValue()).startsWith('user:'))
 
-    await page.locator('.nf-textarea-premise').fill('一个在旧书店整理遗物的女孩，发现每本书的空白页上都会浮出下一个借书人的死期。')
-    await page.locator('.nf-input').first().fill('纸页之下')
-    const createText = await page.locator('.nf-create').innerText()
-    check('新建页有实时预估', createText.includes('模型调用') && createText.includes('token') || createText.includes('TOKEN'), createText.slice(0, 120))
+    const updatedPrompt = `${savedPrompt}\n\n## 持续文风\n- 短句`
+    await editor.fill(updatedPrompt)
+    await page.getByRole('button', { name: '保存模板' }).click()
+    await nameInput.fill('邮差模板二')
+    await page.getByRole('button', { name: '更新模板' }).click()
+    await page.locator('#nf-template-select option').filter({ hasText: '邮差模板二' }).waitFor({ state: 'attached' })
+    check('选中用户模板可同时更新名称与当前正文', (await templateSelect.inputValue()).startsWith('user:'))
+
+    await page.reload({ waitUntil: 'load' })
+    await page.getByRole('button', { name: '新建长篇' }).click()
+    await editor.waitFor()
+    await templateSelect.selectOption({ label: '邮差模板二' })
+    check('刷新后加载用户模板最新正文', await editor.inputValue() === updatedPrompt)
+    const selectedUserId = await templateSelect.inputValue()
+    await templateSelect.selectOption({ label: '悬疑开书' })
+    check('换模板直接加载且不弹确认', (await editor.inputValue()).includes('照相馆'))
+    check('换模板后可就地撤销', await page.getByRole('button', { name: '撤销替换' }).isVisible())
+    await page.getByRole('button', { name: '撤销替换' }).click()
+    check('撤销恢复原正文与选中状态', await editor.inputValue() === updatedPrompt &&
+      await templateSelect.inputValue() === selectedUserId)
+
+    await templateSelect.selectOption({ label: '悬疑开书' })
+    await editor.fill('内置模板改稿，但保存时只能另存。')
+    await page.getByRole('button', { name: '保存模板' }).click()
+    await nameInput.fill('内置副本')
+    await page.getByRole('button', { name: '另存副本' }).click()
+    await page.locator('#nf-template-select option').filter({ hasText: '内置副本' }).waitFor({ state: 'attached' })
+    await templateSelect.selectOption({ label: '悬疑开书' })
+    check('内置模板可编辑后另存且内置不变', (await editor.inputValue()).includes('照相馆') &&
+      !(await editor.inputValue()).includes('内置模板改稿'))
+
+    await templateSelect.selectOption({ label: '邮差模板二' })
+    await page.evaluate(() => {
+      window.__nfRestoreGetItem = Storage.prototype.getItem
+      Storage.prototype.getItem = function () { throw new Error('storage disabled') }
+    })
+    await page.getByRole('button', { name: '保存模板' }).click()
+    await page.getByRole('button', { name: '更新模板' }).click()
+    check('存储异常仍可编辑正文并给出提示', (await page.getByRole('alert').innerText()).includes('模板库无法读写') &&
+      await editor.isEditable())
+    await page.evaluate(() => { Storage.prototype.getItem = window.__nfRestoreGetItem })
+    await page.getByRole('button', { name: '取消' }).click()
+
+    // 服务端不足 / 异常分支：显示原因与改法，且绝不创建项目。
+    await page.reload({ waitUntil: 'load' })
+    await page.getByRole('button', { name: '新建长篇' }).click()
+    await editor.waitFor()
+    const failedPrompt = '邮差失踪了，她的最后一封信却每天准时送达。\n\n## 创作偏好\n- 类型：悬疑\n<!-- 信息不足 -->'
+    await editor.fill(failedPrompt)
+    const beforeUnready = createRequests.length
+    expectingHttpFailure = true
+    await start.click()
+    await page.locator('.nf-launch-issues').waitFor()
+    const issueText = await page.locator('.nf-launch-issues').innerText()
+    check('信息不足时就地显示问题与怎么改且不创建', issueText.includes('缺一个能推动开篇的变化') &&
+      issueText.includes('怎么改') && issueText.includes('补一句信送到谁手里') &&
+      createRequests.length === beforeUnready, issueText.slice(0, 180))
+    await editor.fill('邮差失踪了，她的最后一封信每天准时送达，但信封上没有寄件人。')
+    check('改稿后清除旧建议', await page.locator('.nf-launch-issues').count() === 0)
+    await editor.fill('模型异常测试：邮差失踪了，她的最后一封信每天准时送达。')
+    await start.click()
+    await page.getByRole('alert').waitFor()
+    check('模型异常不创建且提示重试', (await page.getByRole('alert').innerText()).includes('模型调用失败') &&
+      createRequests.length === beforeUnready)
+    await editor.fill('邮差失踪了，她的最后一封信每天准时送达，但信封上没有寄件人。')
+    check('失败后编辑清除错误', await page.getByRole('alert').count() === 0)
+    expectingHttpFailure = false
+    check('两个预期失败响应已各自到达浏览器', expectedHttpErrors.length === 2, JSON.stringify(expectedHttpErrors))
+
+    const createHeading = page.getByRole('heading', { name: '新建长篇' })
+    await createHeading.evaluate(el => el.scrollIntoView({ block: 'start' }))
     await page.screenshot({ path: path.join(SCREENS, 'create.png') })
     console.log('  · 截图 test/screens/create.png')
 
-    // 3) 开始炼 → 工作台（新项目）
-    await page.getByRole('button', { name: '开始炼' }).click()
+    const finalPrompt = '慢开的邮差失踪了，她的最后一封信每天准时送达，但信封上没有寄件人。'
+    await editor.fill(finalPrompt)
+    await start.click()
+    await page.waitForFunction(() => document.querySelector('textarea[aria-label="开书 prompt"]')?.disabled === true,
+      null, { timeout: 3000 })
+    check('开书忙碌时冻结正文/模板/重复提交', await editor.evaluate(el => el.disabled) &&
+      await templateSelect.evaluate(el => el.disabled) &&
+      await page.getByRole('button', { name: '保存模板' }).evaluate(el => el.disabled) &&
+      await start.evaluate(el => el.disabled))
     await page.waitForSelector('.nf-workbench', { timeout: 15000 })
+    check('检查通过后才创建，且无旧创作字段', createRequests.length === beforeUnready + 1 &&
+      createRequests.at(-1).launchPrompt === finalPrompt &&
+      !('genre' in createRequests.at(-1)) && !('premise' in createRequests.at(-1)), JSON.stringify(createRequests.at(-1)))
     await page.waitForSelector('text=总览', { timeout: 10000 })
     check('新建后进入工作台', await page.locator('.nf-workbench').count() === 1)
 
@@ -874,11 +1072,11 @@ async function main() {
     await page.locator('.nf-main-top').getByRole('button', { name: '书架' }).click()
     await page.waitForSelector('text=雾港旧案')
     const card = page.locator('.nf-card', { hasText: '雾港旧案' }).first()
-    await card.getByRole('button', { name: '继续', exact: true }).click()
+    await card.getByRole('button', { name: '打开', exact: true }).click()
     await page.waitForSelector('.nf-workbench', { timeout: 10000 })
     await page.waitForSelector('text=草稿已就绪，继续？', { timeout: 10000 })
 
-    await page.screenshot({ path: path.join(SCREENS, 'workbench.png') })
+    await page.screenshot({ path: path.join(otherScreens, 'workbench.png') })
     const benchText = await page.locator('.nf-workbench').innerText()
     check('工作台显示审稿门 banner', benchText.includes('草稿已就绪，继续？'))
     check('工作台显示阶段轨与总览', benchText.includes('流水线') && benchText.includes('全书进度'))
@@ -897,7 +1095,23 @@ async function main() {
     check('打开目录请求到达宿主', openedDirs.length === 1 && openedDirs[0].endsWith('/book'), openedDirs.join(','))
     check('工作台显示运行事件流', benchText.includes('事件流'))
     check('工作台显示已写字数', benchText.includes('5980 字') || benchText.includes('5,980 字'), benchText.slice(0, 200))
-    console.log('  · 截图 test/screens/workbench.png')
+
+    // 3.2) 交互改进：一个主操作、下一步提示、审稿门可召回
+    const nextStrip = page.locator('.nf-next')
+    check('总览有下一步提示条', await nextStrip.isVisible())
+    const nextText = await nextStrip.innerText()
+    check('下一步指向审稿门与门后阶段', nextText.includes('下一步') && nextText.includes('确认审稿门') &&
+      nextText.includes('章节草稿') && nextText.includes('修订'), nextText)
+    const primaryButton = page.locator('.nf-main-top').getByRole('button', { name: /继续下一步/ })
+    check('主操作跟随下一步', (await primaryButton.innerText()).includes('确认并继续'), await primaryButton.innerText())
+    check('没有运行时抽屉不摆取消按钮', await page.getByRole('button', { name: '取消运行' }).count() === 0)
+    await page.getByRole('button', { name: '收起提示' }).click()
+    check('点收起提示先藏起审稿门', await page.locator('.nf-banner', { hasText: '已就绪' }).count() === 0)
+    const recall = page.locator('.nf-main-top').getByRole('button', { name: '待确认' })
+    check('稍后后顶栏留可召回入口', await recall.isVisible())
+    await recall.click()
+    await page.waitForSelector('text=草稿已就绪，继续？', { timeout: 5000 })
+    check('召回后审稿门恢复', await page.locator('.nf-banner', { hasText: '草稿已就绪' }).count() === 1)
 
     // 3.4) 阶段轨必须跟 STAGES 对齐（9 段，beats 不是 stage），并挂正典入口
     const stageItems = page.locator('.nf-rail-item:not(.nf-rail-canon)')
@@ -905,6 +1119,9 @@ async function main() {
     check('阶段轨是 9 段', stageCount === 9, `实际 ${stageCount} 段`)
     const railText = await page.locator('.nf-rail').innerText()
     check('阶段轨文案与 STAGES 同步', railText.includes('九步 · 一章一章') && !railText.includes('beats') && !railText.includes('细纲'), railText.slice(0, 200))
+    check('阶段轨按四段分组', ['定调', '骨架', '写作', '收尾'].every(label => railText.includes(label)), railText.slice(0, 260))
+    check('阶段轨标出待放行的审稿门', railText.includes('待放行') &&
+      (await page.locator('.nf-rail-item.is-awaiting').innerText()).includes('章节草稿'))
 
     // 点正典入口 → 主区域用 canon 产物渲染 CanonView
     await page.locator('.nf-rail-canon').click()
@@ -916,35 +1133,81 @@ async function main() {
     check('正典统计数字正确', JSON.stringify(canonStats) === JSON.stringify([['事实', '4'], ['备注', '1'], ['未回收线索', '3'], ['人物', '2']]), JSON.stringify(canonStats))
     const canonText = await page.locator('.nf-canon').innerText()
     check('正典渲染未回收线索与人物', canonText.includes('未回收线索') && canonText.includes('母亲赵岚失踪那晚的去向') && canonText.includes('陈默'), canonText.slice(0, 200))
-    await page.screenshot({ path: path.join(SCREENS, 'canon.png') })
-    console.log('  · 截图 test/screens/canon.png')
+    await page.screenshot({ path: path.join(otherScreens, 'canon.png') })
 
     // 再点阶段能切回
     await page.locator('.nf-rail-item', { hasText: '章节草稿' }).click()
     await page.waitForSelector('.nf-canon', { state: 'detached', timeout: 10000 })
     check('从正典切回阶段', await page.locator('.nf-canon').count() === 0)
 
-    // 3.5) 章节页：细纲/草稿/审校/摘要
-    await page.locator('.nf-rail-item', { hasText: '章节草稿' }).click()
+    // 3.42) 有审稿门时，重跑不能绕过门静默清掉 pendingReview
+    const rerunButton = page.locator('.nf-main-top').getByRole('button', { name: '重跑本步' })
+    check('有审稿门时重跑被禁用', await rerunButton.isDisabled() &&
+      (await rerunButton.getAttribute('title')).includes('先处理'), await rerunButton.getAttribute('title'))
+    check('禁用时不弹重跑确认', await page.getByRole('dialog', { name: '确认重跑' }).count() === 0)
+
+    // 3.45) 阶段页底部可以顺着流水线走
+    const stageNav = page.locator('.nf-stage-nav')
+    check('阶段页有上一步/下一步', await stageNav.isVisible() &&
+      (await stageNav.innerText()).includes('上一步') && (await stageNav.innerText()).includes('连续性审校'),
+      await stageNav.innerText())
+    await stageNav.getByRole('button', { name: /连续性审校/ }).click()
+    await page.waitForFunction(() => document.querySelector('.nf-main-title')?.textContent?.includes('连续性审校'), null, { timeout: 5000 })
+    check('阶段页下一步切到连续性审校', (await page.locator('.nf-main-title').innerText()).includes('7. 连续性审校'))
+    await page.locator('.nf-stage-nav').getByRole('button', { name: /章节草稿/ }).click()
     await page.waitForSelector('.nf-main .nf-chapter-row', { timeout: 10000 })
+
+    // 3.5) 章节页：细纲/草稿/审校/摘要
     await page.locator('.nf-main .nf-chapter-row').first().click()
     await page.waitForSelector('.nf-tabs', { timeout: 10000 })
+    // 四个标签的产物并行取，等 loading 退场再读文案，否则会把「取这一章…」当正文。
+    await page.waitForSelector('.nf-chapter .nf-loading', { state: 'detached', timeout: 10000 })
     const chapterText = await page.locator('.nf-main').innerText()
     check('章节页有四个标签', ['细纲', '草稿', '审校', '摘要'].every(item => chapterText.includes(item)), chapterText.slice(0, 120))
-    await page.getByRole('tab', { name: '草稿', exact: true }).click()
+    check('标签上标出内容量', /\d+ 场/.test(chapterText) && /\d+ 字/.test(chapterText), chapterText.slice(0, 200))
+    await page.getByRole('tab', { name: /草稿/ }).click()
     await page.waitForSelector('.nf-editor-bar', { timeout: 5000 })
     check('草稿可进入编辑', await page.getByRole('button', { name: '编辑' }).isVisible())
+    await page.screenshot({ path: path.join(otherScreens, 'chapter.png') })
+
+    // ⌘S 只接管「编辑中且有未保存修改」的那一次
+    await page.getByRole('button', { name: '编辑' }).click()
+    const draftEditor = page.locator('.nf-editor')
+    await draftEditor.fill((await draftEditor.inputValue()) + '\n\n（快捷键保存验证）')
+    await page.keyboard.press('Meta+s')
+    await page.waitForSelector('text=草稿已保存', { timeout: 5000 })
+    check('⌘S 保存草稿', !(await page.locator('.nf-editor-bar').innerText()).includes('有未保存修改'))
+
+    const chapterNav = page.locator('.nf-chapter-nav')
+    check('章节页有上下章导航', await chapterNav.isVisible() &&
+      (await chapterNav.innerText()).includes('下一章') && (await chapterNav.innerText()).includes('红笔'),
+      await chapterNav.innerText())
+    await chapterNav.getByRole('button', { name: /红笔/ }).click()
+    await page.waitForFunction(() => document.querySelector('.nf-chapter h2')?.textContent?.includes('红笔'), null, { timeout: 5000 })
+    check('下一章切换成功', (await page.locator('.nf-chapter h2').innerText()).includes('红笔'))
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('.nf-main-top', { timeout: 5000 })
+    check('Esc 返回工作台', await page.locator('.nf-chapter').count() === 0)
+
+    // 3.6) 视图记忆：离开再进来回到上次的阶段
+    await page.locator('.nf-main-top').getByRole('button', { name: '书架' }).click()
+    await page.waitForSelector('text=雾港旧案')
+    await page.locator('.nf-card', { hasText: '雾港旧案' }).first().getByRole('button', { name: '打开', exact: true }).click()
+    await page.waitForSelector('.nf-workbench', { timeout: 10000 })
+    const restored = await page.locator('.nf-main-top').innerText()
+    const activeRail = await page.locator('.nf-rail-item.is-active').innerText()
+    check('再进项目回到上次阶段', restored.includes('章节草稿') && activeRail.includes('章节草稿'), `${restored} / ${activeRail}`)
+    await page.screenshot({ path: path.join(otherScreens, 'stage.png') })
 
     // 4) 继续炼 → 运行中
-    await page.locator('.nf-main-top').getByRole('button', { name: '继续炼' }).click()
+    await page.locator('.nf-main-top').getByRole('button', { name: /继续下一步/ }).click()
     await page.locator('.nf-drawer').getByText('运行中', { exact: true }).first().waitFor({ timeout: 10000 })
     await page.waitForTimeout(2400)
-    await page.screenshot({ path: path.join(SCREENS, 'running.png') })
+    await page.screenshot({ path: path.join(otherScreens, 'running.png') })
     const runningText = await page.locator('.nf-drawer').innerText()
     check('运行中显示事件与取消按钮', runningText.includes('取消运行') && runningText.includes('事件流'))
     check('运行中有进度数字', /\d+\s*\/\s*\d+/.test(runningText), runningText.slice(0, 160))
     check('取消按钮可点', await page.getByRole('button', { name: '取消运行' }).isEnabled())
-    console.log('  · 截图 test/screens/running.png')
 
     // 返回对话
     await page.getByRole('button', { name: '返回对话' }).click()
@@ -959,7 +1222,8 @@ async function main() {
     for (const timer of timers) clearInterval(timer)
   }
 
-  console.log(`\nconsole error：${consoleErrors.length} 条`)
+  console.log(`\n预期开书失败响应（不计 console error）：${expectedHttpErrors.length} 条`)
+  console.log(`console error：${consoleErrors.length} 条`)
   for (const message of consoleErrors) console.log(`  ! ${message}`)
   console.log(`失败响应：${failedResponses.length} 条`)
   for (const line of failedResponses) console.log(`  ! ${line}`)

@@ -2,6 +2,36 @@
 
 本文件记录墨炉的可见变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号沿用 `package.json`。
 
+## [Unreleased]
+
+## [0.9.0] - 2026-12-07
+
+### Added
+
+- 交互提速：工作台顶栏只留一个随「下一步」变化的主操作；总览新增下一步提示条；阶段轨按「定调 / 骨架 / 写作 / 收尾」分组并标出下一步。
+- 交互提速：阶段页底部可直接上一步 / 下一步，章节页支持上一章 / 下一章、Esc 返回、⌘S 保存，标签上标出各页内容量。
+- 每本书记住上次停留的阶段；从书架再进来直接回到原处。新建页的运行设置摘要与规模预览常驻可读。
+- 开书正文支持一键润色提示词：整份开书 prompt 交给 `polish-launch` 优化表达与结构，保留事实与偏好小节，结果可应用并就地撤销。
+- 新建长篇支持 `launchPrompt`。开书编辑器提供可编辑的快捷片段、本机模板库和本地随机生成。
+- 面板取数层 `client-src/data/`：项目、运行、章节、书架、宿主状态分别封装，组件不再直接调用 `api.js`；运行轮询与终态补拉收进 `useRun`。
+- Tailwind CSS 3.4 构建管线：`tailwind.config.js` + `client-src/tailwind.css`，构建期由 PostCSS 生成后注入面板 chunk；`prefix: 'nf-'`、禁用 preflight、`important: ':where(.nf-root)'` 限定作用域，不污染宿主样式。
+
+### Changed
+
+- 审稿门点「稍后」后不再永久消失，顶栏留「待确认」入口可召回；「先看这一步」可直接跳到待确认阶段。
+- 「重跑本步」改为先确认再执行，明确提示会覆盖当前产物；运行失败时错误条常驻主区（窄屏也能看见）并可一键重试。
+- 运行抽屉在没有运行时不再显示禁用的「取消运行」按钮，并补上运行耗时。书稿快照压成一行，让书名与下一步先出现。
+- 章数、字数、卷数、预算、视角、主角性别和审稿门集中到「运行设置」。预估按运行参数刷新，AI 起名和润色只读取故事种子。
+- `pitch` 分段读取开书 prompt，`premise` 读取全文，逐章材料只摘取持续文风。仅传 `premise` 的旧项目和 `novel_create` 调用仍可使用，估算接口继续接受运行参数。
+- 面板布局类迁到 Tailwind utilities，`style.js` 从 678 行降到 617 行；改前/改后截图对照差异 ≤ 0.033%。
+
+### Fixed
+
+- `novel_commit` 将确定性检查写入 `check/<章>` 而非 `review/<章>`，并对同一项目的完整提交过程串行化，避免并发提交覆盖 canon；客户端 brief/outline 仅将明确的缺失产物视为空态，其它读取错误进入 `loadError`。
+
+- 审稿门未放行时禁止「就地炼这一步 / 重跑本步」启动：`startRun` 会无条件清掉 `pendingReview`，此前会把别的阶段等着的确认静默吞掉，空 `nextStages` 还会退化成从故事核心起的全量运行。放行前先落盘章节草稿；自动保存失败就留在本章，不再带着未保存文本离开。
+- 文档与实现对齐：`docs/architecture-v2.md` 的默认章数改为 100、spine 标题改为「情感脊柱」、draft 产物补上运行期写出的 `check/<章>`；`src/host/tools.js` 注释里的工具数改为 17；README 数据目录补 `book/` 与 `materials/`；`docs/architecture.md` 标注为历史基线。
+
 ## [0.8.0] - 2026-11-26
 
 - 审校通过时保留正文。自动修订最多两轮，单轮改动不足 5% 时提前停止。词频读数最高报 warn，纯词频问题不再单独触发修订。审校增加中文体检、局部落差、场景五维和具体利害抽查，并可用 `scripts/style-baseline.mjs` 比较历史章节的风格读数。
@@ -9,6 +39,10 @@
 ### Added
 
 - 人物档案分为核心、阶段和登记三层。正典按已登记的别名合并身份，卷纲保存阶段人物简卡，章节共用按出场人选取的速查。核验过的出场进入正典，间隔至少 6 章会提示用旧标签再识别，`characters.md` 随正典分层更新。
+
+### Removed
+
+- 移除旧连续性账本模块。v1 项目仍可在读取 `ledger.json` 时迁移到正典。
 
 ### Fixed
 
@@ -63,7 +97,7 @@
 
 - `novel_export` 新增 `format: 'outline-editor'`：导出编辑视角审稿单，同时落 `《书名》-编辑审稿单.md` 与 `.csv`（UTF-8 BOM、RFC4180 转义）。14 列固定顺序：章号/标题/POV/目标/冲突/转折/钩子类型/钩子强度/爽点等级/伏笔(立)/伏笔(收)/字数预算/状态/审校结论；纯本地拼表，不调模型。`src/forge/engine.js` 的 `exportProject` 因此支持导出器返回 `extras`（一次导出多文件）并逐个落盘。
 - 章节页新增「续写本章」：接着这一章已有正文的断点往下写，而不是续跑下一章。引擎侧是 `engine.continueChapter`（走 `.versions` 滚动）、模型侧复用 `continuation.js` 的断点指令与重叠去重（最多续 2 段），目标字数是 `wordsPerChapter` 减已有字数；已有字数达标时不调模型、直接返回 `skipped`。同时新增 `novel_continue` 工具与 `POST /projects/:id/chapters/:chapterId/continue`。修掉一个真 bug：`asForgeError` 会丢掉 `LLM_TRUNCATED` 的 `detail.text`，导致续写拿不到已写出的半截正文。
-- 写作助手新增两个任务：`polish-passage`（选段润色，只改这一段，长度 ±15%，不动专名与事实）与 `expand-scene`（一句细纲/一个场景扩成 800–1200 字，风格按 tone）。两者共用三条硬约束，并新增确定性验收 `checkExpansion(text, {minChars, maxChars, names})`（字数区间 + 专名保持，能识别「沈砚」被写成「沈砚之」这类改名）。
+- 写作助手新增两个任务：`polish-passage`（选段润色，只改这一段，长度 ±15%，不动专名与事实）与 `expand-scene`（一句细纲/一个场景扩成 800–1200 字，风格按 tone）。两者共用三条硬约束。`expand-scene` 成稿后自动运行 `checkExpansion`，检查字数区间与专名保持。不合格时自动重试一次，最终结果回传 `check`。
 - 全书体检新增伏笔兑现质量 `payoff-thin`（note）：兑现章里线索关键词出现 < 2 次、或 2 次全在引号对话里，提示「兑现没落在正文上」。线索 text 派生不出可检索关键词时整条跳过（宁漏勿误报）；同章已报 `name-drift` 时不叠加。
 - 新增 `novel_deconstruct` 工具与 `src/recipes/novel/deconstruct.js`：把一本现成小说的纯文本拆成章节骨架与文风指纹——章节切分（第X章 / Chapter N / markdown 标题 / 纯数字）、章长曲线、对话比、场景密度、章末钩子类型（question/reveal/danger/turn/none，末句判不出时回看一句并看章末 120 字有无问号）、平均句长、高频二字组。全本地确定性解析；给 `project` 时把完整结果落成 `deconstruct` 产物。
 - 单章体检新增词汇与对话三项：`vocab-flat`（正文≥800 字且二字组多样性 < 0.6，抓重度重复）、`dialogue-flat`（对话≥8 轮但轮间夹叙事 < 25%）、`dialogue-no-question`（对话≥8 轮但问句 < 15%）；`stats` 相应新增 `bigramTtr`、`charVariety`、`topBigrams`、`turnCount`、`avgTurnLen`、`questionRatio`、`actionBetweenRatio`。

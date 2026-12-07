@@ -32,6 +32,7 @@ const outlineChapters = Array.from({ length: 7 }, (_, index) => ({
 }))
 
 function payload(phase) {
+  if (phase === 'launch-readiness') return { status: 'ready', issues: [] }
   if (phase === 'premise') {
     return {
       title: '长夜将明',
@@ -105,16 +106,24 @@ function payload(phase) {
 
 export function createFakeLlm({ delayMs = 5 } = {}) {
   const calls = []
+  const readinessCalls = []
   let release
   const gate = new Promise(resolve => { release = resolve })
   let first = true
 
   return {
     calls,
+    readinessCalls,
     /** 放行第一枪；之后所有调用按 delayMs 推进。 */
     release: () => release(),
     async generate(opts) {
       const phase = opts.phase ?? opts.label
+      // 开书判定与写作任务分开：不占「第一枪挂起」闸门，也不混进写作 calls。
+      if (phase === 'launch-readiness') {
+        readinessCalls.push(opts)
+        const text = JSON.stringify(payload(phase))
+        return { text, chars: text.length, model: 'fake' }
+      }
       calls.push(phase)
       if (first) {
         first = false

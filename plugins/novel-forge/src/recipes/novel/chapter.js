@@ -903,28 +903,82 @@ function volumeCharacters(value) {
   return [...cards.values()]
 }
 
+function chapterNumberOfValue(chapter) {
+  const direct = Math.floor(Number(chapter?.index))
+  if (Number.isFinite(direct) && direct > 0) return direct
+  const matched = /^ch(\d+)$/i.exec(String(chapter?.id ?? ''))
+  return matched ? Number(matched[1]) : 0
+}
+
+/** 卷内已有的真实章节（优先 chapterIds，退回章节的 volume 字段），按章号升序。 */
+function rowsOfVolume(outline, volume) {
+  const all = chaptersOf(outline)
+  const ids = Array.isArray(volume?.chapterIds) ? volume.chapterIds.filter(Boolean) : []
+  const fromIds = ids.map((id) => all.find((chapter) => chapter?.id === id)).filter(Boolean)
+  const rows = fromIds.length ? fromIds : all.filter((chapter) => chapter?.volume === volume?.id)
+  return [...rows].sort((a, b) => chapterNumberOfValue(a) - chapterNumberOfValue(b))
+}
+
+function missingChapterNumbers(first, total, rows) {
+  const have = new Set(rows.map(chapterNumberOfValue).filter(Boolean))
+  const missing = []
+  for (let no = first; no < first + total; no += 1) {
+    if (!have.has(no)) missing.push(no)
+  }
+  return missing
+}
+
+/** 连续章号切段：一次模型调用只覆盖一段连续区间。 */
+function contiguousRuns(numbers) {
+  const runs = []
+  for (const no of numbers) {
+    const last = runs.at(-1)
+    if (last && no === last.at(-1) + 1) last.push(no)
+    else runs.push([no])
+  }
+  return runs
+}
+
+function batchRanges(numbers, size = VOLUME_BATCH_SIZE) {
+  const ranges = []
+  for (const run of contiguousRuns(numbers)) {
+    for (let i = 0; i < run.length; i += size) ranges.push(run.slice(i, i + size))
+  }
+  return ranges
+}
+
 /**
- * 展开下一卷卷纲（§3/§6）。只处理 planned:false 的卷；同卷重复调用不会重复请求模型。
+ * 展开/补齐一卷卷纲（§3/§6）。只处理未完成的卷：
+ *   - 空卷：整卷生成；
+ *   - 锚点卷（手写了部分章节点、planned:false）：只补缺失章号，已有锚点原样保留。
+ * 同卷重复调用不会重复请求模型；已完成的卷直接返回 created:false。
  * @returns {{outline:object, calls:number, created:boolean}}
  */
 export async function ensureVolume({ outline, params = {}, read, llm, language }, ...rest) {
   const options = rest[0] ?? {}
   const current = outlineV2(outline, params)
   // options.volume 可以点名展开某一卷（novel_context 直接取第 250 章时只展开 v09，
-  // 不把前面的卷一起拉进来）。点名卷已计划/不存在时返回 created:false，不退回顺序展开。
+  // 不把前面的卷一起拉进来）。点名卷已完成/不存在时返回 created:false，不退回顺序展开。
   const requested = options?.volume !== undefined ? options.volume : null
+  const complete = (volume) => {
+    const target = Math.floor(Number(volume?.targetChapters))
+    if (!(target > 0)) return true
+    return volume?.planned === true && rowsOfVolume(current, volume).length >= target
+  }
   let target = null
   if (requested !== null) {
     const wanted = String(requested)
     const matched = (current.volumes ?? []).find(
       (volume) => volume && (volume.id === wanted || String(volume.index) === wanted),
     )
-    if (!matched || matched.planned || !(Number(matched.targetChapters) > 0)) {
+    if (!matched || complete(matched)) {
       return { outline: current, calls: 0, created: false }
     }
     target = matched
   } else {
-    target = unplannedVolume(current)
+    target = (current.volumes ?? []).find(
+      (volume) => volume && !complete(volume) && Number(volume.targetChapters) > 0,
+    ) ?? null
   }
   if (!target) return { outline: current, calls: 0, created: false }
   if (!llm || typeof llm.generate !== 'function') {
@@ -939,95 +993,140 @@ export async function ensureVolume({ outline, params = {}, read, llm, language }
   const ctx = volumePromptContext({ outline: current, params, read, volume: target, language: lang })
   const first = ctx.volume.startChapter
   const total = Math.floor(Number(target.targetChapters))
-  const normalized = []
+  const volumeRows = rowsOfVolume(current, target)
+  const windowed = volumeRows.filter((chapter) => {
+    const no = chapterNumberOfValue(chapter)
+    return no >= first && no < first + total
+  })
+  // 章号落在本卷窗口外说明 outline 已损坏：宁可报错，也不要在合并时把它们重发号或丢掉。
+  if (windowed.length !== volumeRows.length) {
+    throw new ForgeError(
+      'ARTIFACT_CORRUPT',
+      `第 ${target.id} 卷有章号落在窗口 ${first}–${first + total - 1} 之外，拒绝展开`,
+    )
+  }
+  const existing = windowed
+  const missing = missingChapterNumbers(first, total, existing)
+  const known = new Map(existing.map((chapter) => [chapterNumberOfValue(chapter), chapter]))
+  const generated = []
   let calls = 0
   let newCharacters = volumeCharacters(target.newCharacters)
-  let continuing = false
 
-  while (normalized.length < total) {
-    const start = first + normalized.length
-    const batch = Math.floor(normalized.length / VOLUME_BATCH_SIZE) + 1
-    const end = first + Math.min(total, batch * VOLUME_BATCH_SIZE) - 1
-    const count = end - start + 1
-    const previous = normalized.at(-1)
-    const batchCtx = {
-      ...ctx,
-      volume: { ...ctx.volume, startChapter: start, targetChapters: count, newCharacters },
-      fullVolume: ctx.volume,
-      existingTitles: [clip(normalized.map((row) => row.title).filter(Boolean).join('、'), 600), ctx.existingTitles]
-        .filter(Boolean).join('、'),
-    }
-    let spec
-    try {
-      spec = await builder(batchCtx)
-    } catch (error) {
-      throw new ForgeError(
-        'BAD_RECIPE',
-        `卷纲 prompt 构造失败：${error instanceof Error ? error.message : String(error)}`,
-      )
-    }
-    if (!spec || typeof spec !== 'object' || !spec.user) {
-      throw new ForgeError('BAD_RECIPE', '卷纲 prompt 必须返回 {system,user}')
-    }
-
-    const registered = newCharacters.length ? `\n本卷已经登记的 C3 人物：${newCharacters.map(({ name }) => name).join('、')}。可沿用名字，无须重复登记。` : ''
-    const request = `【本批章号】第 ${start}–${end} 章，只返回这 ${count} 章。${registered}`
-    const resume = continuing ? `\n从第 ${start} 章继续，不要重复已有章。` : ''
-    const bridge = previous ? `\n上一章《${previous.title}》的章末钩子：${clip(previous.hook, 300)}` : ''
-    calls += 1
-    let result
-    try {
-      result = await llm.generate({
-        system: String(spec.system ?? ''),
-        user: `${spec.user}\n\n${request}${resume}${bridge}`,
-        maxTokens: Number.isFinite(spec.maxTokens) ? Math.round(spec.maxTokens) : DEFAULT_PROMPT_MAX_TOKENS,
-        temperature: Number.isFinite(spec.temperature) ? spec.temperature : 0.7,
-        json: true,
-        phase: 'volumeChapters',
-      })
-    } catch (error) {
-      if (error?.code !== 'LLM_TRUNCATED') throw error
-      const accepted = []
-      for (const row of closedChapterRows(error.detail?.text).slice(0, count)) {
-        const [chapter] = normalizeVolumeRows([row], target)
-        if (!chapter) break
-        accepted.push(chapter)
+  let batch = 0
+  for (const numbers of batchRanges(missing)) {
+    batch += 1
+    let filled = 0
+    while (filled < numbers.length) {
+      const batchNumbers = numbers.slice(filled)
+      const start = batchNumbers[0]
+      const end = batchNumbers.at(-1)
+      const count = batchNumbers.length
+      const resume = filled > 0 ? `\n从第 ${start} 章继续，不要重复已有章。` : ''
+      const pool = [...known.values(), ...generated]
+      const previous = pool
+        .filter((chapter) => chapterNumberOfValue(chapter) < start)
+        .sort((a, b) => chapterNumberOfValue(b) - chapterNumberOfValue(a))[0] ?? null
+      const nextAnchor = existing
+        .filter((chapter) => chapterNumberOfValue(chapter) > end)
+        .sort((a, b) => chapterNumberOfValue(a) - chapterNumberOfValue(b))[0] ?? null
+      const titles = [...known.values(), ...generated].map((chapter) => chapter.title).filter(Boolean)
+      const batchCtx = {
+        ...ctx,
+        volume: { ...ctx.volume, startChapter: start, targetChapters: count, newCharacters },
+        fullVolume: ctx.volume,
+        existingTitles: [clip(titles.join('、'), 600), ctx.existingTitles].filter(Boolean).join('、'),
       }
-      if (!accepted.length) {
+      let spec
+      try {
+        spec = await builder(batchCtx)
+      } catch (error) {
         throw new ForgeError(
-          'LLM_TRUNCATED',
-          `第 ${target.id} 卷（${first}–${first + total - 1} 章）第 ${batch} 批（${start}–${end} 章）：${error.message}`,
-          error.detail,
+          'BAD_RECIPE',
+          `卷纲 prompt 构造失败：${error instanceof Error ? error.message : String(error)}`,
         )
       }
-      normalized.push(...accepted)
-      continuing = accepted.length < count
-      continue
-    }
-    continuing = false
+      if (!spec || typeof spec !== 'object' || !spec.user) {
+        throw new ForgeError('BAD_RECIPE', '卷纲 prompt 必须返回 {system,user}')
+      }
 
-    const payload = payloadOf(result)
-    const rows = Array.isArray(payload) ? payload : payload?.chapters
-    if (!Array.isArray(rows) || rows.length === 0) {
-      throw new ForgeError('LLM_PARSE', `第 ${target.id} 卷卷纲：模型没有返回章节数组`, {
-        text: clip(llmText(result), 800),
-      })
+      const registered = newCharacters.length ? `\n本卷已经登记的 C3 人物：${newCharacters.map(({ name }) => name).join('、')}。可沿用名字，无须重复登记。` : ''
+      const anchors = known.size
+        ? `\n本卷已有章节点（不要重复这些章号与标题）：${[...known.entries()]
+            .sort((a, b) => a[0] - b[0])
+            .map(([no, chapter]) => `第 ${no} 章《${chapter.title}》`)
+            .join('、')}`
+        : ''
+      const nextNote = nextAnchor
+        ? `\n后一个已定章节点：第 ${chapterNumberOfValue(nextAnchor)} 章《${nextAnchor.title}》，本批要接在它之前。`
+        : ''
+      const request = `【本批章号】第 ${start}–${end} 章，只返回这 ${count} 章。${registered}${anchors}${nextNote}${resume}`
+      const bridge = previous ? `\n上一章《${previous.title}》的章末钩子：${clip(previous.hook, 300)}` : ''
+      calls += 1
+      let result
+      try {
+        result = await llm.generate({
+          system: String(spec.system ?? ''),
+          user: `${spec.user}\n\n${request}${bridge}`,
+          maxTokens: Number.isFinite(spec.maxTokens) ? Math.round(spec.maxTokens) : DEFAULT_PROMPT_MAX_TOKENS,
+          temperature: Number.isFinite(spec.temperature) ? spec.temperature : 0.7,
+          json: true,
+          phase: 'volumeChapters',
+        })
+      } catch (error) {
+        if (error?.code !== 'LLM_TRUNCATED') throw error
+        const accepted = []
+        for (const row of closedChapterRows(error.detail?.text).slice(0, count)) {
+          const [chapter] = normalizeVolumeRows([row], target)
+          if (!chapter) break
+          accepted.push(chapter)
+        }
+        if (!accepted.length) {
+          throw new ForgeError(
+            'LLM_TRUNCATED',
+            `第 ${target.id} 卷（${first}–${first + total - 1} 章）第 ${batch} 批（${start}–${end} 章）：${error.message}`,
+            error.detail,
+          )
+        }
+        accepted.forEach((chapter, offset) => { chapter.index = batchNumbers[offset] })
+        generated.push(...accepted)
+        filled += accepted.length
+        continue
+      }
+
+      const payload = payloadOf(result)
+      const rows = Array.isArray(payload) ? payload : payload?.chapters
+      if (!Array.isArray(rows) || rows.length === 0) {
+        throw new ForgeError('LLM_PARSE', `第 ${target.id} 卷卷纲：模型没有返回章节数组`, {
+          text: clip(llmText(result), 800),
+        })
+      }
+      const accepted = normalizeVolumeRows(rows, target).slice(0, count)
+      if (!accepted.length) {
+        throw new ForgeError('LLM_PARSE', `第 ${target.id} 卷卷纲：章节都没有标题或目标`, {
+          text: clip(llmText(result), 800),
+        })
+      }
+      accepted.forEach((chapter, offset) => { chapter.index = batchNumbers[offset] })
+      generated.push(...accepted)
+      filled += accepted.length
+      newCharacters = volumeCharacters([...newCharacters, ...volumeCharacters(payload?.newCharacters)])
     }
-    const accepted = normalizeVolumeRows(rows, target).slice(0, count)
-    if (!accepted.length) {
-      throw new ForgeError('LLM_PARSE', `第 ${target.id} 卷卷纲：章节都没有标题或目标`, {
-        text: clip(llmText(result), 800),
-      })
-    }
-    normalized.push(...accepted)
-    newCharacters = volumeCharacters([...newCharacters, ...volumeCharacters(payload?.newCharacters)])
   }
 
-  const next = mergeVolumeChapters(current, target.id, normalized)
+  const combined = [...existing, ...generated]
+    .filter((chapter) => Number(chapter.index) > 0)
+    .sort((a, b) => Number(a.index) - Number(b.index))
+  if (combined.length < total) {
+    throw new ForgeError(
+      'LLM_PARSE',
+      `第 ${target.id} 卷卷纲只补齐 ${combined.length}/${total} 章，缺 ${total - combined.length} 章`,
+    )
+  }
+  const next = mergeVolumeChapters(current, target.id, combined)
   next.volumes = next.volumes.map((volume) => volume.id === target.id ? { ...volume, newCharacters } : volume)
   const expanded = volumeById(next, target.id)
   if (!expanded || !expanded.planned) {
-    throw new ForgeError('LLM_PARSE', `第 ${target.id} 卷卷纲合并后为空`)
+    throw new ForgeError('LLM_PARSE', `第 ${target.id} 卷卷纲合并后不足 ${total} 章`)
   }
   return { outline: next, calls, created: true }
 }

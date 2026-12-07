@@ -1,5 +1,5 @@
-// 新建页「随机来一个」的素材库：本地拼装，不调模型、不发请求。
-// 每条都能看出「谁想要什么、被什么挡着」，避免随机成一句没有冲突的设定。
+// 新建页的随机素材库：本地拼装，不调模型、不发请求。
+import { CHANNELS, TONES } from './strings.js'
 
 const PREMISES = {
   悬疑: [
@@ -88,28 +88,14 @@ const TITLES = {
   通用: ['第七天', '寄往未来', '只记得昨天', '灯塔不亮', '等雨', '道歉人'],
 }
 
-const TONES = [
-  '冷、克制、潮湿的温情',
-  '短句、硬、少形容词',
-  '明亮、快、带一点刺',
-  '古雅、留白、器物感',
-  '阴冷、缓慢、日常里的不对劲',
-  '淡、口语、把疼藏在玩笑里',
-]
-
 const GENRE_POOL = Object.keys(PREMISES)
 const pick = list => list[Math.floor(Math.random() * list.length)]
 
-/** 随机拼一套可用的新建参数；章节数偏向网文常见的长篇幅。 */
-export function randomIdea() {
+export function randomLaunchPrompt() {
   const genre = pick(GENRE_POOL)
-  const chapters = pick([100, 200, 300, 600, 1000])
-  return {
-    premise: pick(PREMISES[genre]),
-    title: pick(TITLES[genre] || TITLES.通用),
-    genre,
-    tone: pick(TONES),
-    chapters,
-    wordsPerChapter: pick([2000, 2500, 3000, 3500]),
-  }
+  return [
+    pick(PREMISES[genre]),
+    `## 创作偏好\n- 类型：${genre}\n- 频道：${pick(CHANNELS)}\n- 标签：${genre}、抉择、代价\n- 卖点：围绕「${pick(TITLES[genre])}」的意象推进冲突，每次解开一个难题都让主角失去一样具体的东西。`,
+    `## 持续文风\n- 文风：${pick(TONES)}`,
+  ].join('\n\n')
 }

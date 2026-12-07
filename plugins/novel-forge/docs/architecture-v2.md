@@ -44,14 +44,14 @@ v2 大纲形状（已实现，`plan.js` 全权负责）：
 }
 ```
 章 id 宽度 = `max(2, String(totalChapters).length)`（300 章 → `ch001`…，3000 章 → `ch0001`…），由脚本发号，模型给的 id 一律丢弃。
-`plan.js` 导出：`VOLUME_LIMIT / effectivePerVolume / volumeCount / volumeId / buildOutlineSkeleton / volumeById / volumeOfChapter / mergeVolumeChapters / isV2 / migrateOutline / nextActions`。
+`plan.js` 导出：`VOLUME_LIMIT / effectivePerVolume / volumeCount / volumeId / buildOutlineSkeleton / volumeById / volumeOfChapter / mergeVolumeChapters / isV2 / migrateOutline / nextActions / normalizeOpens / normalizePayoffs`。
 **约束**：只对「尚未 planned 的卷」调用展开；已 planned 且已有草稿的卷不得重规划（`mergeVolumeChapters` 会重排后续卷章 id）。
 
 新增/变更参数：
 
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `chapters` | int 6–3000 | 24 | 上限从 120 提到 3000 |
+| `chapters` | int 6–3000 | 100 | 上限从 120 提到 3000；默认值 v0.2 为 24，0.8.0 起为 100 |
 | `chaptersPerVolume` | int 10–60 | 30 | 每卷章数；超 40 卷时被脚本自动抬高 |
 | `contextBudget` | int 4000–30000 | 12000 | 单章写作材料（user 侧）字符硬上限 |
 | `wordsPerChapter` | int 800–8000 | 3000 | 不变 |
@@ -63,11 +63,11 @@ v2 大纲形状（已实现，`plan.js` 全权负责）：
 | 1 | `premise` | 故事核心 | — | brief, pitch | 1–2 | v0.3：先跑 `pitch`（频道/卖点/金手指/开篇问题），失败标 `degraded` 不阻断，再跑 `brief` |
 | 2 | `bible` | 世界设定 | — | bible | 1 | 不变 |
 | 3 | `characters` | 人物档案 | — | characters | 1 | 不变；同时作为 canon 实体种子 |
-| 4 | `spine` | 故事脊柱 | — | spine | 1 | **改 JSON**：主线 + 结局 + 卷列表（id/v01…/标题/目标/弧光/重点人物/开线/收线/目标章数） |
+| 4 | `spine` | 情感脊柱 | — | spine | 1 | **改 JSON**：主线 + 结局 + 卷列表（id/v01…/标题/目标/弧光/重点人物/开线/收线/目标章数） |
 | 5 | `outline` | 卷章大纲 | — | outline, canon, opener | 0 或 1（+1 首轮） | **脚本建骨架**（卷数组、空 chapters）+ 迁移；短篇（≤60 章）一次展开全部章节；长篇只展开第 1 卷。**不调模型建骨架**；首轮额外生成 `opener`（黄金三章，含幂等守卫） |
-| 6 | `draft` | 章节草稿 | outline.chapters | draft/*, summary/*, beats/*, canon | 1 + 1~2 | **工作单元**：缺卷纲→先展开本卷；缺细纲→先生成；拼 packet；写正文 + 内联摘要 + 内联 canon patch |
-| 7 | `review` | 连续性审校 | outline.chapters | review/* | 1 | LLM 审校 + 确定性一致性检查（`consistency.js` + `craft.js`）；不再维护 ledgerPatch（兼容旧字段） |
-| 8 | `revise` | 修订 | outline.chapters | draft/*, summary/* | 0.5 | 不变（`alwaysRun`） |
+| 6 | `draft` | 章节草稿 | outline.chapters | draft/*, summary/*, beats/*, canon, outline | 1 + 1~2 | **工作单元**：缺卷纲→先展开本卷；缺细纲→先生成；拼 packet；写正文 + 内联摘要 + 内联 canon patch；`commitChapter` 另写 `check/<章>.json`（运行期产物，不在 stage.produces 声明里） |
+| 7 | `review` | 章节审校 | outline.chapters | review/* | 1 | LLM 审校 + 确定性一致性检查（`consistency.js` + `craft.js`）；不再维护 ledgerPatch（兼容旧字段） |
+| 8 | `revise` | 定点修订 | outline.chapters | draft/*, summary/* | 0.5 | 不变（`alwaysRun`） |
 | 9 | `blurb` | 封面文案 | — | blurb | 1 | 不变 |
 
 **beats 为什么并进 draft**：细纲只在写这一章时需要。作为独立 stage，`each` 会遍历全部已计划章节，1000 章 = 1000 次调用在写第一章之前。并进工作单元后，调用序列变成 `卷纲 → 细纲 → 正文`，一次只推进一章，中断/续跑/agent 接管都不丢状态。
@@ -297,7 +297,7 @@ export function checkChapter({ read, params, outline, chapterId, text })
 |---|---|---|
 | `sentences` / `avgSentenceLen` / `maxSentenceLen` / `shortSentenceRatio` | 句子数、平均句长、最长句、≤12 字短句占比 | 平均句长 > 28 字 → warn `sentence-length` |
 | `sensoryPer1k` | 感官词每千汉字命中数 | < 2 且正文 ≥ 800 字 → warn `sensory` |
-| `abstractEmotionPer1k` | 抽象情绪词每千汉字命中数 | > 6 → warn `emotion`，> 12 → block `emotion` |
+| `abstractEmotionPer1k` | 抽象情绪词每千汉字命中数 | > 6 → warn `emotion`；> 12 仍为 warn（不升 block） |
 | `adverbPer1k` | 程度副词每千汉字命中数 | > 12 → note `adverb` |
 | `aiMarkerCount` | 13 个 AI 套话词＋10 条模板句式的命中总数（按起始位置去重） | ≥ 3 → warn `ai-cliche`；「不是…而是…」单独 warn `ai-pattern` |
 | `nameDensity` | 出场 ≥2 次的具名人物数，折算到 1500 字 | > 5 且正文 ≥ 800 字、有 cast → note `name-density` |
@@ -320,7 +320,7 @@ node scripts/craft-parity.mjs test/fixtures/craft/skill-story.md
 | `novel_next` | `{project?}` | `{actions:[{action:'plan-volume'\|'write'\|'check'\|'audit'\|'done', chapter?, volume?, why, estimate:{calls}}]}` — 脚本判定，不调模型 |
 | `novel_context` | `{project?, chapter?}` | `{chapter, packet:{text, report}, requirements:{words,pov,banned[]}, canon:{stats, conflicts}, nextActions}` |
 | `novel_commit` | `{project?, chapter?, text, summary?, canonPatch?}` | `{ok, written:{draft,summary}, findings, counts, verdict, canon:{stats}, nextActions}` |
-| `novel_audit` | `{project?}` | `{chapters, words, findings, canon:{stats, problems}, threads:{open,stale}, timeline:{last}}` — 全确定性 |
+| `novel_audit` | `{project?}` | `{ok, project, outline, stats:{chapters, drafted, words, avgWords, openThreads, oldestOpen}, canon:{stats, problems}, findings, markedAudited}` — 全确定性 |
 | `novel_plan` | `{project?, volume?}` | 确保该卷章表存在（调 1 次模型），返回卷纲；上一卷还没写完时返回 `{skipped:true, blockedBy}`，不启动 run |
 
 既有工具不改语义，只补字段：`novel_status` 增加 `plannedChapters/totalChapters`、`canon` 统计；`novel_run` 增加 `window`（默认 10）并在返回里给 `nextWindow`。
@@ -329,17 +329,19 @@ node scripts/craft-parity.mjs test/fixtures/craft/skill-story.md
 
 - `novel_run` 的 `window` 由引擎只做透传（`src/forge/engine.js` 把 `options.window` 原样放进 `run.options`），执行在配方的 draft 单元：run 开始时按「还没写正文的章节」定一次窗口名单（模块级 `RUN_WINDOWS`，以 run id 为键），不能边写边算——否则名单逐章变短，每章都落在第 0 位，window 等于没有。
 - 窗口外的章返回 `{artifacts:{}, defer:true, note}`：引擎的 `normalizeStageResult` 认 `defer`，该条记 `pending`、后面的章不再登记、阶段状态 `partial`。这样下一次 `novel_run` 会从断点接着写。**不能只是返回空产物**——引擎会把它记成 `done`，阶段 `done`，续跑整体跳过，书永远写不完（v0.2 开发中真实踩过）。
-- `novel_commit` 除正文与摘要外还写 `review/<章>.json`（`{findings, canonPatch:null, verdict, deterministic:true}`），避免 `nextActions` 因为"这章没有审校记录"一直卡在 check。
+- `novel_commit` 除正文与摘要外还写 `check/<章>.json`（`{findings, counts, verdict, deterministic:true}`）；该产物只记录确定性检查，不表示模型审校完成，`review/` 仅由模型审校阶段写入。
 - `novel_audit` 在没有 block 级 finding 时把 `outline.auditedAt` 写回并返回 `markedAudited:true`；有 block 时不写，`novel_next` 才会继续催体检。
 - `novel_plan` 走 `engine.startRun(id,{stages:['outline']})`，复用流水线的幂等展开，不新开代码路径。但展开前先算「已列章里还没写正文的」——有缺口就直接返回 `{ok:true, skipped:true, blockedBy:{chapter, remaining}, hint}`，不启动 run：`outline` 阶段本身要求上一卷写全才展开下一卷，硬跑只会空转、还会和紧接着的续写抢 `RUN_ACTIVE`。
-- `novel_create` 新增 `chaptersPerVolume`（10–60，默认 30）与 `contextBudget`（4000–30000，默认 12000），`chapters` 描述改为 6–3000。
+- `novel_create` 和 REST 创建共用 recipe 参数。`launchPrompt` 最多 2000 字符，首个 `##` 小节前要有故事种子，可另写 `## 创作偏好`、`## 持续文风`。旧 `premise`（8–2000 字符）仍有效。两者并存时优先读 `launchPrompt`。新路径未指定 `genre` 时保存为「通用」。
+- 新建页快捷项直接插入正文，用户模板按浏览器来源存进 `dsh-novel-forge.promptTemplates.v1`。设置单独提交，章数 6–3000、每卷章数 10–60（默认 30）、上下文预算 4000–30000（默认 12000）。修改正文不刷新估算。
+- `pitch` 分段读取种子、偏好和文风，三段合计最多 1200 字符，给 JSON 契约留足空间。`premise` 读取全文并以开书 prompt 解决与 pitch 的冲突。逐章材料包只从开书 prompt 取最多 400 字符的持续文风。
 - 读 v2 项目的 `ledger` 返回一句说明字符串（"v0.2 用 canon.json…"），不抛错；v1 项目读 `canon` 则在内存里迁移出临时 canon。
 
 **工具描述必须写清分工**：`novel_context` 拿材料 → 你自己写正文（不要用流程模板）→ `novel_commit` 提交；`novel_run` 是"让它自己连着写一批"，不是必须先跑它。
 
 **工具按需装载（v0.2.1：不写小说时 0 常驻 token）**
 
-15 个工具（R2 新增 `novel_continue` 与 `novel_deconstruct`）默认不参与模型请求。`registerNovelTools` 改成 `tools.register(definition, { when })`，`when` 每个模型步求值一次；返回 `false` 时 DSH 把该工具排除在 executor description、PTC 绑定与执行之外——请求 `tools[]` 里根本没有这条，不是"标记了但还能用"。账：这十几个 schema 的常驻开销在长期对话里是纯闲置开销。
+17 个工具（v0.2 新增 `novel_continue` 与 `novel_deconstruct`；0.8.0 又加入 `novel_materials` 与 `novel_export`）默认不参与模型请求。`registerNovelTools` 改成 `tools.register(definition, { when })`，`when` 每个模型步求值一次；返回 `false` 时 DSH 把该工具排除在 executor description、PTC 绑定与执行之外——请求 `tools[]` 里根本没有这条，不是"标记了但还能用"。账：这十七个 schema 的常驻开销在长期对话里是纯闲置开销。
 
 - 状态在 `src/host/activation.js`：进程内内存，按 sessionId 一个 Set，外加 `latest`（最近一次求值看到的 `agent.id`）。不落盘，重启清空。
 - 开关：`GET /novel-forge/tools` 读状态；`POST /novel-forge/tools` body `{enabled, conversationId?}` 开/关。不带 `conversationId` 时作用"最近活跃的对话"（客户端拿不到会话 id），一个活跃对话都没有则返回 409 `NO_SESSION`。面板按钮的亮灭只看"最近一次对话"是否在 `active` 里（不看全局面），关闭时带 `conversationId` 只关这一个；状态在内存，插件重载或进程重启即回到闲置。
@@ -350,15 +352,19 @@ node scripts/craft-parity.mjs test/fixtures/craft/skill-story.md
 
 **写作助手（新建页的 AI 按钮）**
 
-新建页的「AI 润色 / 起三个」走一条很小的 host 路由，不碰流水线引擎：
+新建页的「润色种子 / 起三个」通过 host 路由处理 `##` 之前的故事种子。
 
 | 接口 | 入参 | 出参 |
 |---|---|---|
-| `POST /novel-forge/assist` | `{task:'polish-premise'\|'polish-tone'\|'title', text, genre?, tone?}` | `{text}`；400 `invalid_params`（未知 task / text 空或 >4000 字）；503 `LLM_UNAVAILABLE`（宿主没给 llm） |
+| `POST /novel-forge/assist` | `{task:'polish-premise'\|'polish-tone'\|'title'\|'polish-passage'\|'expand-scene', text, genre?, tone?}` | `{text}`；`expand-scene` 返回 `{text, check}`；400 `invalid_params`（未知 task / text 空或 >4000 字）；503 `LLM_UNAVAILABLE`（宿主没给 llm） |
 
-- 实现在 `src/host/assist.js`：一次 `engine.llm.generate({system,user,maxTokens,sessionId:'dsh-forge-assist'})`，maxTokens polish 900 / title 200，返回剥掉 Markdown 围栏的纯文本，空输出抛 `LLM_EMPTY`。三条 system 都是「只改表达、不新增人名/事件/设定」的窄指令，合计 546 字。
-- 前端降级：源文本为空时不发请求，直接提示先写两句；请求失败只 `notify` 报错，不动用户已填内容；书名结果取第一行并剥掉「1. 」这类前缀。
-- 「随机来一个」不调模型：`client-src/ideas.js` 里 9 个类型 × 6 条冲突化故事核 + 书名/文风素材，本地随机拼装，0 token。
+- 实现在 `src/host/assist.js`：一次 `engine.llm.generate({system,user,maxTokens,sessionId:'dsh-forge-assist'})`，maxTokens polish 900 / title 200，返回剥掉 Markdown 围栏的纯文本，空输出抛 `LLM_EMPTY`。五条 system 都是「只改表达、不新增人名/事件/设定」的窄指令（扩写任务另加场景约束）。
+- 书名写回第一项，其他候选由界面提示。润色只替换种子，偏好和文风原样保留。空输出、超长结果或请求失败会保留原稿并提示。
+- 「随机生成」用 `client-src/ideas.js` 的种子、书名和文风素材在本地拼装完整正文，保留现有书名与运行设置。
+
+**正文扩写（`expand-scene`）**
+
+`POST /novel-forge/assist` 的 `expand-scene` 任务接受场景或细纲 `text`，可传 `genre`、`tone`、`targetChars` 和专名数组 `names`。成稿去掉围栏后自动运行 `checkExpansion`，检查 800–1200 字区间与专名保持。未传 `names` 时只检查字数。不合格时在原提示后附上缺口并自动重试一次，最终返回 `{ text, check }`。
 
 **面板尺寸兜底（`client-src/app.jsx`）**
 
@@ -378,7 +384,7 @@ export function audit({ chapters, canon, outline, params })  // 全书确定性�
 | `dead-character` | 本章 cast 或正文出现 ≥2 次的人物，canon 判定已死亡且未复活 | block |
 | `timeline-regress` | 本章 `when` 可解析为序数/日期且早于上一章 | warn |
 | `cast-missing` | 细纲 cast 里的人物在正文中 0 次出现 | warn |
-| `thread-stale` | 未回收线索 `opened` 距今 ≥ 40 章（audit 级，逐章不报） | note |
+| `thread-stale` | 有 `dueIn` 且本章已超过 → warn；无 `dueIn` 且 `opened` 距今 ≥ 40 章 → note（audit 级，逐章不报） |
 | `name-drift` | 正文出现 ≥3 次的 2–4 字人名，canon 无此实体、也不在细纲 cast | note（提示登记） |
 | `invariant-hit` | 命中 `invariants` 关键词（≥3 字词） | warn |
 | `canon-conflict` | 同 `s|p` 两条 `canon` 事实值不同 | warn（audit） |
@@ -386,8 +392,15 @@ export function audit({ chapters, canon, outline, params })  // 全书确定性�
 | `payoff-gap` | 连续 >5 章 `payoff.level` 缺失或为 `none`（没有 small/medium/large），按连续区间报一条；字段全缺则跳过 | warn（audit） |
 | `payoff-volume` | 已排完的卷里 `large` >3 章（大爽点过密）；或整卷 0 章 `large` 且每章都已有 level（整卷没有大爽点） | note（audit） |
 | `payoff-opening` | 第 1–3 章兑现不递进：第 1 章须 small/medium、第 2 章须 small/medium、第 3 章须 medium，且前三章不得出现 large；缺字段跳过 | note（audit） |
+| `payoff-thin` | 兑现章里线索关键词出现不足 2 次，或 2 次全在引号对话内；线索 text 派生不出关键词时跳过 | note（audit） |
+| `turn-flat` | 章卡 `turn` 读不出「从 X 到 Y」 | note（audit） |
+| `midpoint-drift` | 中点落在全书 42%–58% 之外 | note（audit） |
+| `hook-streak` | 连续三章及以上 `hookStrength` 不高于 2 | warn（audit） |
+| `hook-share` | 全书 5 分钩占比超过 20% | note（audit） |
+| `bookend-flat` | 首末章同一地点，`turn` 价值方向也相同 | note（audit） |
+| `bline-unmerged` | 卷纲标了 B 线，58% 章号之后没有任何一章写到它 | note（audit） |
 
-`review` stage = `consistency.checkChapter` + `craft.checkDraft` + LLM findings 三者合并、按 `severity→block>warn>note` 排序，`block>0 或 warn≥3 → revise`（沿用 v0.1 规则）。
+`review` stage = `consistency.checkChapter` + `craft.checkDraft` + LLM findings 三者合并、按 `severity→block>warn>note` 排序，`block>0`，或 `warn≥3` 且至少一条不是纯词频问题（AI 腔/情绪/感官）→ `revise`。
 
 ## 9. 成本与上下文（每章，3000 字，autoReview=true）
 
@@ -407,11 +420,11 @@ export function audit({ chapters, canon, outline, params })  // 全书确定性�
    - `test/plan.test.mjs`（23）：3000 章 → 40 卷 × 75 章（0.379ms）；章 id 宽度 = `max(2, 总章数位数)`；骨架 0 次模型；惰性展开幂等、乱序展开不重排章号；v1 迁移保留原 id（99 章 + params 120 仍 ch01…ch99）。
    - `test/consistency.test.mjs`（25）：8 条规则各一正一反（含"不误报"用例）。
    - `test/chapter.test.mjs`（33）：prepare/commit/inspect/splitInline 的依赖注入契约；正文行内出现字面 `<<<SUMMARY>>>` 不算分隔符。
-   - `test/tools-v2.test.mjs`（23）：15 个工具、`window` 透传、`novel_commit` 写 review、`novel_audit` 的 auditedAt 语义（干净写、有 block 不写）、`novel_plan` 在上一卷未写完时 `skipped` 且不启动 run、300 章新项目 `novel_context {chapter:'5'}` 解析成 ch005 且只展开目标卷、未知章 commit 404 零落盘。
+   - `test/tools-v2.test.mjs`（23）：17 个工具、`window` 透传、`novel_commit` 写 check、`novel_audit` 的 auditedAt 语义（干净写、有 block 不写）、`novel_plan` 在上一卷未写完时 `skipped` 且不启动 run、300 章新项目 `novel_context {chapter:'5'}` 解析成 ch005 且只展开目标卷、未知章 commit 404 零落盘。
    - `test/longform.test.mjs`（11）：300 章 mock —— 骨架 5.2ms；ch001 包 6269 字 / ch300 8781 字；第 100 章与第 300 章包体差 0.43%；40 章 commit 后 facts 2→80、threads 1→40 全在（单调递增）；第 250 章仍能检索到第 5 章的「沈砚·左手有旧伤」；植入的死亡人物出场 → `dead-character(block)`，干净正文 0 误报；300 章 + 900 条事实全量 audit 272ms；分片账在 4000 预算下丢掉 style、保住 beats/canon。
 2. **向后兼容**：v1 项目（`ledger.json` + v1 outline）能直接打开并续跑；`novel_status`/`novel_read` 正常；v1 断言适配后仍全绿（`test/novel-recipe.test.mjs` 72、`test/integration.test.mjs` 6（window/defer 三轮 2+2+2；force 与占位草稿同样受 window 限制）、`test/host.test.mjs` 23）。
-3. **`node dev/verify.mjs` 通过**：侧栏注册、书架、新建预估、工作台（九段轨 + 事件流 + 正典入口）、章节四标签、草稿编辑、运行中取消；`console error 0 / page error 0`，截图落 `test/screens/`。
-4. **文档**：本文件 + `README.md`（agent-first 用法与 13 工具表）+ `docs/prompts.md`（12 个 builder 契约）。
+3. **`node dev/verify.mjs` 通过**：侧栏注册、书架、新建预估、工作台（九段轨 + 事件流 + 正典入口）、章节四标签、草稿编辑、运行中取消；`console error 0 / page error 0`，新建页截图落 `test/screens/create.png`，其余截图输出到临时目录。
+4. **文档**：本文件 + `README.md`（agent-first 用法与 17 工具表）+ `docs/prompts.md`（14 个 builder 契约）。
 5. **v1 项目冒烟**（Lead 手动）：v1 fixture 在 9 段轨下能打开、能读 ledger、能续跑（旧 outline 迁移在内存完成，不写盘）。
 
 **与初版 §10 的偏离（已确认）**
@@ -438,7 +451,7 @@ export function audit({ chapters, canon, outline, params })  // 全书确定性�
 `src/recipes/novel/prompts/zh.js` 仍导出 `createPrompts()`，返回的 builder 列表变为：
 
 ```js
-{ premise, bible, characters, spine, volumeChapters, beats, draft, summary, canonPatch, review, revise, blurb }
+{ pitch, premise, bible, characters, spine, opener, volumeChapters, beats, draft, summary, canonPatch, review, revise, blurb }
 ```
 
 每个 builder 收 stage ctx，返回 `{ system, user, maxTokens, temperature }`（`callJson` 负责加 `json:true`，builder 不需要返回 json 字段）。`system` 只放工艺约束，**≤ 2500 字**；材料一律在 `user`。

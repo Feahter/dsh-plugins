@@ -13,7 +13,6 @@ import assert from 'node:assert/strict'
 import { SLICE_SPEC, buildPacket } from '../src/recipes/novel/packet.js'
 import { dueThreadsText } from '../src/recipes/novel/chapter.js'
 import { formatCanon } from '../src/recipes/novel/canon.js'
-import { characterBrief } from '../src/recipes/novel/ledger.js'
 import { fit } from '../src/forge/text.js'
 
 const HINT = '以上线索已到期，本章必须回应或显式延后'
@@ -106,15 +105,7 @@ test('正典填满 3200 字符时，「…（已截断）」标记不被切掉',
 })
 
 test('人物速查与文风样本填满分片时，末尾标记同样保留', () => {
-  const cast = Array.from({ length: 8 }, (_, i) => ({
-    name: `人物${i}`,
-    role: '配角',
-    want: '想要一件东西'.repeat(9),
-    fear: '怕一件事'.repeat(9),
-    secret: '藏着一个秘密'.repeat(9),
-    voice: '说话很慢很轻'.repeat(9),
-  }))
-  const castBrief = characterBrief(cast, [], 1500)
+  const castBrief = fit('沈砚｜殡仪馆夜班，想查清回魂的真相。\n'.repeat(100), 1500)
   assert.equal(castBrief.length, 1500, '构造前提：人物速查正好填满 1500')
   const styleSample = fit('雨落在瓦上，像有人数着脚步。'.repeat(100), 1200)
   assert.equal(styleSample.length, 1200, '构造前提：文风样本正好填满 1200')

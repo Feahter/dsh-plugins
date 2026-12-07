@@ -93,6 +93,17 @@ function chapterTotal(outline, fallback = 0) {
 }
 
 /**
+ * 章号：优先 index，其次 ch0012 里的数字。没有章号返回 0。
+ * 手写的锚点卷保留自己的章号；只有完全没号的行才由合并重新发号。
+ */
+function chapterNumberOf(chapter) {
+  const direct = Math.floor(Number(chapter?.index ?? chapter?.no))
+  if (Number.isFinite(direct) && direct > 0) return direct
+  const matched = /^ch(\d+)$/i.exec(String(chapter?.id ?? ''))
+  return matched ? Number(matched[1]) : 0
+}
+
+/**
  * 实际每卷章数：先把入参 clamp 到 10–60；如果这样会超过 40 卷，
  * 抬到 ceil(chapters / 40)，保证卷数 ≤ 40。
  * @param {number} chapters
@@ -255,7 +266,7 @@ function normalizeVolumeChapters(list) {
   const out = []
   for (const entry of list) {
     if (!entry || typeof entry !== 'object') continue
-    out.push(chapterFields(entry))
+    out.push({ ...chapterFields(entry), no: chapterNumberOf(entry) })
   }
   return out
 }
@@ -285,36 +296,54 @@ export function mergeVolumeChapters(outline, volumeIdValue, chapters) {
   const incoming = normalizeVolumeChapters(chapters)
   const perVolume = volumes.map((volume, index) => {
     if (index === targetIndex) return incoming
-    return existingChaptersOf(outline, volume).map((chapter) => chapterFields(chapter))
+    return existingChaptersOf(outline, volume).map((chapter) => ({
+      ...chapterFields(chapter),
+      no: chapterNumberOf(chapter),
+    }))
   })
 
   const total = chapterTotal(
     outline,
     perVolume.reduce((sum, list) => sum + list.length, 0),
   )
-  // 卷首章号与 volumePromptContext 的 startChapter 对齐：前面的卷若还没物化，
-  // 按 targetChapters 占位；已物化则用实际章数。这样卷可以乱序展开，先展开
-  // v09 仍发 ch241…，不会把后面的章节挤到开头。
-  const starts = []
-  let cursor = 0
-  for (let index = 0; index < volumes.length; index += 1) {
-    starts.push(cursor)
-    const materialized = perVolume[index].length
-    cursor += materialized > 0
-      ? materialized
-      : Math.max(0, Math.floor(Number(volumes[index]?.targetChapters) || 0))
-  }
+  // 卷窗口（序章号到卷末）：未完成的锚点卷保留 targetChapters 的整卷容量，
+  // 手写锚点（例如 51–60、65…100）不会被后续卷的展开挤掉编号；
+  // 重新规划（旧卷已 planned:true）则按本次给的行数收缩，与 volumePromptContext
+  // 的 startChapter 口径一致。
   const nextChapters = []
-  const nextVolumes = volumes.map((volume, index) => {
-    const list = perVolume[index]
-    const start = starts[index]
-    const merged = list.map((chapter, offset) => {
-      const globalIndex = start + offset
+  const nextVolumes = []
+  const used = new Set()
+  let start = 0
+  for (let index = 0; index < volumes.length; index += 1) {
+    const volume = volumes[index]
+    const list = perVolume[index].map((row) => ({ ...row }))
+    const plannedBefore = volume?.planned === true
+    const oldTarget = Math.max(0, Math.floor(Number(volume?.targetChapters) || 0))
+    const window = index === targetIndex && plannedBefore
+      ? Math.max(1, list.length)
+      : Math.max(1, oldTarget, list.length)
+    const explicit = list.map((row) => Number(row.no))
+    const fits = list.length > 0
+      && explicit.every((no) => Number.isFinite(no) && no >= start + 1 && no <= start + window && !used.has(no))
+      && new Set(explicit).size === list.length
+    if (fits) {
+      for (const no of explicit) used.add(no)
+    } else {
+      let next = start + 1
+      for (const row of list) {
+        while (used.has(next)) next += 1
+        row.no = next
+        used.add(next)
+      }
+    }
+    list.sort((a, b) => Number(a.no) - Number(b.no))
+    const merged = list.map((chapter) => {
+      const no = Number(chapter.no)
       return {
-        id: chapterId(globalIndex, total),
-        index: globalIndex + 1,
+        id: chapterId(no - 1, total),
+        index: no,
         volume: volume.id,
-        title: chapter.title || `第 ${globalIndex + 1} 章`,
+        title: chapter.title || `第 ${no} 章`,
         goal: chapter.goal,
         conflict: chapter.conflict,
         turn: chapter.turn,
@@ -333,13 +362,16 @@ export function mergeVolumeChapters(outline, volumeIdValue, chapters) {
       }
     })
     nextChapters.push(...merged)
-    return {
-      ...volume,
-      targetChapters: index === targetIndex ? merged.length : volume.targetChapters,
-      planned: merged.length > 0,
+    const { anchored: _anchored, ...volumeRest } = volume
+    nextVolumes.push({
+      ...volumeRest,
+      targetChapters: window,
+      planned: merged.length > 0 && merged.length >= window,
       chapterIds: merged.map((chapter) => chapter.id),
-    }
-  })
+      ...(merged.length > 0 && merged.length < window ? { anchored: true } : {}),
+    })
+    start += window
+  }
 
   return {
     ...outline,

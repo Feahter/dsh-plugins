@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { handle, makeHandler, stripPrefix, ROUTE_PREFIX } from '../src/host/routes.js'
 import { createTools } from '../src/host/tools.js'
+import { statusForError } from '../src/host/json.js'
 import { ForgeError } from '../src/forge/errors.js'
 
 const PROJECT = {
@@ -27,6 +28,7 @@ const PROJECT = {
 
 function makeFakeEngine(overrides = {}) {
   const calls = []
+  const llmCalls = []
   const runs = [
     {
       id: 'r_20261111_cd34',
@@ -38,6 +40,14 @@ function makeFakeEngine(overrides = {}) {
   ]
   const engine = {
     calls,
+    llmCalls,
+    llm: {
+      async generate(options) {
+        llmCalls.push(options)
+        return { text: JSON.stringify({ status: 'ready', issues: [] }), model: 'fake' }
+      },
+      async info() { return { available: true, model: 'fake' } },
+    },
     listRecipes: () => [{
       id: 'novel',
       version: 1,
@@ -110,14 +120,99 @@ test('GET /projects 返回列表', async () => {
 
 test('POST /projects 透传 params 并返回 201', async () => {
   const engine = makeFakeEngine()
+  // legacy premise 受真实 recipe 的最少 8 字约束：这里用能过 schema 的一句。
   const result = await call(engine, 'POST', '/projects', {
-    body: { title: '长夜将明', params: { premise: '殡仪馆夜班' } },
+    body: { title: '长夜将明', params: { premise: '殡仪馆夜班的新人。' } },
   })
   assert.equal(result.status, 201)
   const [, input] = engine.calls.find(entry => entry[0] === 'createProject')
   assert.equal(input.recipeId, 'novel')
-  assert.equal(input.params.premise, '殡仪馆夜班')
+  assert.equal(input.params.premise, '殡仪馆夜班的新人。')
   assert.equal(input.title, '长夜将明')
+  assert.equal(engine.llmCalls.length, 1)
+  assert.equal(engine.llmCalls[0].phase, 'launch-readiness')
+  assert.equal(engine.llmCalls[0].maxRetries, 0)
+})
+
+test('POST /projects：脚本够但 params 不合 schema 时 400 BAD_PARAMS，0 次模型 0 个项目', async () => {
+  const cases = [
+    { params: { premise: '邮差失踪了' }, pattern: /至少 8/ },
+    { params: { launchPrompt: '邮差失踪了。', chapters: 3 }, pattern: /不能小于 6/ },
+    { params: { launchPrompt: '邮差失踪了。', chanel: '男频' }, pattern: /不认识的字段 chanel/ },
+  ]
+  for (const { params, pattern } of cases) {
+    const engine = makeFakeEngine()
+    const result = await call(engine, 'POST', '/projects', { body: { params } })
+      .then(value => value, error => error)
+    assert.equal(statusForError(result), 400, JSON.stringify(params))
+    assert.equal(result.code, 'BAD_PARAMS', JSON.stringify(params))
+    assert.match(result.message, pattern)
+    assert.equal(engine.llmCalls.length, 0)
+    assert.equal(engine.calls.some(entry => entry[0] === 'createProject'), false)
+  }
+})
+
+test('POST /projects：标题行里的故事进模型；模型判不足时不创建', async () => {
+  const launchPrompt = '# 末日邮差'
+  const created = makeFakeEngine()
+  const ok = await call(created, 'POST', '/projects', { body: { params: { launchPrompt } } })
+  assert.equal(ok.status, 201)
+  assert.equal(created.llmCalls.length, 1)
+  assert.ok(created.llmCalls[0].user.includes(launchPrompt))
+  assert.equal(created.calls.filter(entry => entry[0] === 'createProject').length, 1)
+
+  const issues = [{ rule: 'stakes', message: '看不出开篇变化', suggestion: '补一句信为什么反常。' }]
+  const blocked = makeFakeEngine({
+    llm: { generate: async options => { blocked.llmCalls.push(options); return { text: JSON.stringify({ status: 'needs_changes', issues }) } } },
+  })
+  const heading = '# 她每天收到自己十年前寄出的信'
+  const result = await call(blocked, 'POST', '/projects', { body: { params: { launchPrompt: heading } } })
+    .then(value => value, error => error)
+  assert.equal(result.status, 422)
+  assert.equal(result.code, 'LAUNCH_NOT_READY')
+  assert.equal(blocked.llmCalls.length, 1)
+  assert.ok(blocked.llmCalls[0].user.includes(heading))
+  assert.equal(blocked.calls.some(entry => entry[0] === 'createProject'), false)
+})
+
+test('POST /projects：脚本不足 422 LAUNCH_NOT_READY，0 次模型 0 个项目', async () => {
+  const engine = makeFakeEngine()
+  const result = await call(engine, 'POST', '/projects', {
+    body: { title: '长夜将明', params: { premise: '殡仪馆夜班', launchPrompt: '## 创作偏好\n- 类型：悬疑' } },
+  }).then(value => value, error => error)
+  assert.equal(result.code, 'LAUNCH_NOT_READY')
+  assert.equal(result.status, 422)
+  assert.equal(result.detail.readiness.status, 'needs_changes')
+  assert.equal(result.detail.readiness.issues.length, 1)
+  assert.equal(engine.llmCalls.length, 0)
+  assert.equal(engine.calls.some(entry => entry[0] === 'createProject'), false)
+})
+
+test('POST /projects：模型判 needs_changes 返回 422 与同一明细，不创建', async () => {
+  const issues = [{ rule: 'stakes', message: '缺开篇变化', suggestion: '补一句信送到谁手里。' }]
+  const engine = makeFakeEngine({
+    llm: { generate: async options => { engine.llmCalls.push(options); return { text: JSON.stringify({ status: 'needs_changes', issues }) } } },
+  })
+  const result = await call(engine, 'POST', '/projects', {
+    body: { params: { launchPrompt: '邮差失踪了。' } },
+  }).then(value => value, error => error)
+  assert.equal(result.code, 'LAUNCH_NOT_READY')
+  assert.equal(result.status, 422)
+  assert.deepEqual(result.detail.readiness, { status: 'needs_changes', issues })
+  assert.equal(engine.llmCalls.length, 1)
+  assert.equal(engine.calls.some(entry => entry[0] === 'createProject'), false)
+})
+
+test('POST /projects：模型异常不创建，错误可读且不伪装合格', async () => {
+  const engine = makeFakeEngine({
+    llm: { generate: async () => ({ text: '不是 JSON' }) },
+  })
+  const result = await call(engine, 'POST', '/projects', {
+    body: { params: { launchPrompt: '邮差失踪了。' } },
+  }).then(value => value, error => error)
+  assert.equal(result.code, 'LLM_PARSE')
+  assert.equal(statusForError(result), 502)
+  assert.equal(engine.calls.some(entry => entry[0] === 'createProject'), false)
 })
 
 test('GET /projects/:id 带 active run 与历史', async () => {
@@ -320,7 +415,7 @@ test('novel_* 工具齐全，参数必填项正确', () => {
     'novel_next', 'novel_plan', 'novel_read', 'novel_run', 'novel_status', 'novel_write',
   ])
   const create = tools.find(tool => tool.name === 'novel_create')
-  assert.deepEqual(create.parameters.required, ['premise'])
+  assert.deepEqual(create.parameters.anyOf, [{ required: ['premise'] }, { required: ['launchPrompt'] }])
   assert.equal(create.parameters.additionalProperties, false)
   const run = tools.find(tool => tool.name === 'novel_run')
   assert.equal(run.timeoutMs, 120_000)
@@ -339,12 +434,35 @@ test('novel_list 渲染中文摘要', async () => {
 test('novel_create 过滤 undefined 并用 estimate', async () => {
   const engine = makeFakeEngine()
   const tool = createTools(engine).find(item => item.name === 'novel_create')
-  const value = await tool.execute({ premise: '殡仪馆夜班', chapters: 6 })
+  const value = await tool.execute({ premise: '殡仪馆夜班的新人。', chapters: 6 })
   assert.equal(value.project.id, 'p_new')
   assert.equal(value.estimate.calls, 30)
   const entry = engine.calls.find(item => item[0] === 'createProject')
   assert.equal(entry[1].params.chapters, 6)
   assert.equal('genre' in entry[1].params, false)
+  await tool.execute({ launchPrompt: '邮差失踪了' })
+  assert.deepEqual(engine.calls.filter(item => item[0] === 'createProject').at(-1)[1].params, {
+    launchPrompt: '邮差失踪了', title: '',
+  })
+  const before = engine.llmCalls.length
+  const created = engine.calls.filter(item => item[0] === 'createProject').length
+  // 工具入口同样先做真实 schema 预检：0 次模型、0 个项目。
+  for (const params of [{ premise: '邮差失踪了' }, { launchPrompt: '邮差失踪了。', chapters: 3 }]) {
+    await assert.rejects(
+      () => tool.execute(params),
+      error => error.code === 'BAD_PARAMS',
+      JSON.stringify(params),
+    )
+  }
+  assert.equal(engine.llmCalls.length, before)
+  assert.equal(engine.calls.filter(item => item[0] === 'createProject').length, created)
+  await assert.rejects(
+    () => tool.execute({ premise: '殡仪馆夜班', launchPrompt: '## 创作偏好' }),
+    error => error.code === 'LAUNCH_NOT_READY' && error.status === 422 &&
+      error.detail.readiness.status === 'needs_changes',
+  )
+  assert.equal(engine.llmCalls.length, before)
+  assert.equal(engine.calls.filter(item => item[0] === 'createProject').length, created)
 })
 
 test('novel_read 按章读四件套，novel_write JSON 反序列化', async () => {

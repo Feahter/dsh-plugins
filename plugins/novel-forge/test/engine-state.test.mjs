@@ -29,6 +29,29 @@ async function waitRun(engine, runId, timeout = 5000) {
   }
 }
 
+test('项目提交锁：同项目串行，不同项目可并行', async (t) => {
+  const { engine } = await setup(t)
+  const gate = () => { let resolve; const promise = new Promise(r => { resolve = r }); return { promise, resolve } }
+  const first = gate(), second = gate()
+  const order = []
+  const a = engine.withProjectCommitLock('same', async () => { order.push('a-start'); await first.promise; order.push('a-end') })
+  const b = engine.withProjectCommitLock('same', async () => { order.push('b-start'); await second.promise; order.push('b-end') })
+  await sleep(10)
+  assert.deepEqual(order, ['a-start'])
+  first.resolve()
+  await sleep(10)
+  assert.deepEqual(order, ['a-start', 'a-end', 'b-start'])
+  second.resolve()
+  await Promise.all([a, b])
+
+  const cGate = gate(), dGate = gate()
+  const c = engine.withProjectCommitLock('p1', async () => { order.push('c-start'); await cGate.promise })
+  const d = engine.withProjectCommitLock('p2', async () => { order.push('d-start'); await dGate.promise })
+  await sleep(10)
+  assert.ok(order.includes('c-start') && order.includes('d-start'))
+  cGate.resolve(); dGate.resolve()
+  await Promise.all([c, d])
+})
 test('只跑定向 item：完成度按本轮子集算，不报全量缺口', async (t) => {
   const { engine } = await setup(t)
   const project = await engine.createProject({ title: '部分' })

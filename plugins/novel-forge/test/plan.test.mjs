@@ -178,6 +178,26 @@ test('mergeVolumeChapters 重排后续卷号：重规划第 1 卷后第 2 卷从
   assert.equal(replanned.volumes[0].targetChapters, 20)
 })
 
+test('mergeVolumeChapters 稀疏锚点卷：保留手写章号，不挤掉后续卷', () => {
+  const skeleton = buildOutlineSkeleton({ chapters: 150, chaptersPerVolume: 50 })
+  const first = mergeVolumeChapters(skeleton, 'v01', chapterList(50))
+  const anchors = [51, 55, 60, 65, 70, 75, 80, 86, 94, 100].map((no) => ({
+    title: `锚点${no}`,
+    goal: '目标',
+    index: no,
+  }))
+  const anchored = mergeVolumeChapters(first, 'v02', anchors)
+  assert.equal(anchored.volumes[1].planned, false)
+  assert.equal(anchored.volumes[1].anchored, true)
+  assert.equal(anchored.volumes[1].targetChapters, 50)
+
+  const next = mergeVolumeChapters(anchored, 'v03', chapterList(50, '三卷'))
+  const v2 = next.chapters.filter((chapter) => chapter.volume === 'v02')
+  assert.deepEqual(v2.map((chapter) => chapter.index), [51, 55, 60, 65, 70, 75, 80, 86, 94, 100])
+  assert.equal(next.chapters.find((chapter) => chapter.volume === 'v03').id, 'ch101')
+  assert.equal(next.chapters.find((chapter) => chapter.volume === 'v03').index, 101)
+})
+
 test('volumeById / volumeOfChapter 能查卷', () => {
   const skeleton = buildOutlineSkeleton({ chapters: 60, chaptersPerVolume: 30 })
   const merged = mergeVolumeChapters(skeleton, 'v01', chapterList(30))
@@ -306,8 +326,8 @@ test('nextActions 已写未审：给 check', () => {
 
 test('nextActions 全部写完并审完：audit；标记已体检后 done', () => {
   const skeleton = buildOutlineSkeleton({ chapters: 30, chaptersPerVolume: 30 })
-  const outline = mergeVolumeChapters(skeleton, 'v01', chapterList(3))
-  const written = ['ch01', 'ch02', 'ch03']
+  const outline = mergeVolumeChapters(skeleton, 'v01', chapterList(30))
+  const written = outline.chapters.map((chapter) => chapter.id)
   const actions = nextActions({ outline, params: {}, written, reviewed: written })
   assert.equal(actions.length, 1)
   assert.equal(actions[0].action, 'audit')

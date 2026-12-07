@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
 import * as api from '../client-src/api.js'
+import { isArtifactMissingError } from '../client-src/data/use-project.js'
 
 const jsonResponse = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -123,6 +124,13 @@ test('abort 原样抛出，交给调用方自己认（不当成网络失败）',
   )
 })
 
+test('项目概览仅将缺失产物识别为空态', () => {
+  assert.equal(isArtifactMissingError({ code: 'ARTIFACT_MISSING' }), true)
+  assert.equal(isArtifactMissingError(new Error('没有这个产物')), true)
+  assert.equal(isArtifactMissingError({ code: 'ARTIFACT_CORRUPT', message: '坏 JSON' }), false)
+  assert.equal(isArtifactMissingError(new TypeError('Failed to fetch')), false)
+})
+
 // ------------------------------------------------------------------ 章节页的静默失败
 // 章节页把四个标签的产物请求全 `.catch(() => null)`，于是「宿主断了 / 响应不是 JSON」
 // 和「这一章还没写」长得一模一样：用户看到的是空态而不是错误，点「继续炼」也没用。
@@ -132,7 +140,8 @@ const readSource = relative => readFileSync(new URL(relative, import.meta.url), 
 
 test('章节页取产物失败时不能静默显示成空态', () => {
   const chapterView = readSource('../client-src/components/ChapterView.jsx')
-  assert.match(chapterView, /ARTIFACT_MISSING/, '要把「没有这个产物」和请求失败区分开')
-  assert.match(chapterView, /setLoadError/, '真实错误要落进 state，不能只在 catch 里 return null')
+  const chapterData = readSource('../client-src/data/use-chapter.js')
+  assert.match(chapterData, /ARTIFACT_MISSING/, '要把「没有这个产物」和请求失败区分开')
+  assert.match(chapterData, /setLoadError/, '真实错误要落进 state，不能只在 catch 里 return null')
   assert.match(chapterView, /loadError/, 'tabBody 要把这个错误渲染出来，而不是显示「还没写」')
 })

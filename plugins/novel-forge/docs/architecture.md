@@ -1,5 +1,7 @@
 # 墨炉 · Novel Forge — 架构与接口契约 v0.1
 
+> **历史基线**：本文是 0.1 时代的施工图，仅用于追溯早期契约。当前实现、参数与接口以 `README.md`、`docs/architecture-v2.md` 和源码为准；本文不再随版本更新。
+
 > 本文件是宿主、引擎、recipe、客户端四方的施工图。任何一方偏离这里，集成就失败。
 > 目标：**底层是通用创作流水线引擎（零小说知识），小说只是第一份 recipe**。
 > 第二个 recipe（比如短篇、剧本、播客脚本）应当只写 `src/recipes/<name>/` 就能接入，不改引擎。
@@ -45,7 +47,7 @@ plugins/novel-forge/
           zh.js           中文提示词（所有 stage）
           en.js           英文提示词（可选，先只做 zh）
         craft.js          小说工艺：字数统计、AI 腔检测、POV/时态启发式检查
-        ledger.js         连续性账本：合并 patch、查询某章前的状态、序列化给 prompt
+        canon.js          连续性正典：合并 patch、按章检索、格式化给 prompt
         outline.js        outline JSON 规范化、章节 id 分配（ch01…）、章节查询
         export.js         Markdown / EPUB 组装（marked + epub-gen-memory）
   client-src/
@@ -101,7 +103,7 @@ novel-forge/
         draft/ch01.md ... ch24.md
         summary/ch01.md ...
         review/ch01.json ...
-        ledger.json
+        canon.json               连续性正典（v1 项目保留 ledger.json，读取时迁移）
         manuscript.md
       artifacts/.versions/        旧版本，key 里的 / 换成 __，保留最近 3 份
       runs/
@@ -233,7 +235,7 @@ export const novelRecipe = {
   title: '长篇小说',
 
   // 新建项目时的参数 schema（JSON Schema，draft-07 子集即可）+ 默认值
-  paramsSchema: { type: 'object', properties: { ... }, required: ['premise'] },
+  paramsSchema: { type: 'object', properties: { ... }, anyOf: [{ required: ['premise'] }, { required: ['launchPrompt'] }] },
   paramsDefaults: { genre: '悬疑', chapters: 24, wordsPerChapter: 3000, autoReview: true, ... },
 
   // 声明本 recipe 会产出的 artifact（静态 key）；per-item key 用 '<stage>/<item>' 约定，声明成 'beats/*' 之类
@@ -431,20 +433,25 @@ new ForgeError(code, message, detail?)
 
 ### 4.1 参数（paramsSchema）
 
+`launchPrompt` 和 `premise` 至少提供一个。同时提供时保留两个字段，开书提示词优先读取 `launchPrompt`。预估接口只需要运行参数。
+
 | 字段 | 类型 | 默认 | 说明 |
 |---|---|---|---|
-| `premise` | string 必填 8–2000 字 | — | 一句话故事核 |
+| `launchPrompt` | string ≤2000 字符 | — | 故事种子及可选的 `## 创作偏好`、`## 持续文风` |
+| `premise` | string 8–2000 字符 | — | 旧版一句话故事核 |
 | `title` | string | '' | 空则由 premise stage 起名 |
-| `genre` | enum：悬疑/奇幻/科幻/都市/历史/言情/恐怖/武侠/通用 | 悬疑 | |
+| `genre` | enum：悬疑/奇幻/科幻/都市/历史/言情/恐怖/武侠/通用 | 悬疑 | 提供 `launchPrompt` 且未传 `genre` 时为通用 |
 | `audience` | enum：成年/青少年/泛读者 | 成年 | |
 | `language` | enum：zh/en | zh | 先只实现 zh 提示词 |
-| `chapters` | int 6–120 | 24 | |
+| `chapters` | int 6–3000 | 100 | |
+| `chaptersPerVolume` | int 10–60 | 30 | |
+| `contextBudget` | int 4000–30000 | 12000 | 单章材料包字符数上限 |
 | `wordsPerChapter` | int 800–8000 | 3000 | |
 | `pov` | enum：第一人称/第三人称限知/第三人称全知 | 第三人称限知 | |
 | `tone` | string ≤200 | '' | 文风关键词 |
 | `styleGuide` | string ≤4000 | '' | 用户给的写作规矩（禁用语、样本段落） |
 | `autoReview` | bool | true | draft 后是否自动跑 review+revise |
-| `reviewGate` | bool | false | 是否在 outline/draft 后暂停等确认 |
+| `reviewGate` | bool | true | 是否在 outline/draft 后暂停等确认 |
 | `seed` | string ≤500 | '' | 母题/意象/灵感种子 |
 
 ### 4.2 阶段表
@@ -571,7 +578,7 @@ export default {
 | 工具 | 参数 | 行为 |
 |---|---|---|
 | `novel_list` | `{}` | 列项目：标题、进度、字数、最近更新 |
-| `novel_create` | `{title?, premise, genre?, chapters?, wordsPerChapter?, tone?, pov?, styleGuide?}` | 建项目；返回 id + 预估调用数 |
+| `novel_create` | 复用 `paramsSchema`，至少传 `launchPrompt` 或 `premise` | 建项目，返回 id 和预估调用数 |
 | `novel_status` | `{project?}` | 阶段表、每章状态、字数、当前 run、审稿门 |
 | `novel_read` | `{project?, key?, chapter?}` | key 如 `outline`/`bible`/`draft`；chapter 如 `ch03` 连同读 beats/draft/review/summary |
 | `novel_write` | `{project?, key, content}` | 用户手改某产物（kind 沿用声明）；跑中拒绝 |
@@ -588,7 +595,7 @@ export default {
 - 进入面板 → `layout.selectPanel('novel-forge')`；返回对话 → `selectPanel(null)`。
 - 视图状态机（app.jsx）：
   1. `list`：项目卡片（标题、类型、进度条「已写 3/24 章」、字数、最近更新、「继续」/「打开」/「删除」），顶部「新建长篇」。
-  2. `create`：向导（一屏）：premise（大 textarea）、书名（可空）、类型、章数、每章字数、视角、文风、风格样本、审稿门开关；右侧实时预估（调用数、token 量级、预计时长）；「开始炼」→ 创建 + 立即 run（from premise）。
+  2. `create`：开书 prompt 编辑器、可选书名、快捷片段、模板库和随机生成。「运行设置」折叠保留章数、字数、卷数、上下文预算、视角、主角性别和审稿门。右侧按运行参数预估。「开始炼」创建项目后从 `premise` 开跑。
   3. `workbench`：左「阶段轨」（10 段，状态点/进度 n/m），中间内容区（默认总览：书名+logline+主题+进度；点阶段 → 该阶段产物），右侧「运行抽屉」（事件流、当前 item、进度条、取消）。
   4. 章节视图：点 outline 里某一章 → tabs「细纲 / 草稿 / 审校 / 摘要」，可编辑草稿（保存调 PUT artifact）。
 - 轮询：run 进行中每 1200ms `GET run?after=seq`；停止后停轮询。用 `useEffect` + 清理。
@@ -610,7 +617,7 @@ export default {
 
 ### 6.2 集成
 
-- `dev/verify.mjs`：起本地 http 假宿主（返回固定 project/artifact/run），Playwright 加载 client.js，走「列表→新建→工作台→运行中→完成」四条路径，截图 `test/screens/{list,create,workbench,running}.png`；断言关键文案出现、控制台无 error。
+- `dev/verify.mjs`：起本地 http 假宿主（返回固定 project/artifact/run），Playwright 加载 client.js，走「列表→新建→工作台→运行中→完成」四条路径，截图 `test/screens/create.png`，其余截图输出到临时目录；断言关键文案出现、控制台无 error。
 - 真模型冒烟（手动/脚本，不急）：装进 profile，新建 6 章项目，from premise 跑完 outline 停下看质量。
 
 ### 6.3 完成定义（本轮）

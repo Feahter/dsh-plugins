@@ -5,6 +5,16 @@ import { RUN_STATUS_LABEL, STAGE_BY_ID } from '../strings.js'
 
 const stageTitle = stageId => STAGE_BY_ID[stageId]?.title ?? stageId ?? ''
 
+/** 运行耗时：给一个人能读的跨度，不露出毫秒。 */
+const formatSpan = ms => {
+  const minutes = Math.round(ms / 60000)
+  if (minutes < 1) return '不到 1 分钟'
+  if (minutes < 60) return `${minutes} 分钟`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours} 小时 ${rest} 分` : `${hours} 小时`
+}
+
 const chapterLabel = item => {
   const match = /^ch(\d+)$/.exec(String(item || ''))
   if (!match) return item || ''
@@ -78,6 +88,9 @@ export function RunDrawer({ run, events, onCancel, cancelling, error }) {
   const done = run?.progress?.done ?? 0
   const running = status === 'running'
   const current = run?.current
+  const startedAt = run?.startedAt ? new Date(run.startedAt).getTime() : 0
+  const endedAt = run?.endedAt ? new Date(run.endedAt).getTime() : Date.now()
+  const span = startedAt && !Number.isNaN(startedAt) ? Math.max(0, endedAt - startedAt) : 0
 
   const onScroll = React.useCallback(() => {
     const node = bodyRef.current
@@ -128,15 +141,15 @@ export function RunDrawer({ run, events, onCancel, cancelling, error }) {
     if (added > 0) setPending(value => value + added)
   }, [events])
 
-  return React.createElement('aside', { className: 'nf-drawer', 'aria-label': '运行' },
-    React.createElement('div', { className: 'nf-drawer-head' },
+  return React.createElement('aside', { className: 'nf-drawer nf-min-h-0 nf-flex nf-flex-col', 'aria-label': '运行' },
+    React.createElement('div', { className: 'nf-drawer-head nf-flex-none nf-flex nf-items-center nf-gap-[8px] nf-p-[14px_16px_10px]' },
       React.createElement('b', null, '运行'),
       React.createElement('span', { className: 'nf-grow' }),
       React.createElement(Dot, { status: running ? 'running' : status === 'error' ? 'error' : status === 'done' ? 'done' : 'idle' }),
       React.createElement('span', { className: 'nf-muted', style: { fontSize: 10 } }, RUN_STATUS_LABEL[status] ?? status),
     ),
 
-    React.createElement('div', { className: 'nf-drawer-body', ref: bodyRef, onScroll },
+    React.createElement('div', { className: 'nf-drawer-body nf-min-h-0 nf-overflow-y-auto nf-p-[0_16px_16px] nf-flex nf-flex-col nf-gap-[12px]', ref: bodyRef, onScroll },
       pending > 0
         ? React.createElement('button', {
           type: 'button', className: 'nf-new-events', onClick: scrollToLatest,
@@ -145,16 +158,19 @@ export function RunDrawer({ run, events, onCancel, cancelling, error }) {
       error ? React.createElement('div', { className: 'nf-error' }, error) : null,
 
       React.createElement('div', { className: 'nf-run-card' },
-        React.createElement('div', { className: 'nf-run-top' },
+        React.createElement('div', { className: 'nf-run-top nf-flex nf-items-center nf-gap-[7px] nf-mb-[8px]' },
           React.createElement(Badge, { tone: running ? 'accent' : 'muted' }, RUN_STATUS_LABEL[status] ?? status),
           React.createElement('span', { className: 'nf-grow' }),
-          run?.startedAt ? React.createElement('span', { className: 'nf-muted', style: { fontSize: 9.5 } }, formatClock(run.startedAt)) : null,
+          run?.startedAt
+            ? React.createElement('span', { className: 'nf-muted', style: { fontSize: 9.5 } },
+              span ? `${formatClock(run.startedAt)} · 用时 ${formatSpan(span)}` : formatClock(run.startedAt))
+            : null,
         ),
         React.createElement('div', { className: 'nf-run-current' },
           current?.label || (current?.stage ? `${stageTitle(current.stage)}${current.item ? ` · ${chapterLabel(current.item)}` : ''}` : running ? '正在准备…' : '暂无进行中的任务'),
         ),
         React.createElement(ProgressBar, { value: done, total: total || 1, tone: 'accent' }),
-        React.createElement('div', { className: 'nf-run-nums' },
+        React.createElement('div', { className: 'nf-run-nums nf-flex nf-justify-between nf-mt-[7px] nf-tabular-nums' },
           React.createElement('span', null, `${done} / ${total || '—'}`),
           React.createElement('span', null, run?.stats?.calls
             ? `调用 ${run.stats.calls} 次 · ${formatTokens(run.stats.estTokensIn)} 进 / ${formatTokens(run.stats.estTokensOut)} 出${run.stats.retried ? ` · 重试 ${run.stats.retried}` : ''}`
@@ -166,19 +182,22 @@ export function RunDrawer({ run, events, onCancel, cancelling, error }) {
       React.createElement('div', { style: { fontSize: 10, letterSpacing: '.18em', color: 'var(--nf-ink-3)', marginTop: 4 } }, '事件流'),
 
       events.length
-        ? React.createElement('ul', { className: 'nf-events' },
+        ? React.createElement('ul', { className: 'nf-events nf-list-none nf-m-0 nf-p-0 nf-flex nf-flex-col' },
           events.map((event, index) => React.createElement(EventRow, {
             key: event.seq ?? index,
             event,
           })),
         )
-        : React.createElement('p', { className: 'nf-run-empty' }, running ? '等第一条事件…' : '还没有运行记录。点「继续炼」开始。'),
+        : React.createElement('p', { className: 'nf-run-empty' }, running ? '等第一条事件…' : '还没有运行记录。点右上角的「继续」开始。'),
     ),
 
-    React.createElement('div', { className: 'nf-drawer-foot' },
-      React.createElement(Button, {
-        size: 'sm', variant: 'danger', onClick: onCancel, disabled: !running, busy: cancelling,
-      }, React.createElement(Icon.stop, { width: 13, height: 13 }), '取消运行'),
-    ),
+    // 没在跑的时候不摆一个禁用的大红按钮占着底部，把空间留给事件流。
+    (running || cancelling)
+      ? React.createElement('div', { className: 'nf-drawer-foot' },
+        React.createElement(Button, {
+          size: 'sm', variant: 'danger', onClick: onCancel, busy: cancelling,
+        }, React.createElement(Icon.stop, { width: 13, height: 13 }), '取消运行'),
+      )
+      : null,
   )
 }

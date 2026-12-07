@@ -58,7 +58,7 @@
 | **对话张力** | ❌ 只有比例与标签密度 | stats `dialogueRatio/dialogueTag*`，无张力类 finding |
 | **爽点兑现节奏** | ❌ 无 | 提示词写了 `payoffEveryChapters:[3,5]`（`zh.js` opener），代码无检查 |
 | **选段/章节润色** | ✅ R2 已落地（无 UI） | `src/host/assist.js` 新增 `polish-passage`：只改选段、长度 ±15%、不动专名与事实；`ASSIST_TASKS` 现 5 个任务 |
-| **正文扩写** | ✅ R2 已落地（无 UI） | `src/host/assist.js` 新增 `expand-scene`（800–1200 字成稿，风格按 tone）；验收 `checkExpansion()` 查字数区间与专名保持 |
+| **正文扩写** | ✅ R2 已落地（无 UI） | `expand-scene` 按 `tone` 扩写。成稿后自动运行 `checkExpansion`，检查 800–1200 字区间与专名保持。不合格时自动重试一次，最终结果回传 `check`。 |
 | **一键续写** | ✅ R2 已落地 | 章节页「续写本章」按钮 + `novel_continue` 工具 + `POST /projects/:id/chapters/:chapterId/continue`；复用 `continuation.js` 断点续写，不是续跑下一章 |
 | **云端存稿** | ❌ | grep `cloud/sync/backup` 无命中；本地 `versionsKept: 3`（`src/forge/store.js:17`） |
 | **拆书** | ⚠️ 本地确定性半段（R2） | `src/recipes/novel/deconstruct.js` + `novel_deconstruct` 工具：章节切分/章长/对话比/场景密度/章末钩子/句长/高频二字组；整本送模型待决策 |
@@ -170,8 +170,8 @@
 
 #### B3 · 正文扩写（P1）
 - **需求**：选中一章的某个场景（或一句细纲）→ 扩写成 800–1200 字成稿，事实与专名不变，风格按 `tone`。
-- **实现**：assist task `expand-scene`；与 C3 共用"三条硬约束"。
-- **验收**：长度区间与专名保持的单测。
+- **实现**：assist task `expand-scene` 与 C3 共用三条硬约束。成稿后自动运行 `checkExpansion`，检查字数区间与专名保持。不合格时自动重试一次，最终结果回传 `check`。
+- **验收**：单测覆盖长度区间、专名保持、自动重试与最终回传。
 
 ### D5 召回与管理
 

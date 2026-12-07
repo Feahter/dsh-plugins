@@ -18,13 +18,6 @@ import {
   chapterById,
   chapterId,
 } from '../src/recipes/novel/outline.js'
-import {
-  createLedger,
-  mergeLedger,
-  slimLedger,
-  characterBrief,
-  emptyLedger,
-} from '../src/recipes/novel/ledger.js'
 import { AI_CLICHES, checkDraft, dialogueRatio, editRate } from '../src/recipes/novel/craft.js'
 import {
   buildManuscript,
@@ -141,7 +134,7 @@ test('artifacts 声明覆盖所有 stage 产物', () => {
 })
 
 test('paramsSchema / paramsDefaults 符合 §4.1', () => {
-  assert.deepEqual(paramsSchema.required, ['premise'])
+  assert.deepEqual(paramsSchema.anyOf, [{ required: ['premise'] }, { required: ['launchPrompt'] }])
   assert.equal(paramsSchema.additionalProperties, false)
   const premise = paramsSchema.properties.premise
   assert.equal(premise.minLength, 8)
@@ -274,7 +267,10 @@ test('chaptersOf / chapterById 兼容多种 project 形状', () => {
 
 test('extractJson 能从围栏与前后废话里取出 JSON', () => {
   assert.deepEqual(extractJson('```json\n{"a":1}\n```'), { a: 1 })
+  assert.equal(extractJson('```Json\n42\n```'), 42)
   assert.deepEqual(extractJson('好的，结果如下：\n{"a":[1,2]}\n以上。'), { a: [1, 2] })
+  assert.equal(extractJson(42), undefined)
+  assert.equal(extractJson(''), undefined)
   assert.equal(extractJson('完全不是 JSON'), undefined)
 })
 
@@ -300,93 +296,6 @@ test('salvageScenes 只收写完的场，重排编号，救不出时返回空数
   assert.equal(salvaged[0].no, 1)
   assert.equal(salvageScenes('抱歉，写不了').length, 0)
   assert.equal(salvageScenes('{"title":"x","scenes":[]}').length, 0)
-})
-
-// ------------------------------------------------------------------ ledger
-
-test('createLedger：brief 进事实、hook 开线索、goal 进时间线、视角进正典', () => {
-  const outline = normalizeOutline(sampleVolumeOutline())
-  const ledger = createLedger({ brief: sampleBrief(), outline, params: SAMPLE_PARAMS })
-  assert.equal(ledger.facts.length, 5)
-  assert.ok(ledger.facts.some((fact) => fact.text.includes('长夜将明')))
-  assert.equal(ledger.threads.length, 3)
-  assert.ok(ledger.threads.every((thread) => thread.status === 'open'))
-  assert.equal(ledger.threads[0].text, 'ch01 钩子：门外站着的是谁')
-  assert.equal(ledger.timeline.length, 3)
-  assert.equal(ledger.timeline[1].when, '次日')
-  assert.ok(ledger.canonRules.includes('视角：第三人称限知'))
-  assert.ok(ledger.canonRules.includes('类型：悬疑'))
-})
-
-test('mergeLedger：事实去重、线索开闭、人物覆盖+并集、时间线去重，不改入参', () => {
-  const base = createLedger({
-    brief: sampleBrief(),
-    outline: normalizeOutline(sampleVolumeOutline()),
-    params: SAMPLE_PARAMS,
-  })
-  const snapshot = JSON.stringify(base)
-  const merged = mergeLedger(
-    base,
-    {
-      facts: [
-        { text: '故事核：殡仪馆夜班青年追查头七回魂的真相。' }, // 重复
-        { text: '凶器是一把裁纸刀' },
-      ],
-      threads: [{ text: '门外站着的是谁', status: 'closed' }],
-      characters: { 沈砚: { location: '停尸间', knows: ['父亲已死'] } },
-      timeline: [{ chapter: 'ch01', when: '雨夜', event: '沈砚值夜班，第一次遇到回魂' }], // 同章同事件重复
-    },
-    'ch02',
-  )
-  assert.equal(JSON.stringify(base), snapshot, 'mergeLedger 不应修改入参')
-  assert.ok(merged.facts.some((fact) => fact.text === '凶器是一把裁纸刀'))
-  assert.equal(merged.facts.length, 6)
-  const thread = merged.threads.find((item) => item.text.includes('门外站着的是谁'))
-  assert.equal(thread.status, 'closed')
-  assert.equal(thread.closedIn, 'ch02')
-  assert.equal(merged.characters['沈砚'].location, '停尸间')
-  assert.deepEqual(merged.characters['沈砚'].knows, ['父亲已死'])
-  assert.equal(merged.timeline.length, 3) // 重复项未追加
-})
-
-test('mergeLedger：人物状态局部更新不丢旧字段，knows 并集', () => {
-  const base = sampleLedger()
-  const merged = mergeLedger(base, { characters: { 沈砚: { state: '惊醒', knows: ['父亲已死'] } } }, 'ch03')
-  assert.equal(merged.characters['沈砚'].location, '殡仪馆')
-  assert.equal(merged.characters['沈砚'].state, '惊醒')
-  assert.deepEqual(merged.characters['沈砚'].knows, ['头七回魂存在', '父亲已死'])
-})
-
-test('mergeLedger：数量上限生效（facts ≤ 80）', () => {
-  const base = emptyLedger()
-  const patch = { facts: Array.from({ length: 120 }, (_, i) => ({ text: `事实 ${i}` })) }
-  const merged = mergeLedger(base, patch, 'ch01')
-  assert.equal(merged.facts.length, 80)
-})
-
-test('slimLedger：按预算输出分节 prompt，超预算截断', () => {
-  const ledger = sampleLedger()
-  const full = slimLedger(ledger, { maxChars: 3000 })
-  assert.ok(full.includes('【正典】'))
-  assert.ok(full.includes('【未回收线索】'))
-  assert.ok(full.includes('【已确立事实】'))
-  assert.ok(full.includes('【人物状态】'))
-  assert.ok(full.includes('【时间线】'))
-  assert.ok(full.includes('门外站着的是谁'))
-
-  const tiny = slimLedger(ledger, { maxChars: 80 })
-  assert.ok(tiny.length <= 80, `slimLedger 超预算：${tiny.length}`)
-  assert.ok(tiny.includes('…（已截断）'))
-  assert.equal(slimLedger(null, { maxChars: 100 }), '')
-})
-
-test('characterBrief：按点名过滤，支持 cast 与 ledger 映射', () => {
-  const fromCast = characterBrief(sampleCharacters().cast, ['沈砚'], 1500)
-  assert.ok(fromCast.includes('沈砚'))
-  assert.ok(!fromCast.includes('阿绫'))
-  const fromLedger = characterBrief(sampleLedger().characters, [], 1500)
-  assert.ok(fromLedger.includes('殡仪馆'))
-  assert.ok(characterBrief(sampleCharacters().cast, ['不存在'], 1500).includes('沈砚'))
 })
 
 // ------------------------------------------------------------------ craft

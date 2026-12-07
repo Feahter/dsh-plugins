@@ -18,7 +18,7 @@ import { createFakeLlm } from './e2e-fixtures.mjs'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.resolve(HERE, '..')
-const SCREEN = path.join(ROOT, 'test/screens/e2e-workbench.png')
+const SCREEN = path.join(os.tmpdir(), `novel-forge-e2e-${process.pid}.png`)
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -185,14 +185,15 @@ async function main() {
 
     // 2. 新建长篇
     await page.getByRole('button', { name: '新建长篇' }).click()
-    await page.locator('textarea.nf-textarea-premise').waitFor({ state: 'visible', timeout: 10000 })
-    await page.locator('textarea.nf-textarea-premise').fill(
-      '殡仪馆夜班的新人发现，停尸柜里的亡者会在凌晨三点开口说话，而其中一个死者是他失踪多年的父亲。',
-    )
-    await page.locator('.nf-create-grid input.nf-input').first().fill('长夜将明')
+    const editor = page.locator('textarea.nf-textarea-launch')
+    await editor.waitFor({ state: 'visible', timeout: 10000 })
+    const launchPrompt = '殡仪馆夜班的新人发现，停尸柜里的亡者会在凌晨三点开口说话，而其中一个死者是他失踪多年的父亲。'
+    await editor.fill(launchPrompt)
+    await page.locator('.nf-run-settings summary').click()
+    await page.getByRole('textbox', { name: '书名' }).fill('长夜将明')
     await page.locator('input[aria-label="章数"]').fill('6')
     await page.locator('input[aria-label="每章字数"]').fill('800')
-    await page.getByRole('button', { name: '开始炼' }).click()
+    await page.getByRole('button', { name: '检查并开书' }).click()
 
     // 3. 进入工作台，run 处于 running
     await page.locator('.nf-drawer').waitFor({ state: 'visible', timeout: 15000 })
@@ -205,6 +206,9 @@ async function main() {
     const projects = await engine.listProjects()
     assert('UI 新建后引擎里有一个项目', projects.length === 1, `projects=${projects.length}`)
     projectId = projects[0]?.id
+    const saved = await engine.getProject(projectId)
+    assert('REST 创建已保存开书 prompt，使用通用类型', saved.params.launchPrompt === launchPrompt &&
+      saved.params.genre === '通用' && !Object.hasOwn(saved.params, 'premise'))
     runId = projects[0]?.activeRunId
     assert('项目带 activeRunId', Boolean(runId), String(runId))
 

@@ -4,6 +4,7 @@
 import { assemble } from '../../forge/budget.js'
 import { KIND } from '../../forge/materials.js'
 import { TRUNCATE_MARK, truncate } from '../../forge/text.js'
+import { splitLaunchPrompt } from './launch-prompt.js'
 
 const DEFAULT_BUDGET = 12000
 const DEFAULT_WORDS = 3000
@@ -321,7 +322,7 @@ function renderRecent(recentSummaries) {
 function renderStyle(params, styleSample) {
   const p = params && typeof params === 'object' ? params : {}
   const lines = []
-  const guide = textOf(p.styleGuide).trim()
+  const guide = truncate(splitLaunchPrompt(p.launchPrompt).style, 400) || textOf(p.styleGuide).trim()
   const tone = textOf(p.tone).trim()
   if (guide) lines.push(`风格要求：${guide}`)
   else if (tone) lines.push(`文风：${tone}`)

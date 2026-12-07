@@ -9,6 +9,7 @@ export const ASSIST_TASKS = Object.freeze([
   'title',
   'polish-passage',
   'expand-scene',
+  'polish-launch',
 ])
 
 export const ASSIST_SESSION_ID = 'dsh-forge-assist'
@@ -46,6 +47,12 @@ const TASK_LINES = Object.freeze({
     '③ 严格控制在目标字数内：按用户给的目标字数写，落在 800–1200 字之间，不靠解释、总结、排比凑字。' +
     '写法：一个场景要有目标、阻碍、转折、收束，用可拍出来的动作、对白与物推进，不解释情绪，不在结尾议论主题。' +
     '文风按 tone；只输出成稿正文，不要标题、不要分点、不要说明。',
+  'polish-launch':
+    '【任务：润色整份开书 prompt】把用户给的整份开书 prompt 优化表达与结构：故事种子写得更具体，让开篇的变化与冲突更早出现；' +
+    '`## 创作偏好`、`## 持续文风` 这类条目只整理表达，原意不变，保留原文的 Markdown 小节与顺序，原文没有的小节不要新增。\n' +
+    '三条硬约束：① 人名、地名、专名、禁用语一律照抄原文；② 不改人物关系、时间地点、因果，不替用户决定类型、平台、章数；' +
+    '③ 成稿不超过 2000 字符，超了先删自己加的修饰，不删原文信息。' +
+    '只输出润色后的完整开书 prompt 正文，不要前言、不要代码围栏、不要说明改了什么。',
 })
 
 const TASK_MAX_TOKENS = Object.freeze({
@@ -56,6 +63,8 @@ const TASK_MAX_TOKENS = Object.freeze({
   'polish-passage': 4000,
   // 目标成稿 800–1200 字，留一倍余量给推理与对白。
   'expand-scene': 3000,
+  // 输出 ≤2000 中文字符，留余量。
+  'polish-launch': 3000,
 })
 
 const TASK_LABELS = Object.freeze({
@@ -64,6 +73,7 @@ const TASK_LABELS = Object.freeze({
   title: '故事核',
   'polish-passage': '选中段',
   'expand-scene': '场景或细纲',
+  'polish-launch': '开书 prompt',
 })
 
 function systemFor(task) {
@@ -153,12 +163,21 @@ export function buildExpandPrompt(input = {}) {
   }
 }
 
+export function buildLaunchPromptPrompt(input = {}) {
+  return {
+    system: systemFor('polish-launch'),
+    user: userFor('polish-launch', input),
+    maxTokens: TASK_MAX_TOKENS['polish-launch'],
+  }
+}
+
 const BUILDERS = Object.freeze({
   'polish-premise': buildPremisePrompt,
   'polish-tone': buildTonePrompt,
   title: buildTitlePrompt,
   'polish-passage': buildPassagePrompt,
   'expand-scene': buildExpandPrompt,
+  'polish-launch': buildLaunchPromptPrompt,
 })
 
 /**
@@ -187,12 +206,12 @@ function unwrapFence(raw) {
 }
 
 /**
- * 执行一次写作辅助。
+ * 执行写作辅助。扩写成稿验收不合格时重试一次。
  * @param {{engine: any, task: string, text: string, genre?: string, tone?: string,
- *   intent?: string, targetChars?: number}} input
- * @returns {Promise<string>} 已 trim、无代码围栏的纯文本
+ *   intent?: string, targetChars?: number, names?: string[]}} input
+ * @returns {Promise<string | {text: string, check: ReturnType<typeof checkExpansion>}>} 已 trim、无代码围栏的正文
  */
-export async function runAssist({ engine, task, text, genre, tone, intent, targetChars } = {}) {
+export async function runAssist({ engine, task, text, genre, tone, intent, targetChars, names } = {}) {
   const problem = validateAssistInput({ task, text })
   if (problem) throw invalidParams(problem)
 
@@ -204,16 +223,34 @@ export async function runAssist({ engine, task, text, genre, tone, intent, targe
   }
 
   const prompt = BUILDERS[task]({ text, genre, tone, intent, targetChars })
-  const result = await llm.generate({
+  const generate = async (user) => unwrapFence((await llm.generate({
     system: prompt.system,
-    user: prompt.user,
+    user,
     maxTokens: prompt.maxTokens,
     sessionId: ASSIST_SESSION_ID,
-  })
+  }))?.text)
 
-  const cleaned = unwrapFence(result?.text)
-  if (!cleaned) throw new ForgeError('LLM_EMPTY', '模型没有返回可用内容')
-  return cleaned
+  const cleaned = await generate(prompt.user)
+  if (task !== 'expand-scene') {
+    if (!cleaned) throw new ForgeError('LLM_EMPTY', '模型没有返回可用内容')
+    return cleaned
+  }
+
+  const options = {
+    minChars: 800,
+    maxChars: 1200,
+    names: Array.isArray(names) ? names.filter(name => typeof name === 'string') : [],
+  }
+  const check = checkExpansion(cleaned, options)
+  if (check.ok) return { text: cleaned, check }
+
+  const gaps = []
+  if (check.chars < options.minChars) gaps.push(`少 ${options.minChars - check.chars} 字`)
+  if (check.chars > options.maxChars) gaps.push(`多 ${check.chars - options.maxChars} 字`)
+  if (check.missingNames.length) gaps.push(`缺少专名：${check.missingNames.join('、')}`)
+  const retry = await generate(`${prompt.user}\n\n上稿缺口：${gaps.join('；')}。`)
+  if (!retry) throw new ForgeError('LLM_EMPTY', '模型没有返回可用内容')
+  return { text: retry, check: checkExpansion(retry, options) }
 }
 
 // 常见的人名延长字：用来识别「沈砚」被写成「沈砚之」这类改名。

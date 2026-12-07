@@ -4,7 +4,7 @@ import { Shelf } from './components/Shelf.jsx'
 import { CreateWizard } from './components/CreateWizard.jsx'
 import { Workbench } from './components/Workbench.jsx'
 import { Icon, ToastHost } from './components/bits.jsx'
-import { getToolState, getVersion, setToolState } from './api.js'
+import { useTools, useVersion } from './data/use-host.js'
 import { zh } from './strings.js'
 
 function Seal() {
@@ -21,12 +21,7 @@ function Seal() {
 
 // 有新版本时在顶栏右端显示「新版本 ↑ vX.Y.Z」，点击打开插件页；无更新或失败时不渲染。
 function VersionBadge() {
-  const [version, setVersion] = React.useState(null)
-  React.useEffect(() => {
-    let alive = true
-    getVersion().then(data => { if (alive) setVersion(data) }).catch(() => {})
-    return () => { alive = false }
-  }, [])
+  const version = useVersion()
   if (!version || version.updateAvailable !== true || typeof version.latest !== 'string') return null
   const href = typeof version.homepage === 'string' ? version.homepage : 'https://github.com/Feahter/dsh-plugins'
   const tip = String(zh.updateTip || '').replace('{version}', `v${version.latest}`)
@@ -52,45 +47,7 @@ export function App({ onExit }) {
 
   const dismiss = React.useCallback(() => setToast(null), [])
 
-  // 对话工具开关：宿主存的是 { active, latest }。开关只反映「最近一次对话」在不在名单里，
-  // 不看全局面——否则在 A 对话点开、切到 B，按钮会显示「开」而 B 其实没有工具。
-  const [tools, setTools] = React.useState(null)
-  const [toolsBusy, setToolsBusy] = React.useState(false)
-  const [toolsError, setToolsError] = React.useState('')
-  const activeTools = tools && Array.isArray(tools.active) ? tools.active : []
-  const latestConversation = tools && typeof tools.latest === 'string' ? tools.latest : ''
-  const toolsOn = Boolean(latestConversation && activeTools.includes(latestConversation))
-
-  React.useEffect(() => {
-    let alive = true
-    getToolState()
-      .then(next => { if (alive) setTools(next) })
-      .catch(() => {
-        // 拉不到初始状态就静默按「关」显示，不打扰用户。
-        if (alive) setTools(null)
-      })
-    return () => { alive = false }
-  }, [])
-
-  const toggleTools = React.useCallback(async () => {
-    if (toolsBusy) return
-    setToolsBusy(true)
-    try {
-      // 关的时候只关「最近一次对话」，不再清空所有会话；开的时候宿主自己认最近的活跃对话。
-      const next = toolsOn
-        ? await setToolState({ enabled: false, conversationId: latestConversation })
-        : await setToolState({ enabled: true })
-      setTools(next)
-      setToolsError('')
-      notify(toolsOn ? zh.toolsClosed : zh.toolsOpened)
-    } catch (error) {
-      const message = error?.code === 'NO_SESSION' ? zh.toolsNeedSession : (error?.message || '切换对话工具失败')
-      setToolsError(message)
-      notify(message, 'error')
-    } finally {
-      setToolsBusy(false)
-    }
-  }, [latestConversation, notify, toolsBusy, toolsOn])
+  const { toolsOn, toolsBusy, toolsError, toggleTools } = useTools(notify)
 
   let body
   if (view.name === 'create') {
@@ -161,17 +118,17 @@ export function App({ onExit }) {
   }, [])
 
   return React.createElement('div', { className: 'nf-root', ref: rootRef },
-    React.createElement('header', { className: 'nf-top' },
+    React.createElement('header', { className: 'nf-top nf-flex-none nf-items-center nf-gap-[12px] nf-h-[58px] nf-px-[22px] nf-relative nf-z-[8] nf-flex' },
       React.createElement(Seal),
-      React.createElement('div', { className: 'nf-brand' },
+      React.createElement('div', { className: 'nf-brand nf-flex nf-flex-col nf-gap-0 nf-leading-[1.2]' },
         React.createElement('b', null, '墨炉'),
         React.createElement('small', null, 'NOVEL FORGE · 长篇流水线'),
       ),
-      React.createElement('span', { className: 'nf-top-rule' }),
+      React.createElement('span', { className: 'nf-top-rule nf-w-px nf-h-[22px] nf-mx-[4px] nf-my-0' }),
       React.createElement('span', { style: { fontSize: 11, color: 'var(--nf-ink-3)', letterSpacing: '.06em' } },
         '一句话进，长篇出。'),
       React.createElement('span', { className: 'nf-grow' }),
-      React.createElement('div', { className: 'nf-top-actions' },
+      React.createElement('div', { className: 'nf-top-actions nf-flex nf-items-center nf-gap-[8px]' },
         React.createElement('button', {
           type: 'button',
           className: toolsOn ? 'nf-btn nf-btn-sm nf-btn-accent' : 'nf-btn nf-btn-sm',

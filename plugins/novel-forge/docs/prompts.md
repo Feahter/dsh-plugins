@@ -129,7 +129,7 @@ system 实测长度：最短 1464（summary），最长 2498（draft，3000 字�
 | `pitch` | `pitch` | JSON | params.premise、genre、audience、sellingPoint、comps、goldenFinger | 1600 | 0.85 | 4000 |
 | `premise` | `brief` | JSON | premise、genre、audience、tone、styleGuide、seed | 1400 | 0.9 | 6000 |
 | `bible` | `bible` | markdown | brief、premise、styleGuide | 3000 | 0.7 | 9000 |
-| `characters` | `characters` | JSON | brief、bible、protagonistGender | 3200 | 0.85 | 10000 |
+| `characters` | `characters` | JSON | brief、bible、protagonistGender | 4096 | 0.85 | 10000 |
 | `spine` | `spine` | JSON | params、brief、bible、characters、**volumePlan** | 6000 | 0.7 | 10000 |
 | `opener` | `opener`（回填 outline 第 1–3 章） | JSON | pitch、brief、spine、前三章章卡 | 2000 | 0.8 | 5000 |
 | `volumeChapters` | `outline.chapters`（一卷） | JSON | volume(含 targetChapters)、spine、bible、characters、previousDigest、existingTitles | 6000 | 0.6 | 9000 |
@@ -185,6 +185,8 @@ system 实测长度：最短 1464（summary），最长 2498（draft，3000 字�
 ### 5.3 压力实测
 
 假 ctx：3000 章 / 40 卷 × 75 章、canon 2 万字、packet 6 万字、上一章摘要 2000 字、findings 12 条。
+
+> 下列读数采集于 `characters` maxTokens=3200 的版本；当前配置为 4096，只影响该行 tok，其余不变。
 
 ```text
 premise         system 1946  user  1545  tok 1400

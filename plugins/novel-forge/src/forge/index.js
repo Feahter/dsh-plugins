@@ -5,12 +5,10 @@
 export { ForgeEngine } from './engine.js'
 export { Store, LIMITS } from './store.js'
 export { createLlmGateway } from './llm.js'
-export { EVENT, EVENT_TYPES, EventBus, createEventBus } from './events.js'
+export { EVENT } from './events.js'
 export {
   ForgeError,
   ERROR_CODES,
-  HTTP_STATUS,
-  httpStatusFor,
   asForgeError,
   isForgeError,
 } from './errors.js'

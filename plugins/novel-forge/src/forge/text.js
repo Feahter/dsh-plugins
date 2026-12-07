@@ -85,14 +85,14 @@ export function estimateTokens(chars) {
   return Math.ceil(n / 1.6)
 }
 
-const FENCE = /```(?:json|JSON)?\s*([\s\S]*?)```/g
+const FENCE = /```(?:json)?\s*([\s\S]*?)```/gi
 
 /**
  * 扫出所有「括号配平」的顶层片段。模型常在 JSON 前面写一段带大括号的思考，
  * 首尾括号截取会从错误的 { 开始，配平扫描能跳过那段噪声。
  * 字符串里的括号与转义不参与配平。
  */
-function balancedSpans(raw, limit = 12) {
+export function balancedSpans(raw, limit = 12) {
   const spans = []
   let depth = 0
   let start = -1

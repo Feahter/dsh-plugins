@@ -1,4 +1,4 @@
-// 与宿主 REST 约定（docs/architecture.md §5.2）的唯一出口。
+// 与宿主 REST 约定（现行路由以 src/host/routes.js 为准；契约见 docs/architecture-v2.md §7）的唯一出口。
 // 所有路径同源相对，前缀 /novel-forge；非 2xx 一律抛带 code 的 Error。
 
 const BASE = '/novel-forge'
@@ -63,15 +63,10 @@ export const createProject = payload => request('/projects', { method: 'POST', b
 
 export const getProject = projectId => request(`/projects/${id(projectId)}`)
 
-export const patchProject = (projectId, patch) =>
-  request(`/projects/${id(projectId)}`, { method: 'PATCH', body: patch }).then(data => data.project)
-
 export const deleteProject = projectId => request(`/projects/${id(projectId)}`, { method: 'DELETE' })
 // 打开书稿目录：路径由宿主推导，客户端不传路径；目录未生成时抛 404 BOOK_MISSING。
 export const openBook = projectId =>
   request(`/projects/${id(projectId)}/open`, { method: 'POST' }).then(data => data ?? {})
-
-export const estimateProject = projectId => request(`/projects/${id(projectId)}/estimate`).then(data => data.estimate)
 
 export const estimateNew = (params, recipeId = 'novel') =>
   request('/estimate', { method: 'POST', body: { recipeId, params } }).then(data => data.estimate)
@@ -98,8 +93,6 @@ export const startRun = (projectId, options = {}) =>
 export const cancelRun = projectId =>
   request(`/projects/${id(projectId)}/run/cancel`, { method: 'POST' }).then(data => data.run)
 
-export const listRuns = projectId => request(`/projects/${id(projectId)}/runs`).then(data => data.runs ?? [])
-
 export const continueReview = (projectId, options = {}) =>
   request(`/projects/${id(projectId)}/review/continue`, { method: 'POST', body: options }).then(data => data.run)
 
@@ -119,8 +112,6 @@ export const setToolState = input => {
 }
 
 // ------------------------------------------------------------------ 其他
-export const getRecipes = () => request('/recipes').then(data => data.recipes ?? [])
-
 // 写作助手：一次性调用宿主当前模型，返回值直接放进输入框。
 // task：polish-premise / polish-tone / title。
 export const assist = ({ task, text, genre, tone }) =>

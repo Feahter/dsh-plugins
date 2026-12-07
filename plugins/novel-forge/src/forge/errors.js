@@ -62,27 +62,3 @@ export function asForgeError(err, fallbackCode = 'INTERNAL') {
   wrapped.cause = err
   return wrapped
 }
-
-/** HTTP 状态码映射（宿主直接使用）。 */
-export const HTTP_STATUS = Object.freeze({
-  NOT_FOUND: 404,
-  BAD_PARAMS: 400,
-  BAD_STAGE: 400,
-  RUN_ACTIVE: 409,
-  CONFLICT: 409,
-  TOO_LARGE: 413,
-  LLM_UNAVAILABLE: 502,
-  LLM_ERROR: 502,
-  LLM_ABORTED: 502,
-  LLM_PARSE: 502,
-  LLM_EMPTY: 502,
-  ARTIFACT_MISSING: 404,
-  ARTIFACT_CORRUPT: 500,
-  BAD_RECIPE: 500,
-  EXPORT_FAILED: 500,
-  INTERNAL: 500,
-})
-
-export function httpStatusFor(code) {
-  return HTTP_STATUS[code] ?? 500
-}

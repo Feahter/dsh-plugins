@@ -143,8 +143,9 @@ test('novel_create：工具参数包含市场坐标字段，配方默认关闭',
   assert.equal(parameters.properties.marketYear.type, 'integer')
   assert.equal(parameters.properties.marketYear.minimum, 0)
   assert.equal(parameters.properties.marketYear.maximum, 2026)
-  assert.ok(!parameters.required.includes('marketMode'))
-  assert.ok(!parameters.required.includes('marketYear'))
+  // 顶层 required 已改成 premise/launchPrompt 的 anyOf；市场坐标永远不是必填。
+  assert.deepEqual(parameters.anyOf, [{ required: ['premise'] }, { required: ['launchPrompt'] }])
+  assert.equal(parameters.required, undefined)
   assert.equal(paramsDefaults.marketMode, 'off')
   assert.equal(paramsDefaults.marketYear, 0)
 })

@@ -3,7 +3,9 @@
 // 本文件只做编排：拼 prompt 输入 → 调 ctx.llm.generate → 校验/规范化 → 返回 artifacts。
 // 每章的工作量是固定的：细纲 1 + 草稿 1 + 摘要/正典摊 0.5 + 审校 1 + 修订摊薄 = 3.5 次调用。
 import { z } from 'zod'
+import { balancedSpans as jsonSpans, extractJson as extractForgeJson } from '../../forge/text.js'
 import { createPrompts, SUMMARY_MARKER, sexOf } from './prompts/zh.js'
+import { MAX_LAUNCH_PROMPT, normalizeLaunchPrompt, validateLaunchPrompt } from './launch-prompt.js'
 import { defaultCraft, draftVerdict, severityRank, countCjk, editRate } from './craft.js'
 import { countUnquotedFindings, validateFindingQuotes } from './consistency.js'
 import { chaptersOf } from './outline.js'
@@ -91,9 +93,10 @@ const paramsSchema = {
   $schema: 'http://json-schema.org/draft-07/schema#',
   type: 'object',
   additionalProperties: false,
-  required: ['premise'],
+  anyOf: [{ required: ['premise'] }, { required: ['launchPrompt'] }],
   properties: {
     premise: { type: 'string', minLength: 8, maxLength: 2000, description: '一句话故事核' },
+    launchPrompt: { type: 'string', maxLength: MAX_LAUNCH_PROMPT, description: '开书 prompt：故事种子 + 创作偏好 + 持续文风' },
     title: { type: 'string', maxLength: 80, description: '书名，空则由 premise 起名' },
     genre: { type: 'string', enum: GENRES },
     audience: { type: 'string', enum: AUDIENCES },
@@ -460,123 +463,13 @@ function formatZod(error) {
     .join('；')
 }
 
-/**
- * 扫出「括号配平」的顶层片段。模型常在 JSON 前面写一段带大括号的思考，
- * 「第一个 { 到最后一个 }」会从错误的起点截取；配平扫描能跳过那段噪声。
- * 字符串里的括号与转义不参与配平。
- */
-function jsonSpans(raw, limit = 12) {
-  const spans = []
-  let depth = 0
-  let start = -1
-  let inString = false
-  let escaped = false
-  for (let i = 0; i < raw.length; i += 1) {
-    const ch = raw[i]
-    if (inString) {
-      if (escaped) escaped = false
-      else if (ch === '\\') escaped = true
-      else if (ch === '"') inString = false
-      continue
-    }
-    if (ch === '"') {
-      inString = true
-      continue
-    }
-    if (ch === '{' || ch === '[') {
-      if (depth === 0) start = i
-      depth += 1
-      continue
-    }
-    if (ch === '}' || ch === ']') {
-      if (depth === 0) continue
-      depth -= 1
-      if (depth === 0 && start >= 0) {
-        spans.push(raw.slice(start, i + 1))
-        start = -1
-        if (spans.length >= limit) break
-      }
-      continue
-    }
-    if (depth === 0 && /[^\s,;]/.test(ch)) start = -1
+// recipe 调用方用 undefined 区分无法解析的模型输出。
+export const extractJson = (text) => {
+  try {
+    return extractForgeJson(text)
+  } catch {
+    return undefined
   }
-  return spans
-}
-
-/** 手写 JSON 的常见毛病：// 与块注释、字符串外的尾逗号。 */
-function repairJsonText(text) {
-  let out = ''
-  let inString = false
-  let escaped = false
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i]
-    if (inString) {
-      out += ch
-      if (escaped) escaped = false
-      else if (ch === '\\') escaped = true
-      else if (ch === '"') inString = false
-      continue
-    }
-    if (ch === '"') {
-      inString = true
-      out += ch
-      continue
-    }
-    if (ch === '/' && text[i + 1] === '/') {
-      while (i < text.length && text[i] !== '\n') i += 1
-      out += '\n'
-      continue
-    }
-    if (ch === '/' && text[i + 1] === '*') {
-      i += 2
-      while (i < text.length && !(text[i] === '*' && text[i + 1] === '/')) i += 1
-      i += 1
-      continue
-    }
-    if (ch === ',') {
-      let j = i + 1
-      while (j < text.length && /\s/.test(text[j])) j += 1
-      if (text[j] === '}' || text[j] === ']') continue
-    }
-    out += ch
-  }
-  return out
-}
-
-/**
- * 抽取 JSON：整体 → 代码围栏 → 配平片段 → 修复版。
- * 一次解析失败等于把整段 prompt 的输入费扔掉，所以尽量抢救。
- */
-export function extractJson(text) {
-  const raw = String(text ?? '').trim()
-  if (!raw) return undefined
-  const candidates = [raw]
-  for (const fenced of raw.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
-    const body = fenced[1]?.trim()
-    if (body) candidates.push(body)
-  }
-  candidates.push(...jsonSpans(raw))
-  candidates.push(...jsonSpans(repairJsonText(raw)))
-  const seen = new Set()
-  for (const candidate of candidates) {
-    const source = candidate.trim()
-    if (!source || seen.has(source)) continue
-    seen.add(source)
-    try {
-      return JSON.parse(source)
-    } catch {
-      /* next */
-    }
-    const repaired = repairJsonText(source)
-    if (repaired !== source) {
-      try {
-        return JSON.parse(repaired)
-      } catch {
-        /* next */
-      }
-    }
-  }
-  return undefined
 }
 
 /**
@@ -1347,7 +1240,8 @@ function skipAutoReview(project) {
 /** revise 的回写沿用审校结论，draft 和 continue 的新正文需要重新审校。 */
 export function reviewPredatesDraft(project, id, reviewMeta = project?.artifacts?.[`review/${id}`]) {
   const draft = project?.artifacts?.[`draft/${id}`]
-  if (!['draft', 'continue'].includes(draft?.by?.stage)) return false
+  // agent 重交正文（novel_commit）与流水线 draft/continue 一样，会让旧审校失效。
+  if (!['draft', 'continue', 'agent'].includes(draft?.by?.stage)) return false
   const stamp = meta => Date.parse(meta?.updatedAt ?? '') || 0
   return stamp(reviewMeta) < stamp(draft)
 }
@@ -1387,7 +1281,8 @@ export function createNovelRecipe({ prompts = createPrompts(), craft = defaultCr
             }
           }
         }
-        const data = await callJson(ctx, 'premise', prompts.premise, briefSchema)
+        const premise = normalizeLaunchPrompt(params.launchPrompt) ? (promptCtx) => prompts.premise(promptCtx, pitch) : prompts.premise
+        const data = await callJson(ctx, 'premise', premise, briefSchema)
         const title = String(params.title ?? '').trim() || String(data.title ?? '').trim() || '未命名'
         const brief = { ...data, title }
         const artifacts = { brief: { kind: 'json', content: brief } }
@@ -2021,6 +1916,13 @@ export function createNovelRecipe({ prompts = createPrompts(), craft = defaultCr
 
     paramsSchema,
     paramsDefaults: { ...paramsDefaults },
+    prepareParams(params, { creating } = {}) {
+      if (!Object.hasOwn(params, 'launchPrompt')) return params
+      const { ok, message } = validateLaunchPrompt(params.launchPrompt)
+      if (!ok) throw new ForgeError('BAD_PARAMS', message)
+      const defaults = creating && params.genre === undefined ? { genre: '通用' } : {}
+      return { ...defaults, ...params, launchPrompt: normalizeLaunchPrompt(params.launchPrompt) }
+    },
 
     artifacts: {
       brief: { kind: 'json', title: '故事核心' },

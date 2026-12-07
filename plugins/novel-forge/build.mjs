@@ -8,6 +8,9 @@
 import { build } from 'esbuild'
 import { readFile, writeFile } from 'node:fs/promises'
 import { argv } from 'node:process'
+import { fileURLToPath } from 'node:url'
+import postcss from 'postcss'
+import tailwindcss from 'tailwindcss'
 
 const pkg = JSON.parse(await readFile(new URL('./package.json', import.meta.url), 'utf8'))
 const dev = argv.includes('--dev')
@@ -39,8 +42,15 @@ const entryResult = await build({
   ...options,
   entryPoints: [new URL('./client-src/index.jsx', import.meta.url).pathname],
 })
+const tailwindEntry = new URL('./client-src/tailwind.css', import.meta.url)
+const tailwindConfig = fileURLToPath(new URL('./tailwind.config.js', import.meta.url))
+const { css: tailwindCSS } = await postcss([tailwindcss(tailwindConfig)]).process(
+  await readFile(tailwindEntry, 'utf8'),
+  { from: fileURLToPath(tailwindEntry) },
+)
 const chunkResult = await build({
   ...options,
+  define: { ...options.define, __NF_TAILWIND_CSS__: JSON.stringify(tailwindCSS) },
   entryPoints: [new URL('./client-src/panel.jsx', import.meta.url).pathname],
 })
 

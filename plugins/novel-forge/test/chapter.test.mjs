@@ -361,6 +361,44 @@ test('ensureVolume：第二卷提示词带 startChapter=7，合并后章号连�
   assert.deepEqual(current.volumes[1].chapterIds.map((id) => id), ['ch07', 'ch08', 'ch09', 'ch10', 'ch11', 'ch12'])
 })
 
+test('ensureVolume：锚点卷只补缺失章号，保留手写章节点', async () => {
+  const base = buildOutlineSkeleton({ chapters: 30, chaptersPerVolume: 10, language: 'zh' })
+  let outline = mergeVolumeChapters(base, 'v01', rowsFor(10))
+  // v02 手写两个锚点：第 11 章、第 20 章（target 10，只写了首末两章）
+  outline = mergeVolumeChapters(outline, 'v02', [
+    { title: '锚点十一', goal: 'g11', index: 11 },
+    { title: '锚点二十', goal: 'g20', index: 20 },
+  ])
+  assert.equal(outline.volumes[1].planned, false)
+  assert.equal(outline.volumes[1].targetChapters, 10)
+
+  const llm = fakeLlm((spec) => {
+    const all = [...String(spec.user).matchAll(/第 (\d+)–(\d+) 章/g)]
+    const [, a, b] = all.at(-1)
+    return { text: JSON.stringify({ chapters: rowsFor(Number(b) - Number(a) + 1) }) }
+  })
+  const result = await ensureVolume({
+    outline,
+    params: { chapters: 30, chaptersPerVolume: 10, language: 'zh' },
+    read: memoryRead({}),
+    llm,
+    language: 'zh',
+  }, { prompts: fakePrompts })
+
+  assert.equal(result.created, true)
+  assert.equal(llm.calls.length, 1)
+  assert.match(llm.calls[0].user, /第 12–19 章/)
+  const volume = result.outline.volumes[1]
+  assert.equal(volume.planned, true)
+  assert.equal(volume.targetChapters, 10)
+  assert.deepEqual(volume.chapterIds.map((id) => id), ['ch11', 'ch12', 'ch13', 'ch14', 'ch15', 'ch16', 'ch17', 'ch18', 'ch19', 'ch20'])
+  const byId = new Map(result.outline.chapters.map((chapter) => [chapter.id, chapter]))
+  assert.equal(byId.get('ch11').title, '锚点十一')
+  assert.equal(byId.get('ch20').title, '锚点二十')
+  // 补齐 v02 不会占掉 v03 的章号窗口
+  assert.equal(result.outline.volumes[2].chapterIds.length, 0)
+})
+
 test('ensureVolume：模型返回空章表 → 抛 LLM_PARSE，不污染大纲', async () => {
   const outline = buildOutlineSkeleton({ chapters: 6, chaptersPerVolume: 6, language: 'zh' })
   const llm = fakeLlm(() => ({ text: '{"chapters":[]}' }))

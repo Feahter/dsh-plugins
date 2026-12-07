@@ -401,12 +401,15 @@ export function createLlmGateway(config = {}) {
   return {
     /**
      * @param {{system?: string, user: string, maxTokens?: number, temperature?: number,
-     *   json?: boolean, phase?: string, label?: string, signal?: AbortSignal, sessionId?: string}} opts
+     *   json?: boolean, phase?: string, label?: string, signal?: AbortSignal, sessionId?: string,
+     *   maxRetries?: number}} opts
      */
     async generate(opts = {}) {
       const chosenSignal = opts.signal || outerSignal
       const delays = Array.isArray(retryDelays) && retryDelays.length ? retryDelays : DEFAULT_RETRY_DELAYS
-      const totalAttempts = Math.max(1, Number(maxRetries) + 1)
+      // 单次调用可覆盖重试次数（开书检查传 0）；未提供时完全沿用网关默认。
+      const callRetries = Number.isInteger(opts.maxRetries) && opts.maxRetries >= 0 ? opts.maxRetries : Number(maxRetries)
+      const totalAttempts = Math.max(1, callRetries + 1)
       let lastError = null
       // 空文本常见于推理模型把预算烧在 reasoning 上：逐次加倍 maxTokens 再试。
       // 最多加倍两次（预算 1→2→4，最坏 4× 原始输出预算）——空返回的几枪输出为 0，

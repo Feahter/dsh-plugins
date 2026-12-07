@@ -1,6 +1,7 @@
 // 章节页：细纲 / 草稿 / 审校 / 摘要，草稿可直接改并回写。
+// 快捷键：Esc 返回工作台（未保存草稿会自动落盘），⌘/Ctrl+S 保存当前编辑。
 import React from 'react'
-import { continueChapter, getArtifact, putArtifact } from '../api.js'
+import { countChars, useChapter } from '../data/use-chapter.js'
 import { chapterMeta } from '../outline.js'
 import {
   Button, Empty, Icon, Markdown, Spinner,
@@ -14,24 +15,17 @@ const TABS = [
   { id: 'summary', label: '摘要' },
 ]
 
-const KEY_OF = { beats: 'beats', draft: 'draft', review: 'review', summary: 'summary' }
-const KIND_OF = { beats: 'json', draft: 'md', review: 'json', summary: 'md' }
-
-function countChars(text) {
-  return (text ?? '').replace(/\s/g, '').length
-}
-
 function BeatsView({ data }) {
   const scenes = Array.isArray(data?.scenes) ? data.scenes : []
-  if (!scenes.length) return React.createElement(Empty, { title: '这一章还没有细纲' }, '继续炼到「章节细纲」阶段，会按章生成场景卡。')
-  return React.createElement('div', { className: 'nf-cast', style: { gridTemplateColumns: '1fr' } },
+  if (!scenes.length) return React.createElement(Empty, { title: '这一章还没有细纲' }, '继续炼到「章节草稿」，会按章生成场景卡。')
+  return React.createElement('div', { className: 'nf-cast nf-grid nf-grid-cols-2 nf-gap-[12px] [@media(max-width:720px)]:nf-grid-cols-1', style: { gridTemplateColumns: '1fr' } },
     scenes.map((scene, index) => React.createElement('article', { className: 'nf-person', key: scene?.no ?? index },
-      React.createElement('div', { className: 'nf-person-head' },
+      React.createElement('div', { className: 'nf-person-head nf-flex nf-items-baseline nf-gap-[8px] nf-mb-[10px]' },
         React.createElement('b', null, `场景 ${scene?.no ?? index + 1}`),
         React.createElement('span', null, [scene?.where, scene?.when].filter(Boolean).join(' · ')),
       ),
       Array.isArray(scene?.cast) && scene.cast.length
-        ? React.createElement('div', { className: 'nf-keyline', style: { marginBottom: 10 } },
+        ? React.createElement('div', { className: 'nf-keyline nf-flex nf-flex-wrap nf-gap-[6px] nf-mt-[14px]', style: { marginBottom: 10 } },
           scene.cast.map((name, castIndex) => React.createElement('span', { className: 'nf-badge nf-badge-muted', key: castIndex }, String(name))))
         : null,
       React.createElement('dl', null,
@@ -45,125 +39,62 @@ function BeatsView({ data }) {
   )
 }
 
-export function ChapterView({ projectId, project, chapterId, initialTab = 'beats', outline, notify, onBack, registerFlush }) {
-  const [tab, setTab] = React.useState(initialTab)
-  const [loaded, setLoaded] = React.useState({})
-  const [loading, setLoading] = React.useState(true)
-  const [draft, setDraft] = React.useState('')
-  const [original, setOriginal] = React.useState('')
-  const [editing, setEditing] = React.useState(false)
-  const [saving, setSaving] = React.useState(false)
-  const [continuing, setContinuing] = React.useState(false)
-  const [loadError, setLoadError] = React.useState('')
+export function ChapterView({ readArtifact, writeArtifact, continueChapter, project, chapterId, initialTab = 'beats', outline, notify, onBack, registerFlush, onOpenChapter }) {
+  const { tab, setTab, loaded, loading, loadError, draft, setDraft, original, editing, setEditing,
+    saving, save, continuing, continueWriting, continueTitle, hasDraft, dirty } = useChapter({
+    chapterId, initialTab, project, notify, registerFlush, readArtifact, writeArtifact, continueChapter,
+  })
 
-  const meta = React.useMemo(
-    () => chapterMeta(outline).find(chapter => chapter?.id === chapterId) ?? null,
-    [outline, chapterId],
-  )
-
-  React.useEffect(() => {
-    let alive = true
-    setLoading(true)
-    setLoadError('')
-    const requests = TABS.map(item => {
-      const key = `${KEY_OF[item.id]}/${chapterId}`
-      return getArtifact(projectId, key)
-        .then(payload => [item.id, payload?.content ?? null])
-        .catch(error => {
-          // 产物还没生成（ARTIFACT_MISSING）是正常空态，不是错误。
-          // 其它失败（宿主断了、响应不是 JSON）不能也变成「这一章还没写」，否则用户
-          // 看到的是空态、点「继续炼」也没用——真实原因必须浮上来。
-          const missing = error?.code === 'ARTIFACT_MISSING' || /没有这个产物/.test(error?.message ?? '')
-          if (alive && !missing) setLoadError(error?.message || '取这一章失败')
-          return [item.id, null]
-        })
-    })
-    Promise.all(requests).then(entries => {
-      if (!alive) return
-      const next = Object.fromEntries(entries)
-      setLoaded(next)
-      const text = typeof next.draft === 'string' ? next.draft : ''
-      setDraft(text)
-      setOriginal(text)
-    }).finally(() => { if (alive) setLoading(false) })
-    return () => { alive = false }
-  }, [projectId, chapterId])
-
-  React.useEffect(() => { setTab(initialTab) }, [initialTab, chapterId])
-
-  const dirty = draft !== original
-
-  // 离开章节页前由工作台调用：把最新草稿写回，避免未保存内容静默丢失。
-  // 用 ref 保存最新编辑态，注册一次即可，不用因每次输入重注册。
-  const flushStateRef = React.useRef(null)
-  flushStateRef.current = { draft, original, chapterId }
-
-  React.useEffect(() => {
-    if (!registerFlush) return undefined
-    const flush = async () => {
-      const state = flushStateRef.current
-      if (!state || state.draft === state.original) return false
-      await putArtifact(projectId, { key: `draft/${state.chapterId}`, kind: 'md', content: state.draft })
-      setOriginal(state.draft)
-      setLoaded(previous => ({ ...previous, draft: state.draft }))
-      return true
-    }
-    return registerFlush(flush)
-  }, [registerFlush, projectId])
-
-  const save = async () => {
-    setSaving(true)
-    try {
-      await putArtifact(projectId, { key: `draft/${chapterId}`, kind: 'md', content: draft })
-      setOriginal(draft)
-      setLoaded(previous => ({ ...previous, draft }))
-      setEditing(false)
-      notify('草稿已保存', 'ok')
-    } catch (error) {
-      notify(error.message, 'error')
-    } finally {
-      setSaving(false)
-    }
+  const moveTab = delta => {
+    const index = TABS.findIndex(item => item.id === tab)
+    const target = TABS[(index + delta + TABS.length) % TABS.length]
+    setTab(target.id)
+    document.getElementById(`nf-tab-${target.id}`)?.focus?.()
   }
 
-  // 一键续写：接着本章已有正文的断点往下写，不是重写整章、也不是写下一章。
-  // 目标字数 = wordsPerChapter − 已有字数；正文够了就没必要再点。
-  const targetWords = Number(project?.params?.wordsPerChapter) || 3000
-  const hasDraft = countChars(original) > 0 || countChars(draft) > 0
-  const continueTitle = !hasDraft
-    ? '这一章还没有正文：先跑一次草稿，再续写'
-    : dirty
-      ? '有未保存的修改：先保存草稿再续写'
-      : continuing
-        ? '正在接着写…'
-        : `从已有正文的断点接着写，目标约 ${targetWords} 字`
+  const headingRef = React.useRef(null)
+  // 进章后把焦点放到标题上：键盘/读屏用户不会停在已被卸载的列表行上。
+  React.useEffect(() => {
+    headingRef.current?.focus?.({ preventScroll: true })
+  }, [chapterId])
 
-  const continueWriting = async () => {
-    if (!hasDraft || continuing || dirty) return
-    setContinuing(true)
-    notify('正在接着写这一章…', 'info')
-    try {
-      const result = await continueChapter(projectId, chapterId)
-      const payload = await getArtifact(projectId, `draft/${chapterId}`)
-      const text = typeof payload?.content === 'string' ? payload.content : draft
-      setDraft(text)
-      setOriginal(text)
-      setLoaded(previous => ({ ...previous, draft: text }))
-      setEditing(false)
-      setTab('draft')
-      if (!result || result.afterChars === result.beforeChars) {
-        notify('这一章已经达到目标字数，没有再续写', 'info')
-      } else if (result.truncated) {
-        notify(`已续写到 ${countChars(text)} 字，仍撞输出上限；写出的部分已保存，可再点一次`, 'ok')
-      } else {
-        notify(`已续写到 ${countChars(text)} 字`, 'ok')
+  const chapters = React.useMemo(() => chapterMeta(outline), [outline])
+  const index = chapters.findIndex(chapter => chapter?.id === chapterId)
+  const meta = index >= 0 ? chapters[index] : null
+  const previous = index > 0 ? chapters[index - 1] : null
+  const following = index >= 0 && index < chapters.length - 1 ? chapters[index + 1] : null
+
+  // 标签上直接给内容量：不点开也知道哪一页有东西。加载中先不显示，避免把上一章的数字带过来。
+  const counts = loading ? {} : {
+    beats: Array.isArray(loaded.beats?.scenes) && loaded.beats.scenes.length ? `${loaded.beats.scenes.length} 场` : '',
+    draft: countChars(draft) ? `${countChars(draft)} 字${dirty ? ' · 未保存' : ''}` : '',
+    review: Array.isArray(loaded.review?.findings) ? `${loaded.review.findings.length} 条` : '',
+    summary: loaded.summary ? '有' : '',
+  }
+
+  // Esc 返回工作台（会先 flush 未保存草稿）；⌘/Ctrl+S 只在编辑草稿时接管。
+  React.useEffect(() => {
+    const onKey = event => {
+      // 中文输入法组合期间的 Esc 是取消候选，不能当成返回。
+      if (event.isComposing || event.keyCode === 229) return
+      // 只接管面板内的按键；宿主侧栏/对话框里的 Esc 不该把章节关掉。
+      if (event.target && event.target !== document.body && !event.target.closest?.('.nf-root')) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onBack()
+        return
       }
-    } catch (error) {
-      notify(error.message, 'error')
-    } finally {
-      setContinuing(false)
+      if ((event.metaKey || event.ctrlKey) && String(event.key).toLowerCase() === 's') {
+        // 只有真的会保存时才吃掉 ⌘S，别让它变成一次空操作。
+        if (editing && dirty) {
+          event.preventDefault()
+          save()
+        }
+      }
     }
-  }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onBack, editing, dirty, save])
 
   const tabBody = () => {
     if (loading) return React.createElement('div', { className: 'nf-loading' }, React.createElement(Spinner), '取这一章…')
@@ -174,7 +105,7 @@ export function ChapterView({ projectId, project, chapterId, initialTab = 'beats
     if (tab === 'beats') {
       return loaded.beats
         ? React.createElement(BeatsView, { data: loaded.beats })
-        : React.createElement(Empty, { title: '还没有细纲' }, '继续炼到「章节细纲」，会按章生成场景卡。')
+        : React.createElement(Empty, { title: '还没有细纲' }, '继续炼到「章节草稿」，会按章生成场景卡。')
     }
     if (tab === 'review') {
       return loaded.review
@@ -188,7 +119,7 @@ export function ChapterView({ projectId, project, chapterId, initialTab = 'beats
     }
     // 草稿
     if (!loaded.draft && !draft) {
-      return React.createElement(Empty, { title: '这一章还没写' }, '继续炼到「章节草稿」阶段，会一章一章写出来。')
+      return React.createElement(Empty, { title: '这一章还没写' }, '继续炼到「章节草稿」，会一章一章写出来。')
     }
     return React.createElement('div', null,
       React.createElement('div', { className: 'nf-editor-bar' },
@@ -198,7 +129,7 @@ export function ChapterView({ projectId, project, chapterId, initialTab = 'beats
         editing
           ? React.createElement(React.Fragment, null,
             React.createElement(Button, { size: 'sm', variant: 'quiet', onClick: () => { setDraft(original); setEditing(false) } }, '放弃'),
-            React.createElement(Button, { size: 'sm', variant: 'primary', onClick: save, busy: saving, disabled: !dirty }, '保存'),
+            React.createElement(Button, { size: 'sm', variant: 'primary', onClick: save, busy: saving, disabled: !dirty, title: '保存本章草稿（⌘S）' }, '保存'),
           )
           : React.createElement(Button, { size: 'sm', variant: 'quiet', onClick: () => setEditing(true) }, Icon.pen, '编辑'),
       ),
@@ -214,41 +145,77 @@ export function ChapterView({ projectId, project, chapterId, initialTab = 'beats
   }
 
   return React.createElement('div', { className: 'nf-chapter' },
+    // 章节头分三行：导航 / 标题+主操作 / 场景信息。挤在一行会在窄屏上碎成两半。
     React.createElement('div', { className: 'nf-chapter-head' },
-      React.createElement('button', { type: 'button', className: 'nf-btn nf-btn-quiet nf-btn-sm', onClick: onBack },
-        Icon.back, '工作台'),
-      React.createElement('span', { className: 'nf-muted', style: { fontSize: 11 } }, chapterId),
-      React.createElement('h2', null, meta?.title || `第 ${chapterId.replace(/^ch0?/, '')} 章`),
-      React.createElement('div', { className: 'nf-main-sub' },
-        meta?.where ? React.createElement('span', null, meta.where) : null,
-        meta?.when ? React.createElement('span', null, meta.when) : null,
-        meta?.pov ? React.createElement('span', null, meta.pov) : null,
-        Array.isArray(meta?.cast) && meta.cast.length
-          ? React.createElement('span', null, `出场：${meta.cast.join('、')}`)
-          : null,
+      React.createElement('div', { className: 'nf-chapter-crumbs' },
+        React.createElement('button', {
+          type: 'button', className: 'nf-btn nf-btn-quiet nf-btn-sm', onClick: onBack, title: '返回工作台（Esc）',
+        }, Icon.back, '工作台'),
+        React.createElement('span', { className: 'nf-chapter-code' }, chapterId),
       ),
-      React.createElement('span', { className: 'nf-grow' }),
-      React.createElement(Button, {
-        size: 'sm',
-        variant: 'primary',
-        busy: continuing,
-        disabled: !hasDraft || dirty,
-        title: continueTitle,
-        onClick: continueWriting,
-      }, Icon.plus, '续写本章'),
+      React.createElement('div', { className: 'nf-chapter-titlerow' },
+        React.createElement('h2', {
+          ref: headingRef, tabIndex: -1,
+        }, meta?.title || `第 ${chapterId.replace(/^ch0?/, '')} 章`),
+        React.createElement('span', { className: 'nf-grow' }),
+        React.createElement(Button, {
+          size: 'sm',
+          variant: 'primary',
+          busy: continuing,
+          disabled: !hasDraft || dirty,
+          title: continueTitle,
+          onClick: continueWriting,
+        }, Icon.plus, '续写本章'),
+      ),
+      (meta?.where || meta?.when || meta?.pov || (Array.isArray(meta?.cast) && meta.cast.length))
+        ? React.createElement('div', { className: 'nf-chapter-sub' },
+          meta?.where ? React.createElement('span', null, meta.where) : null,
+          meta?.when ? React.createElement('span', null, meta.when) : null,
+          meta?.pov ? React.createElement('span', null, meta.pov) : null,
+          Array.isArray(meta?.cast) && meta.cast.length
+            ? React.createElement('span', null, `出场：${meta.cast.join('、')}`)
+            : null,
+        )
+        : null,
     ),
 
-    React.createElement('div', { className: 'nf-tabs', role: 'tablist' },
+    React.createElement('div', {
+      className: 'nf-tabs nf-flex nf-gap-[2px] nf-mb-[22px]', role: 'tablist', 'aria-label': '章节内容',
+      onKeyDown: event => {
+        if (event.key === 'ArrowRight') { event.preventDefault(); moveTab(1) }
+        if (event.key === 'ArrowLeft') { event.preventDefault(); moveTab(-1) }
+      },
+    },
       TABS.map(item => React.createElement('button', {
         key: item.id,
         type: 'button',
         role: 'tab',
+        id: `nf-tab-${item.id}`,
         'aria-selected': tab === item.id,
+        'aria-controls': 'nf-chapter-panel',
+        tabIndex: tab === item.id ? 0 : -1,
         className: `nf-tab${tab === item.id ? ' is-active' : ''}`,
         onClick: () => setTab(item.id),
-      }, item.label)),
+      }, item.label, counts[item.id] ? React.createElement('small', null, counts[item.id]) : null)),
     ),
 
-    tabBody(),
+    React.createElement('div', { role: 'tabpanel', id: 'nf-chapter-panel', 'aria-labelledby': `nf-tab-${tab}` }, tabBody()),
+
+    // 顺着读下去：读完一章直接进下一章，不用退回工作台再找。
+    (previous || following)
+      ? React.createElement('nav', { className: 'nf-chapter-nav', 'aria-label': '章节切换' },
+        previous
+          ? React.createElement('button', { type: 'button', className: 'is-prev', onClick: () => onOpenChapter?.(previous.id, tab) },
+            React.createElement('small', null, '上一章'),
+            React.createElement('span', null, `← ${previous.title || previous.id}`))
+          : React.createElement('span', null),
+        React.createElement('span', { className: 'nf-chapter-nav-hint' }, 'Esc 返回 · ⌘S 保存'),
+        following
+          ? React.createElement('button', { type: 'button', className: 'is-next', onClick: () => onOpenChapter?.(following.id, tab) },
+            React.createElement('small', null, '下一章'),
+            React.createElement('span', null, `${following.title || following.id} →`))
+          : null,
+      )
+      : null,
   )
 }
