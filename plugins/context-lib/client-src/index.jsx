@@ -1,5 +1,5 @@
 import React from 'react'
-import { ContextLibraryPage } from './app.jsx'
+import { ContextLibraryPage, bindPluginCtx } from './app.jsx'
 import { injectStylesOnce } from './style.js'
 import { en, zh } from './strings.js'
 
@@ -37,6 +37,7 @@ function Page() {
  */
 export function apply(ctx) {
   runtime.t = typeof ctx.locale?.bind === 'function' ? ctx.locale.bind(NS) : key => key
+  bindPluginCtx(ctx)
 
   // 布局服务可能没注入；用 ctx.get 探测，缺了就只是退不回去。
   exitPanel = () => {
@@ -52,6 +53,7 @@ export function apply(ctx) {
   ctx.effect(() => injectStylesOnce(document), 'context-lib: styles')
   ctx.effect(() => () => {
     runtime = { t: key => key }
+    bindPluginCtx(null)
     exitPanel = () => {}
   }, 'context-lib: teardown')
 

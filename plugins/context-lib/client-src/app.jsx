@@ -140,7 +140,29 @@ async function copyText(text) {
   }
 }
 /* ------------------------------------------------------------------ 顶栏 */
-/** 有新版本时显示「↑ vX.Y.Z」，点击打开插件页；检查失败或已最新时什么都不渲染。 */
+// 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
+const PKG = 'dsh-context-lib'
+// apply() 时绑定：徽标点击时从它拿 pluginNavigation（不在 render 期间调 ctx.get）。
+let pluginCtx = null
+export function bindPluginCtx(ctx) { pluginCtx = ctx }
+
+// 「新版本」徽标点击：优先跳到插件中心里本插件的详情页，由插件中心完成
+// 下载与安装；拿不到 pluginNavigation（旧版核心）时退回 href 主页。
+function openInPluginCenter() {
+  const ctx = pluginCtx
+  if (!ctx || typeof ctx.get !== 'function') return false
+  try {
+    const nav = ctx.get('pluginNavigation')
+    if (nav && typeof nav.openBundle === 'function') {
+      nav.openBundle(PKG)
+      return true
+    }
+  } catch {}
+  return false
+}
+
+/** 有新版本时显示「↑ vX.Y.Z」，点击跳插件中心本插件详情页（更新由插件中心做）；
+ *  检查失败或已最新时什么都不渲染。 */
 function VersionBadge({ t }) {
   const [version, setVersion] = React.useState(null)
   React.useEffect(() => {
@@ -158,6 +180,7 @@ function VersionBadge({ t }) {
     rel: 'noreferrer',
     title: tip,
     'aria-label': tip,
+    onClick: (event) => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; if (openInPluginCenter()) event.preventDefault() },
   },
   h('span', { className: 'clib-version-label' }, t('updateLabel')),
   h('span', { className: 'clib-version-number' }, `↑ v${version.latest}`))
