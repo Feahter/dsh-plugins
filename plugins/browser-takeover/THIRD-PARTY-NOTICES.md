@@ -6,16 +6,23 @@ The page-side engine in this plugin is derived from
 [ChromeHelm](https://github.com/Bohanfree/chrome-helm) by Bohan
 (`github.com/Bohanfree/chrome-helm`, commit `e0ce73a`, MIT).
 
-Derived files (to be vendored in M1b) and their role:
+Vendored files (M1b) and their role:
 
 - `extension/content-core.js` — viewport scan, refs, shadow DOM, CAPTCHA filtering
 - `extension/content.js` — takeover capsule and page message dispatch
 - `extension/page.mjs` — frame routing, trusted input, screenshots
 - `extension/controller.mjs`, `extension/workspaces.mjs` — leases, ownership, workspaces
 - `extension/shared.mjs` — constants (extension id, host name, lease timings)
+- `extension/background.js`, `extension/manifest.json` — MV3 wiring and permissions
+- `host/main.mjs`, `host/native.mjs`, `host/http.mjs`, `host/host.sh`, `host/host.cmd` — Native Messaging host and loopback RPC
+- `test/controller.test.mjs`, `test/protocol.test.mjs` — upstream regression baseline
+- `tools/probe-native.mjs` — Native Messaging probe (paths adapted)
 
 Changed here: extension key and id, host name, runtime directory
-(`~/.dsh/browser-takeover`), transport (planned: WebSocket), tool surface.
+(`~/.dsh/browser-takeover`), the installer (native host + manifest only; no
+skills directories, no extension copy), tool surface. The capsule label reads
+「接管浏览器」. Transport is still Native Messaging; the WebSocket variant is
+planned (M4).
 
 ---
 

@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "Browser Takeover",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "description": "Local, authenticated Chrome automation in the current profile, driven by DeepSeek Harness.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1F0Kecl1OEYYMGDkVKPsi3R8b04BFkiSYUdCWeNd+0VDo3K47Im9osNJakhzJPmiLreb5+H80rhh15vFIl5Dy18nK0qb8zT1wjV2je0d5NJG1LErsmf63pRiS0Ts+NwHEOJ42bER/G7YyZEtqxX/unsyLOVRyFSJRZ9kUhfzdRffz84lU0DXY/DS5TyRChgZIevBeIX+zjpNftGQJzuafT4ESgXl0zyJvEXjst6hzzEzrVlVctBec+Sh3WaJhNHXOLuMDIr6dBCzRKV3WddkM7nWw/IwRScfGX94f3+sXYGVrjIuOrf8jMOHzGnPzzojVl4BvcYBCuQoCaK8R+F6sQIDAQAB",
+  "permissions": [
+    "tabs",
+    "tabGroups",
+    "scripting",
+    "activeTab",
+    "nativeMessaging",
+    "debugger",
+    "storage",
+    "webNavigation",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Browser Takeover：显示接管胶囊"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "all_frames": true,
+      "js": [
+        "content-core.js",
+        "content.js"
+      ],
+      "run_at": "document_start"
+    }
+  ]
+}

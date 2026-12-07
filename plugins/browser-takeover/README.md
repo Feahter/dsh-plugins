@@ -4,6 +4,12 @@ Drive your own logged-in Chrome from DeepSeek Harness: a background window, real
 
 让 AI 直接操作你正在用的那个 Chrome：登录态、Cookie、扩展、代理全部现成，不开调试端口、不换 Profile；任务结束自动关掉它开的标签；需要你时把控制权锁给你，只有你真人点击才能交还。
 
+## Setup
+
+1. `node plugins/browser-takeover/install.mjs` — copies the Native Messaging host to `~/.dsh/browser-takeover/app` and registers `com.feahter.browser_takeover` with Chrome (macOS).
+2. `chrome://extensions` → Developer mode → **Load unpacked** → `plugins/browser-takeover/extension` (one time; unpacked extensions cannot be installed headlessly).
+3. `node plugins/browser-takeover/tools/verify-installed.mjs` — checks registration, installed bytes and a real Native Messaging probe without Chrome.
+
 ## Tools
 
 | Tool | What it does |

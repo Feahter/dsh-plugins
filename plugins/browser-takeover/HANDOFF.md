@@ -1,7 +1,7 @@
 # HANDOFF — Browser Takeover（DSH 浏览器控制插件）
 
 > 交接文档，给**新 session** 用。读完这份 + `PLAN.md` 就可以直接开工，不需要翻旧对话。
-> 最后更新：2026-12-07 18:10（本地，未推送）
+> 最后更新：2026-12-07 20:30（本地，未推送）
 
 ---
 
@@ -28,21 +28,24 @@
 MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1F0Kecl1OEYYMGDkVKPsi3R8b04BFkiSYUdCWeNd+0VDo3K47Im9osNJakhzJPmiLreb5+H80rhh15vFIl5Dy18nK0qb8zT1wjV2je0d5NJG1LErsmf63pRiS0Ts+NwHEOJ42bER/G7YyZEtqxX/unsyLOVRyFSJRZ9kUhfzdRffz84lU0DXY/DS5TyRChgZIevBeIX+zjpNftGQJzuafT4ESgXl0zyJvEXjst6hzzEzrVlVctBec+Sh3WaJhNHXOLuMDIr6dBCzRKV3WddkM7nWw/IwRScfGX94f3+sXYGVrjIuOrf8jMOHzGnPzzojVl4BvcYBCuQoCaK8R+F6sQIDAQAB
 ```
 
+（已用它反算校验：ID 与上面一致。）
+
 ---
 
 ## 2. 仓库与提交状态
 
 - 仓库：`~/Documents/deepseek-harness/dsh-plugins`（canonical；另有 `~/github/dsh-plugins` 不要用）
-- 本地提交（**都未 push**）：
-  - `32100b7` docs(browser-takeover): 计划文档、命名与市场文案
-  - `aeee3fd` feat(browser-takeover): 宿主半边 —— 3 个工具、脚本沙箱、超时与审计
-- 工作区里**有与本次无关的已修改文件**（`plugins/*/client.js` 等，来自之前的构建）。**不要提交、不要还原它们**，只 add 你自己改的文件。
+- 已推送：`32100b7`（计划/命名）、`aeee3fd`（M1a 宿主半边）、`9277b26`（交接文档）
+- 本地新提交：`feat(browser-takeover): vendor 扩展与 Native 宿主，新增 macOS 安装器（M1b）`（未 push）
 - 提交时用了 `git -c core.hooksPath=/dev/null commit`（仓库 pre-push hook 存在，提交阶段绕过；推送时必须过）。
 - 未 push 是有意的：上架 = 推 main = 市场立即可见，属于对外发布，需要单独确认。
+- 当前工作区是干净的；若再出现无关脏文件（`plugins/*/client.js` 之类），不要提交、不要还原，按路径 add。
 
 ---
 
-## 3. 当前已完成（M1a）
+## 3. 当前已完成（M1a + M1b）
+
+### M1a：插件宿主半边
 
 | 文件 | 作用 |
 | --- | --- |
@@ -53,6 +56,22 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1F0Kecl1OEYYMGDkVKPsi3R8b04BFkiSYUdC
 | `.verify-host.mjs` | 假 bridge 自测，8 组场景 |
 | `README.md` / `icon.svg` / `THIRD-PARTY-NOTICES.md` | 市场文案与 MIT 署名 |
 
+### M1b：vendor 扩展 + 宿主 + 安装器
+
+| 文件 | 作用 |
+| --- | --- |
+| `extension/`（8 个文件） | 上游 MV3 扩展整包 vendor；`manifest.json` 换 `key`/名字/版本 0.1.0；`shared.mjs` 换 `HOST_NAME=com.feahter.browser_takeover`、`EXTENSION_ID=faphpoegpfdnamcolmggameiblbofdfm`；胶囊文案改「接管浏览器」 |
+| `host/`（5 个文件） | Native Messaging 宿主；`main.mjs` 根目录改 `BROWSER_TAKEOVER_HOME || ~/.dsh/browser-takeover` |
+| `test/controller.test.mjs`、`test/protocol.test.mjs` | 上游回归基线 12 个用例 |
+| `test/install.test.mjs` | 安装器 6 个用例：幂等、模式位被改、文件被改、等价重排 manifest、外来 manifest、–dry-run 不落盘 |
+| `tools/probe-native.mjs` | 上游探针，路径改到 `.dsh/browser-takeover`；剔除 `PATH` 与 `BROWSER_TAKEOVER_HOME` 验证无 PATH 启动 |
+| `install.mjs` | 新写安装器：只做两件事 —— 复制 `app/`（host + extension/shared.mjs）到 `~/.dsh/browser-takeover/app`、写 macOS Native Messaging manifest；幂等、拒绝覆盖非本安装/被改过的文件、`--dry-run`/`--check` |
+| `tools/verify-installed.mjs` | 新写验收：注册项深比较 + 安装字节校验 + 真实 Native Messaging 探针（`/health` 鉴权、大 Unicode RPC、stdin EOF 干净退出） |
+
+**本机已真实安装**（用户级，可逆）：manifest 在
+`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.feahter.browser_takeover.json`，
+运行时文件在 `~/.dsh/browser-takeover/app`。
+
 **已验证**（重跑命令）：
 
 ```bash
@@ -60,51 +79,30 @@ cd ~/Documents/deepseek-harness/dsh-plugins/plugins/browser-takeover
 node .verify-host.mjs
 # PASS: browser-takeover host half — 3 tools, status states, batch run, timeout, handoff lock, audit without secrets
 
-cd ../..
-node docs/verify-readme.mjs     # 全部通过
-node scripts/check-manifest.mjs # 12 个包 / 12 条索引
-```
+node --test test/controller.test.mjs test/protocol.test.mjs test/install.test.mjs
+# tests 18 / pass 18 / fail 0（Node 26 下 `node --test test/` 会把目录当模块，报 MODULE_NOT_FOUND；用显式文件）
 
-**注意**：目录里**故意没有 `package.json`**。两个仓库脚本按「含 package.json 的目录」计数，所以现在插件不进市场、检查全绿。**一旦加 package.json，必须同时**：`publish-index.mjs` 生成索引 + 中英 README 表各加一行 + `llms.txt` 加一条，否则 `verify-readme` / `check-manifest` 立刻变红、pre-push hook 拒绝推送。
+node install.mjs --check        # 字节 + 模式位（host.sh 0700 / 其余 0600）+ manifest 0600
+node tools/verify-installed.mjs  # 同样校验模式位与 bridge.json 0600
+# PASS: com.feahter.browser_takeover registered for faphpoegpfdnamcolmggameiblbofdfm, 4 runtime files match,
+#       launcher runs without PATH, authenticated /health on port 19333, host exit 0
+
+cd ../..
+node docs/verify-readme.mjs
+node scripts/check-manifest.mjs
+```
 
 ---
 
-## 4. 下一步：M1b（vendor 扩展 + 安装器）
+## 4. 下一步：端到端（需要用户手动点一次 Chrome）
 
-### 4.1 目标
+1. 用户在 `chrome://extensions` → 开发者模式 → 加载已解压 → `plugins/browser-takeover/extension`（**这一步做不了自动化**）。
+2. `browser_status` → `installed:true, reachable:true, ownership:'agent'`。
+3. `browser_run` 开 `https://example.com/` → `viewportSnapshot()` 含 `Example Domain` → `complete()` 后标签数回基线。
+4. `browser_handoff` → 写操作返回 `pausedByUser`，用户点「交还 Agent」后恢复。
+5. boot 时审计文件新增一行且不含 token。
 
-让 `browser_status` 真连上 Chrome：扩展已加载、宿主已注册、`/health` 通、能开一个后台标签并截图。
-
-### 4.2 上游代码
-
-- 仓库：`https://github.com/Bohanfree/chrome-helm`，commit `e0ce73a`
-- 本地克隆：`/tmp/chrome-helm`（**可能已被清掉**，没有就重新 `git clone --depth 1`）
-- 需要 vendor 的文件：
-  - `extension/`：`manifest.json`、`background.js`、`content-core.js`、`content.js`、`controller.mjs`、`page.mjs`、`shared.mjs`、`workspaces.mjs`
-  - `host/`：`main.mjs`、`native.mjs`、`http.mjs`、`host.sh`（macOS）、`host.cmd`（Windows）
-  - 测试基线：`test/controller.test.mjs`、`test/protocol.test.mjs`
-
-### 4.3 必改
-
-1. `extension/manifest.json`：`key` 换成上面新公钥；`name`/`description` 改成 Browser Takeover。
-2. `extension/shared.mjs`：`EXTENSION_ID` = `faphpoegpfdnamcolmggameiblbofdfm`；`HOST_NAME` = `com.feahter.browser_takeover`；`VERSION` 与插件版本一致。
-3. `host/main.mjs`：根目录从 `~/.chrome-agent-bridge` 改为 `~/.dsh/browser-takeover`（变量 `ROOT` 已在插件侧生效，宿主必须一致）；凭证文件仍是 `bridge.json`。
-4. 安装器（新写，`install.mjs` 或工具内动作）：只做两件事 —— 复制 `app/` 到 `~/.dsh/browser-takeover/app`、写 Native Messaging manifest（macOS 路径 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.feahter.browser_takeover.json`）。**不要**照搬上游「写 5 个 agent 的 skills 目录」和「复制扩展到 home」。
-5. 扩展 `background.js` 的 `connectNative(HOST_NAME)` 会因新 host 名生效；确认 `chrome.runtime.connectNative` 找不到宿主时是重试而不是崩溃。
-
-### 4.4 验收
-
-```bash
-node plugins/browser-takeover/.verify-host.mjs        # 仍 PASS
-node tools/verify-installed.mjs（改写版）              # 宿主注册 + 无 PATH 通信
-```
-
-端到端（需要用户在 `chrome://extensions` 手动加载 `plugins/browser-takeover/extension`）：
-
-1. `browser_status` → `installed:true, reachable:true, ownership:'agent'`
-2. `browser_run` 开 `https://example.com/` → `viewportSnapshot()` 含 `Example Domain` → `complete()` 后标签数回基线
-3. `browser_handoff` → 写操作返回 `pausedByUser`，用户点「交还 Agent」后恢复
-4. `boot` 时审计文件新增一行且不含 token
+（这 5 条都是真机验收，**当前只验到「宿主已注册 + 无 PATH 可启动 + 鉴权/大 RPC」**，扩展在 Chrome 里的行为尚未实测。）
 
 ---
 
@@ -120,11 +118,14 @@ node tools/verify-installed.mjs（改写版）              # 宿主注册 + 无
 
 1. **本机 node 启动偶发卡 60–90 秒**（dyld 阶段），不是脚本问题。跑仓库检查用后台 job + `job_output` 轮询，别用前台 120s 超时硬扛；输出重定向到文件再 `tail`。
 2. **同一仓库的 git 命令串行跑**，并行曾把 `.git/index` 清空。事故恢复：`rm -f .git/index.lock && git read-tree HEAD`。
-3. **上游 `test/dom.test.mjs` 在 macOS 恒被跳过**（它用的 `findChrome()` 只查 Windows 路径）。vendor 后换成 `findChromeMac`，这是回馈上游的第一个补丁。
+3. **上游 `test/dom.test.mjs` 在 macOS 恒被跳过**（它用的 `findChrome()` 只查 Windows 路径）。vendor 后还没换 `findChromeMac`，这是回馈上游的第一个补丁。
 4. **隐藏当前工作目录的脏文件**：`git status` 里 `client.js` 的改动不是你的，提交时按路径 add。
 5. **token 只存在于 `bridge.json`**（0600）。审计、日志、工具输出里都不许出现；`.verify-host.mjs` 已有断言，别删。
 6. **脚本里的 `@ref` 导航后失效**，必须重新 scan；这是设计（宁报错不误点），不要改成缓存。
 7. **写操作全局串行**（上游 `controller.enqueue`），读快照按标签并行——宣传并行能力时别说「并发开 10 个标签写」。
+8. **launcher 里写死绝对 node 路径**（安装时取自当前 `process.execPath`）。换 nvm 版本/Node 位置后要重跑 `node install.mjs`，否则 Chrome 拉起宿主会失败；`--check` 会暴露不一致。
+9. **`--check` 会查模式位**（host.sh 必须 0700、其余 0600）：从备份恢复、或复制安装目录时丢了执行位，会被直接判红，而不是等 Chrome 拉不起宿主。
+10. **目录里仍故意没有 `package.json`**：仓库脚本按「含 package.json 的目录」计数，加之前必须同时做 `publish-index` + 双语 README 表 + `llms.txt`，否则 `verify-readme`/`check-manifest` 变红、pre-push hook 拒绝推送。
 
 ---
 
@@ -142,10 +143,14 @@ node tools/verify-installed.mjs（改写版）              # 宿主注册 + 无
 仓库            ~/Documents/deepseek-harness/dsh-plugins
 插件            plugins/browser-takeover
 设计文档        plugins/browser-takeover/PLAN.md
-自测            node plugins/browser-takeover/.verify-host.mjs
+安装            node plugins/browser-takeover/install.mjs [--dry-run|--check]
+安装自检        node plugins/browser-takeover/tools/verify-installed.mjs
+宿主自测        node plugins/browser-takeover/.verify-host.mjs
+测试            node --test plugins/browser-takeover/test/controller.test.mjs plugins/browser-takeover/test/protocol.test.mjs plugins/browser-takeover/test/install.test.mjs
 仓库门          node docs/verify-readme.mjs && node scripts/check-manifest.mjs
 索引            node ~/.dsh/skills/plugin-release/scripts/publish-index.mjs --root . --check
-运行目录        ~/.dsh/browser-takeover/{bridge.json,audit.jsonl,screenshots/}
+运行目录        ~/.dsh/browser-takeover/{app/,bridge.json,audit.jsonl,screenshots/}
+注册项          ~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.feahter.browser_takeover.json
 扩展私钥        ~/.dsh/browser-takeover-keys/extension-key.pem（0600）
 上游            github.com/Bohanfree/chrome-helm @ e0ce73a
 ```
