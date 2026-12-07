@@ -1,6 +1,6 @@
 {
   "name": "dsh-github-manager",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "GitHub project manager for the DeepSeek Harness: a sidebar panel for repositories, branches, issues and pull requests, plus github_* agent tools.",
   "license": "MIT",
   "author": "Feahter",
