@@ -19,7 +19,30 @@ function Seal() {
   }, '墨')
 }
 
-// 有新版本时在顶栏右端显示「新版本 ↑ vX.Y.Z」，点击打开插件页；无更新或失败时不渲染。
+// 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
+const PKG = 'dsh-novel-forge'
+// 面板 chunk 独立加载，ctx 由 client.js 的 apply() 经 Panel 传进来并绑到这里；
+// 徽标点击时从它拿 pluginNavigation（不在 render 期间调 ctx.get）。
+let runtime = null
+export function bindPluginRuntime(next) { runtime = next }
+
+// 「新版本」徽标点击：优先跳到插件中心里本插件的详情页，由插件中心完成
+// 下载与安装；拿不到 pluginNavigation（旧版核心）时退回 href 主页。
+function openInPluginCenter() {
+  const ctx = runtime && runtime.ctx
+  if (!ctx || typeof ctx.get !== 'function') return false
+  try {
+    const nav = ctx.get('pluginNavigation')
+    if (nav && typeof nav.openBundle === 'function') {
+      nav.openBundle(PKG)
+      return true
+    }
+  } catch {}
+  return false
+}
+
+// 有新版本时在顶栏右端显示「新版本 ↑ vX.Y.Z」，点击跳插件中心本插件详情页
+// （下载与安装由插件中心完成）；无更新或失败时不渲染。
 function VersionBadge() {
   const version = useVersion()
   if (!version || version.updateAvailable !== true || typeof version.latest !== 'string') return null
@@ -32,6 +55,7 @@ function VersionBadge() {
     rel: 'noreferrer',
     title: tip,
     'aria-label': tip,
+    onClick: event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; if (openInPluginCenter()) event.preventDefault() },
   },
   React.createElement('span', { className: 'nf-version-label' }, zh.updateLabel),
   React.createElement('span', { className: 'nf-version-number' }, `↑ v${version.latest}`))

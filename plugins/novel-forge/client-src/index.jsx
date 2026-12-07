@@ -8,6 +8,8 @@ const NS = 'novel-forge'
 const PANEL_KEY = 'novel-forge'
 // 侧栏 id 必须与 main 的 key 完全一致：宿主点击侧栏时按 id 去选 main panel。
 const PANEL_ID = PANEL_KEY
+// apply() 时把 ctx 挂到这里，再经 Panel 交给面板 chunk 的徽标点击逻辑。
+const runtime = { ctx: null }
 
 export const inject = ['slots', 'locale']
 
@@ -46,6 +48,7 @@ function PenIcon(props) {
 }
 
 export function apply(ctx) {
+  runtime.ctx = ctx
 
   // 面板名以包内 locale 文件为准，文案表只做兜底。
   const zhDict = { ...zh, panelTitle: zhPack?.meta?.title || zh.panelTitle }
@@ -84,7 +87,7 @@ export function apply(ctx) {
         style: { padding: '24px', color: 'var(--dsw-alias-label-secondary, #666)' },
       }, '加载墨炉…')
     }
-    return React.createElement(Panel, { onExit: exitPanel })
+    return React.createElement(Panel, { onExit: exitPanel, runtime })
   }
 
   ctx.effect(() => {
