@@ -2,16 +2,16 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
-[![Plugins](https://img.shields.io/badge/plugins-12-7048e8.svg)](#plugin-catalog)
+[![Plugins](https://img.shields.io/badge/plugins-13-7048e8.svg)](#plugin-catalog)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
 **English** · [简体中文](README.zh-CN.md)
 
-**dsh-plugins is a collection of twelve open-source plugins for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) — the open-source agent harness built on the everything-is-a-plugin [Cordis](https://github.com/cordiverse/cordis) architecture — plus the self-hosted, machine-readable plugin market index that installs them.**
+**dsh-plugins is a collection of thirteen open-source plugins for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) — the open-source agent harness built on the everything-is-a-plugin [Cordis](https://github.com/cordiverse/cordis) architecture — plus the self-hosted, machine-readable plugin market index that installs them.**
 
 The plugins cover voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skills and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks, and a full novel-writing pipeline. Each one is a standard DSH bundle: a Host half, an optional Web client half, and a `cordis.patch.yml` that wires it into the app.
 
-- **One index URL, no build step.** Add the index in DSH's plugin market and install any of the twelve.
+- **One index URL, no build step.** Add the index in DSH's plugin market and install any of the thirteen.
 - **Local first.** Recognition, scanning, scoring and ledger data stay on the machine; the few features that call out are listed under [Privacy and data](#privacy-and-data).
 - **MIT licensed.** Every plugin, including the index format, is in this repository.
 
@@ -68,7 +68,7 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 ### Requirements at a glance
 
 - DSH **`>=0.2.1-rc.4 <0.3.0-0`** — every plugin declares that exact range in `engines.dsh` (developer preview; breaking changes can happen between releases).
-- Node **22.15** or newer — declared by all twelve packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
+- Node **22.15** or newer — declared by all thirteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
 - macOS for the `context-lib` document previews (`textutil`, `qlmanage`); everything else on that plugin is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
 - A configured model for `novel-forge` and for `mind-canvas`'s **AI branch**.
@@ -76,7 +76,7 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 
 ## Plugin catalog
 
-Twelve plugins, grouped by what they are for. Ten are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
+Thirteen plugins, grouped by what they are for. Ten are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
 
 | Plugin | Category | What it does |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ Twelve plugins, grouped by what they are for. Ten are actively maintained; `voic
 | [Voice companion](./plugins/voice-companion) | Voice | One panel for the whole voice surface: call mode, dictation, a global hold-to-talk hotkey, spoken task progress, and a switchable mascot with custom voice. |
 | [Voice control](./plugins/voice-control) | Voice | Hold a key, speak, and the sentence is routed to the session it belongs to and the reply is spoken back. The router is one tested pure function that asks instead of guessing. |
 | [GitHub project manager](./plugins/github-manager) | Developer tools | A sidebar GitHub panel plus `github_*` agent tools: repositories, branches, issues, pull requests, comments. Reuses your existing `gh` login. |
+| [Browser Takeover](./plugins/browser-takeover) | Developer tools | Drives the Chrome you are already signed into: four `browser_*` tools, background windows, automatic tab cleanup, and a takeover capsule only you can unlock. |
 | [Session archive + PDCA alchemy](./plugins/archive-rsi) | Context engineering | Curate DSH session history (tags, notes, search, trash) and mine it for measurable context fixes with a PDCA loop. |
 | [dsh-360](./plugins/dsh-360) | Context engineering | Two health checks in one panel: the skills catalog and everything injected into context (`AGENTS.md`, subagent definitions, agent presets). |
 | [Mind canvas](./plugins/mind-canvas) | Creative | An infinite-canvas mind map in the sidebar: `Tab` to branch, tidy into a tree, AI-expand a node, export Markdown/OPML/FreeMind/JSON/PNG. |
@@ -252,7 +253,7 @@ Original session files and scanned documents are never modified, moved or delete
 
 ## Compatibility
 
-- **DSH version.** All twelve plugins require DSH `>=0.2.1-rc.4 <0.3.0-0`; a newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
+- **DSH version.** All thirteen plugins require DSH `>=0.2.1-rc.4 <0.3.0-0`; a newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
 - **Platform.** macOS is required only for `context-lib` previews; the other ten plugins make no platform-specific calls.
 - **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively.
@@ -264,7 +265,7 @@ Original session files and scanned documents are never modified, moved or delete
 DeepSeek Harness (`dsh`) is an open-source agent harness from DeepSeek AI, built on an everything-is-a-plugin architecture powered by Cordis. It runs as a local Web UI / desktop app, and plugins add panels, tools and services to it.
 
 **What is dsh-plugins?**
-A repository of twelve DSH plugins plus a self-hosted format-1 plugin market index (`index.json`). Adding the index URL to DSH Discover makes all twelve installable with one click.
+A repository of thirteen DSH plugins plus a self-hosted format-1 plugin market index (`index.json`). Adding the index URL to DSH Discover makes all thirteen installable with one click.
 
 **Are these official DeepSeek plugins?**
 No. dsh-plugins is an independent community project maintained by [Feahter](https://github.com/Feahter). It targets the public DSH plugin API and is not published or endorsed by DeepSeek.
@@ -335,7 +336,7 @@ Each plugin directory is a standard DSH bundle: `package.json`, `cordis.patch.ym
 
 Issues and pull requests are welcome. A plugin PR should include: a `package.json` with `engines.dsh`, a `cordis.patch.yml`, a README that states requirements and data paths, and an entry in `index.json` with a pinned commit. Run the plugin's own tests before opening the PR.
 
-If you build a DSH plugin somewhere else, add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your repository so it can be found. For a docs change, run `node docs/verify-readme.mjs` first — it checks that every relative link and anchor resolves and that all twelve plugins appear in `index.json`, `llms.txt` and both READMEs.
+If you build a DSH plugin somewhere else, add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your repository so it can be found. For a docs change, run `node docs/verify-readme.mjs` first — it checks that every relative link and anchor resolves and that all thirteen plugins appear in `index.json`, `llms.txt` and both READMEs.
 
 ## License
 

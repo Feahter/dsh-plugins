@@ -2,18 +2,18 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
-[![Plugins](https://img.shields.io/badge/plugins-12-7048e8.svg)](#插件目录)
+[![Plugins](https://img.shields.io/badge/plugins-13-7048e8.svg)](#插件目录)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
 [English](README.md) · **简体中文**
 
-**dsh-plugins 是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（简称 DSH）的开源插件合集，收录十二个插件，并自带一份可自托管、机器可读的插件市场索引。** DSH 是 DeepSeek AI 开源、以「一切皆插件」的 [Cordis](https://github.com/cordiverse/cordis) 架构搭建的 agent 运行框架。
+**dsh-plugins 是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（简称 DSH）的开源插件合集，收录十三个插件，并自带一份可自托管、机器可读的插件市场索引。** DSH 是 DeepSeek AI 开源、以「一切皆插件」的 [Cordis](https://github.com/cordiverse/cordis) 架构搭建的 agent 运行框架。
 
-十二个插件覆盖：实时语音输入与语音播报、GitHub 项目管理、会话归档与 PDCA 自我改进、技能与说明书体检、脑图创意画布、本机上下文资源库、外置任务账本、版本更新检查、长篇小说流水线、按会话路由的语音控制。每个插件都是标准 DSH bundle：一个 Host 半边、一个可选的 Web client 半边，以及把它们接入应用的 `cordis.patch.yml`。
+十三个插件覆盖：实时语音输入与语音播报、GitHub 项目管理、会话归档与 PDCA 自我改进、技能与说明书体检、脑图创意画布、本机上下文资源库、外置任务账本、版本更新检查、长篇小说流水线、按会话路由的语音控制。每个插件都是标准 DSH bundle：一个 Host 半边、一个可选的 Web client 半边，以及把它们接入应用的 `cordis.patch.yml`。
 
-- **一个索引地址，无需构建。** 在 DSH 插件市场里添加下面的索引，十二个插件都能装。
+- **一个索引地址，无需构建。** 在 DSH 插件市场里添加下面的索引，十三个插件都能装。
 - **本地优先。** 识别、扫描、评分、账本都在本机完成；少数必须外发的功能全部列在「隐私与数据」一节。
-- **MIT 许可。** 十二个插件与索引格式都在这个仓库里。
+- **MIT 许可。** 十三个插件与索引格式都在这个仓库里。
 
 **文档站：** <https://feahter.github.io/dsh-plugins/> —— 同一份目录的静态落地页，每个插件一个锚点（`#novel-forge`、`#voice-companion` 等），带安装代码与常见问答。页面的插件清单、锚点与版本号由 `docs/verify-readme.mjs` 对照 `index.json` 校验，不会出现市场里没有的插件。
 
@@ -67,8 +67,8 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ### 环境要求一览
 
-- DSH **`>=0.2.1-rc.4 <0.3.0-0`**——十二个包都在 `engines.dsh` 里声明这个区间（开发者预览期，版本之间可能有破坏性变更）。
-- Node **22.15** 或更新版本——十二个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
+- DSH **`>=0.2.1-rc.4 <0.3.0-0`**——十三个包都在 `engines.dsh` 里声明这个区间（开发者预览期，版本之间可能有破坏性变更）。
+- Node **22.15** 或更新版本——十三个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
 - macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`），该插件其余功能跨平台。
 - 实验性的 **Voice input** bundle、一个麦克风，以及 Host 端的 TTS 服务，用于两个语音插件。
 - 已配置模型，用于 `novel-forge` 与 `mind-canvas` 的 **AI 分支**。
@@ -76,7 +76,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 插件目录
 
-十二个插件，按用途分组；其中十个在维护。括号里是 DSH 发现页显示的市场标题。
+十三个插件，按用途分组；其中十个在维护。括号里是 DSH 发现页显示的市场标题。
 
 | 插件 | 分类 | 作用 |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | [语音看板娘](./plugins/voice-companion) | 语音 | 一个面板覆盖整个语音面：通话模式、听写、全局按住说话热键、朗读任务进度、可切换形象与自定义音色。 |
 | [语音控制](./plugins/voice-control) | 语音 | 按住一个键说话，话被送进「该去的那个 Session」，回复用语音播回。路由是一个 17 个单测覆盖的纯函数：没把握就问，不猜。 |
 | [GitHub 项目管理](./plugins/github-manager) | 开发者工具 | 侧栏 GitHub 面板加 `github_*` agent 工具：仓库、分支、issue、PR、评论。复用你已有的 `gh` 登录。 |
+| [接管浏览器](./plugins/browser-takeover) | 开发者工具 | 让 agent 直接操作你已登录的 Chrome：四个 `browser_*` 工具、后台无焦点、任务结束自动收尾，控制权胶囊只有你能解锁。 |
 | [归档会话与 PDCA 炼金](./plugins/archive-rsi) | 上下文工程 | 整理 DSH 会话历史（标签、笔记、搜索、回收站），并用 PDCA 循环从中挖出可度量的上下文修复。 |
 | [dsh-360](./plugins/dsh-360) | 上下文工程 | 一个面板两面体检：技能目录，以及一切被注入上下文的内容（`AGENTS.md`、子代理定义、agent 预设）。 |
 | [脑图创意画布](./plugins/mind-canvas) | 创意 | 侧栏里的无限画布脑图：`Tab` 长出分支、一键整理成树、AI 扩写节点、导出 Markdown/OPML/FreeMind/JSON/PNG。 |
@@ -252,8 +253,8 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 兼容性
 
-- **DSH 版本。** 十二个插件都要求 DSH `>=0.2.1-rc.4 <0.3.0-0`；要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
-- **Node。** 十二个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
+- **DSH 版本。** 十三个插件都要求 DSH `>=0.2.1-rc.4 <0.3.0-0`；要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
+- **Node。** 十三个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
 - **平台。** 只有 `context-lib` 的预览需要 macOS，其余插件没有平台相关调用。
 - **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型。
 - **已退役 / 被取代的包。** 独立的 `realtime-voice` 听写已并入 `voice-companion`；`skills-360` 与 `agents-360` 已并入 `dsh-360`；`voice-control` 的热键与按会话路由也已并入 `voice-companion ≥0.4.0`，它保留在索引里只为老安装，不再加新功能。它和 `voice-companion` 都占用 `Ctrl+Shift+Space`，两者只启用一个。
@@ -264,7 +265,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 DeepSeek Harness（`dsh`）是 DeepSeek AI 开源、基于 Cordis 的「一切皆插件」架构搭建的 agent 运行框架，以本地 Web UI / 桌面应用形式运行，插件为它加上面板、工具和服务。
 
 **dsh-plugins 是什么？**
-一个收录十二个 DSH 插件的仓库，外加一份自托管的 format-1 插件市场索引（`index.json`）。把索引地址加进 DSH 发现页，十二个插件都能一键安装。
+一个收录十三个 DSH 插件的仓库，外加一份自托管的 format-1 插件市场索引（`index.json`）。把索引地址加进 DSH 发现页，十三个插件都能一键安装。
 
 **这些是 DeepSeek 官方插件吗？**
 不是。dsh-plugins 是由 [Feahter](https://github.com/Feahter) 维护的独立社区项目，对接公开的 DSH 插件 API，不由 DeepSeek 发布或背书。
@@ -335,7 +336,7 @@ dsh-plugins/
 
 欢迎提 issue 和 PR。插件 PR 应当包含：带 `engines.dsh` 的 `package.json`、`cordis.patch.yml`、写明要求与数据路径的 README，以及在 `index.json` 里带钉死 commit 的条目。开 PR 前请先跑该插件自己的测试。
 
-如果你在别的地方做了 DSH 插件，给仓库加上 [`dsh-plugin`](https://github.com/topics/dsh-plugin) 话题，方便别人找到。改文档前先跑 `node docs/verify-readme.mjs`：它检查所有相对链接与锚点是否有效，以及十二个插件是否都出现在 `index.json`、`llms.txt` 与两个 README 里。
+如果你在别的地方做了 DSH 插件，给仓库加上 [`dsh-plugin`](https://github.com/topics/dsh-plugin) 话题，方便别人找到。改文档前先跑 `node docs/verify-readme.mjs`：它检查所有相对链接与锚点是否有效，以及十三个插件是否都出现在 `index.json`、`llms.txt` 与两个 README 里。
 
 ## 许可证
 

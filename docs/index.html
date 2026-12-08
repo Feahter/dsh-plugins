@@ -3,24 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>dsh-plugins — twelve plugins for DeepSeek Harness (dsh)</title>
-<meta name="description" content="Twelve open-source plugins for DeepSeek Harness (dsh): offline voice input, GitHub triage, session archiving, health checks, mind maps, a task ledger and a sidebar entry editor.">
+<title>dsh-plugins — thirteen plugins for DeepSeek Harness (dsh)</title>
+<meta name="description" content="Thirteen open-source plugins for DeepSeek Harness (dsh): offline voice input, GitHub triage, session archiving, health checks, mind maps, a task ledger and a sidebar entry editor.">
 <link rel="canonical" href="https://feahter.github.io/dsh-plugins/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230e1116'/%3E%3Ctext x='16' y='23' font-family='Helvetica,Arial' font-size='17' font-weight='700' fill='%2393b2ff' text-anchor='middle'%3Ed%3C/text%3E%3C/svg%3E">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="dsh-plugins">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="dsh-plugins — twelve plugins for DeepSeek Harness (dsh)">
-<meta property="og:description" content="A self-hosted plugin market index and twelve MIT-licensed plugins for DeepSeek Harness: voice, GitHub, session archiving, health checks, mind maps, a context library, a task ledger and a novel pipeline.">
+<meta property="og:title" content="dsh-plugins — thirteen plugins for DeepSeek Harness (dsh)">
+<meta property="og:description" content="A self-hosted plugin market index and thirteen MIT-licensed plugins for DeepSeek Harness: voice, GitHub, session archiving, health checks, mind maps, a context library, a task ledger and a novel pipeline.">
 <meta property="og:url" content="https://feahter.github.io/dsh-plugins/">
 <meta name="twitter:card" content="summary_large_image">
 <meta property="og:image" content="https://feahter.github.io/dsh-plugins/og.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="dsh-plugins — twelve open-source plugins for DeepSeek Harness (dsh)">
+<meta property="og:image:alt" content="dsh-plugins — thirteen open-source plugins for DeepSeek Harness (dsh)">
 <meta name="twitter:image" content="https://feahter.github.io/dsh-plugins/og.png">
 <meta name="twitter:title" content="dsh-plugins — plugins for DeepSeek Harness (dsh)">
-<meta name="twitter:description" content="Twelve open-source plugins plus a format-1 plugin market index for DeepSeek Harness. Install everything from one index URL.">
+<meta name="twitter:description" content="Thirteen open-source plugins plus a format-1 plugin market index for DeepSeek Harness. Install everything from one index URL.">
 <meta name="theme-color" content="#fbfbfd" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0e1116" media="(prefers-color-scheme: dark)">
 <meta name="robots" content="index, follow">
@@ -187,9 +187,9 @@
 <main id="main" class="wrap">
   <div class="hero">
     <p class="kicker">Plugin collection and market index</p>
-    <h1>dsh-plugins: twelve open-source plugins for DeepSeek Harness (dsh)</h1>
+    <h1>dsh-plugins: thirteen open-source plugins for DeepSeek Harness (dsh)</h1>
     <p class="lede">
-      <strong>dsh-plugins is a collection of twelve open-source plugins for DeepSeek Harness (dsh), the agent harness built on the everything-is-a-plugin Cordis architecture, plus the self-hosted format-1 plugin market index that installs them.</strong>
+      <strong>dsh-plugins is a collection of thirteen open-source plugins for DeepSeek Harness (dsh), the agent harness built on the everything-is-a-plugin Cordis architecture, plus the self-hosted format-1 plugin market index that installs them.</strong>
       Each plugin is a standard DSH bundle: a Host half, an optional Web client half, and a
       <code>cordis.patch.yml</code> that wires it into the app.
     </p>
@@ -208,7 +208,7 @@
   </div>
 
   <nav class="toc" aria-labelledby="toc-heading">
-    <h2 id="toc-heading">The twelve plugins</h2>
+    <h2 id="toc-heading">The thirteen plugins</h2>
     <ul>
       <li><a href="#realtime-voice">Realtime voice input</a> <span class="cn" lang="zh-CN">实时语音输入</span></li>
       <li><a href="#voice-companion">Voice companion</a> <span class="cn" lang="zh-CN">语音看板娘</span></li>
@@ -222,6 +222,7 @@
       <li><a href="#update-check">Version update check</a> <span class="cn" lang="zh-CN">版本更新检查</span></li>
       <li><a href="#sidebar-entries">Sidebar entries</a> <span class="cn" lang="zh-CN">侧边栏入口设置</span></li>
       <li><a href="#novel-forge">Ink Furnace — novel forge</a> <span class="cn" lang="zh-CN">墨炉 · 小说炼炉</span></li>
+      <li><a href="#browser-takeover">Browser Takeover</a> <span class="cn" lang="zh-CN">接管浏览器</span></li>
     </ul>
   </nav>
 
@@ -454,6 +455,24 @@
     </p>
   </section>
 
+  <section id="browser-takeover" class="plugin" aria-labelledby="browser-takeover-h">
+    <h2 id="browser-takeover-h">Browser Takeover <span class="cn" lang="zh-CN">接管浏览器</span></h2>
+    <p class="def">Browser Takeover lets the agent drive the Chrome you are already signed into, without a debug port and without a second profile. A local Native Messaging host plus an MV3 extension expose four tools and a four-step wiring guide.</p>
+    <p class="def-zh" lang="zh-CN">让 agent 直接操作你正在用的那个 Chrome：不开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具和一份四步串联引导。</p>
+    <ul>
+      <li><code>browser_run</code> runs one JavaScript batch against the page and returns the last expression plus console output; <code>browser_status</code> reports wiring stage, ownership and temporary workspaces.</li>
+      <li>Windows stay in the background, opened tabs are cleaned up when the task ends, and <code>browser_handoff</code> locks control to you for a login or CAPTCHA — only a real click on the page capsule unlocks it.</li>
+      <li><code>/browser-setup</code> (or <code>browser_setup</code>) walks host install → Load unpacked extension → connect → verify, and the plugin self-checks at load so an unwired install says which step is missing instead of failing backstage.</li>
+      <li>No remote debugging port and no separate profile: the extension connects to a loopback bridge authenticated by a 64-hex token in <code>bridge.json</code>.</li>
+    </ul>
+    <p class="meta">
+      <span><b>Version</b> <code>0.1.0</code></span>
+      <span><b>Data</b> <code>~/.dsh/browser-takeover/</code>; Chrome registration under <code>~/Library/Application Support/Google/Chrome/NativeMessagingHosts/</code></span>
+      <span><b>Requires</b> macOS and Chrome; one manual Load unpacked step</span>
+          <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/browser-takeover">plugins/browser-takeover</a></span>
+    </p>
+  </section>
+
   <section class="faq" aria-labelledby="faq">
     <h2 id="faq">Frequently asked questions</h2>
 
@@ -572,7 +591,7 @@
   "@context": "https://schema.org",
   "@type": "ItemList",
   "name": "dsh-plugins plugin catalog",
-  "description": "The twelve plugins in dsh-plugins.",
+  "description": "The thirteen plugins in dsh-plugins.",
   "numberOfItems": 12,
   "itemListOrder": "https://schema.org/ItemListOrderAscending",
   "itemListElement": [
@@ -587,7 +606,8 @@
     {"@type": "ListItem", "position": 9, "name": "Task ledger", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/task-ledger"},
     {"@type": "ListItem", "position": 10, "name": "Version update check", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/update-check"},
     {"@type": "ListItem", "position": 11, "name": "Sidebar entries", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/sidebar-entries"},
-    {"@type": "ListItem", "position": 12, "name": "Ink Furnace — novel forge", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/novel-forge"}
+    {"@type": "ListItem", "position": 12, "name": "Ink Furnace — novel forge", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/novel-forge"},
+    {"@type": "ListItem", "position": 13, "name": "Browser Takeover", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/browser-takeover"}
   ]
 }
 </script>
