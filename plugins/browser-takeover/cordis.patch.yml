@@ -1,0 +1,4 @@
+# dsh-browser-takeover：宿主半片（browser_* 工具 + /browser-setup + 加载时初始化自检）
+- insert:
+    - id: browser-takeover
+      name: 'dsh-browser-takeover'

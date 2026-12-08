@@ -1,0 +1,69 @@
+{
+  "name": "dsh-browser-takeover",
+  "version": "0.1.0",
+  "description": "Drive your own logged-in Chrome from DeepSeek Harness through a local Native Messaging host: background windows, real DOM actions, automatic cleanup, and a takeover capsule only you can unlock. 让 agent 用你已登录的 Chrome 干活：后台无焦点、自动收尾、可人工接管。",
+  "license": "MIT",
+  "author": "Feahter",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "install.mjs",
+    "lib",
+    "host",
+    "extension",
+    "tools",
+    "test",
+    ".verify-host.mjs",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "THIRD-PARTY-NOTICES.md",
+    "PLAN.md",
+    "HANDOFF.md"
+  ],
+  "engines": {
+    "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+    "node": ">=22.15"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "market": {
+    "title": {
+      "en": "Browser Takeover",
+      "zh": "接管浏览器"
+    },
+    "description": {
+      "en": "Lets the agent drive the Chrome you are already signed into, without a debug port or a second profile. A local Native Messaging host plus an MV3 extension give four tools: browser_status (stage, ownership, workspace), browser_run (one JavaScript batch against the page), browser_handoff (lock control to you for a login or CAPTCHA), and browser_setup (four-step wiring guide). Windows stay in the background and opened tabs are cleaned up when the task ends. Requires macOS and a one-time Load unpacked step in chrome://extensions; runtime state lives in ~/.dsh/browser-takeover.",
+      "zh": "让 agent 直接操作你正在用的那个 Chrome：不打开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具：browser_status（阶段、归属、工作区）、browser_run（对页面跑一段 JavaScript 批量脚本）、browser_handoff（登录或验证码时把控制权锁给你）、browser_setup（四步串联引导）。窗口在后台无焦点运行，任务结束自动关掉它开的标签。需要 macOS，并在 chrome://extensions 里手动「加载已解压的扩展程序」一次；运行状态落在 ~/.dsh/browser-takeover。"
+    },
+    "category": "developer-tools",
+    "keywords": [
+      "browser",
+      "automation",
+      "chrome",
+      "extension",
+      "native-messaging",
+      "接管浏览器"
+    ],
+    "labels": [
+      "beta"
+    ]
+  },
+  "homepage": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/browser-takeover",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Feahter/dsh-plugins.git",
+    "directory": "plugins/browser-takeover"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
