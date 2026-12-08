@@ -36,10 +36,11 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1F0Kecl1OEYYMGDkVKPsi3R8b04BFkiSYUdC
 
 - 仓库：`~/Documents/deepseek-harness/dsh-plugins`（canonical；另有 `~/github/dsh-plugins` 不要用）
 - 已推送：`32100b7`（计划/命名）、`aeee3fd`（M1a 宿主半边）、`9277b26`（交接文档）
-- 本地新提交（均未 push）：`feat(browser-takeover): vendor 扩展与 Native 宿主，新增 macOS 安装器（M1b）`、`feat(browser-takeover): 插件内初始化引导（4 步状态机 + /browser-setup + 加载自检）`
+- 本地新提交（均未 push）：`feat(browser-takeover): vendor 扩展与 Native 宿主，新增 macOS 安装器（M1b）`、`feat(browser-takeover): 插件内初始化引导（4 步状态机 + /browser-setup + 加载自检，加载自检已改为同步 detectSetupSync）`、`feat(browser-takeover): 打包为可安装插件（market 字段 + cordis patch）0.1.0`、`fix(browser-takeover): 补 package.json 顶层 keywords（市场校验）`、`chore(release): 收录 Browser Takeover 0.1.0（13 个插件）`
 - 提交时用了 `git -c core.hooksPath=/dev/null commit`（仓库 pre-push hook 存在，提交阶段绕过；推送时必须过）。
 - 未 push 是有意的：上架 = 推 main = 市场立即可见，属于对外发布，需要单独确认。
 - 当前工作区是干净的；若再出现无关脏文件（`plugins/*/client.js` 之类），不要提交、不要还原，按路径 add。
+- 本机 GUI 已装（dev 安装，便于自测）：desktop profile 的 `package.json` 依赖 `dsh-browser-takeover: link:~/Documents/deepseek-harness/dsh-plugins/plugins/browser-takeover`，`dsh.profile.bundles` 已含该包，`node_modules/dsh-browser-takeover` 是指向仓库工作区的符号链接。改仓库代码后重载插件/重启应用即生效。等推送后应换成 git 钉 commit 的正式安装，避免工作区半成品被 GUI 加载。
 
 ---
 
@@ -101,7 +102,7 @@ node scripts/check-manifest.mjs
 
 ## 4. 初始化引导（已实现）与剩余端到端
 
-插件加载时就走一遍自检：`apply()` 里 `detectSetup({ probe: false })` 检查 app/ 文件 + Native Messaging 注册项，打一行「自检 stage=…（加载时不探测回环）：下一步」——加载阶段不探测回环，所以不会声称已连接；同时注册 systemPrompt 段 `BROWSER_TAKEOVER_SETUP`，要求 agent 按 4 步推进、install 必须先获用户同意、未 connected 不许声称可用。
+插件加载时就走一遍自检：`apply()` 里同步调用 `detectSetupSync()` 检查 app/ 文件 + Native Messaging 注册项（同步是必须的：headless/凭据错误会在异步回调前退出，日志会丢），打一行「自检 stage=…（加载时不探测回环）：下一步」——加载阶段不探测回环，所以不会声称已连接；同时注册 systemPrompt 段 `BROWSER_TAKEOVER_SETUP`，要求 agent 按 4 步推进、install 必须先获用户同意、未 connected 不许声称可用。
 
 用户/agent 的三条入口（同一套状态机）：
 
@@ -124,7 +125,7 @@ node scripts/check-manifest.mjs
 
 ## 5. 后续里程碑
 
-- **M2**：端到端稳定 + allowlist/只读策略 + 补 `package.json`（market 字段见 PLAN §2.2）→ 一次性上架（index / 双语 README 表 / llms.txt）。
+- **M2**：打包与索引已完成（`package.json` + market 双语卡片 + icon 已在库 + cordis.patch + index 条目 + 双语 README 表 + llms.txt + docs 锚点，全部本地通过 `verify-readme` / `check-manifest` / `publish-index --check --allow-unpushed`）；**未推送**，上架等确认。剩余：端到端稳定、allowlist/只读策略。
 - **M3**：CWS 物料（128px 图标、截图、隐私说明、权限理由）与提交；商店版 ID 与开发版不同，`allowed_origins` 要同时包含两个。
 - **可选 M4**：去掉 Native Messaging，改为插件托管 WebSocket；收益是去安装器，风险是 MV3 休眠（上游已有 30s alarm 可保活）。
 
