@@ -1597,17 +1597,17 @@
           "beta"
         ],
         "sortKeys": {
-          "updated": 1796712361
+          "updated": 1796713139
         }
       },
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796712361,
+          "publishTimestamp": 1796713139,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "9c85d8ccf66cc4096305d5af25f4c9b6559b0f05",
+            "commit": "eea5644bee3544739bdc8d76d031e05543e73874",
             "path": "plugins/browser-takeover"
           },
           "engines": {
