@@ -13,6 +13,7 @@ import { join } from 'node:path';
 
 const home = mkdtempSync(join(tmpdir(), 'browser-takeover-verify-'));
 process.env.BROWSER_TAKEOVER_HOME = home;
+process.env.HOME = home;
 const token = 'a'.repeat(64);
 const bridgeFile = join(home, 'bridge.json');
 const auditFile = join(home, 'audit.jsonl');
@@ -67,8 +68,23 @@ await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const port = server.address().port;
 
 const registered = new Map();
+const commands = [];
+const sections = [];
+const logs = [];
 const ctx = {
   get: () => undefined,
+  logger: {
+    info: (line) => logs.push({ level: 'info', line }),
+    warn: (line) => logs.push({ level: 'warn', line }),
+  },
+  systemPrompt: {
+    getSectionOrder: () => 100,
+    section(definition) { sections.push(definition); return () => {}; },
+  },
+  commands: {
+    register(definition) { commands.push(definition); return () => {}; },
+  },
+  inject(_names, callback) { callback(ctx); },
   tools: {
     register(definition) {
       assert.equal(registered.has(definition.name), false, 'duplicate tool ' + definition.name);
@@ -84,7 +100,11 @@ const ctx = {
 
 const { apply } = await import('./index.js');
 apply(ctx);
-assert.deepEqual([...registered.keys()].sort(), ['browser_handoff', 'browser_run', 'browser_status']);
+assert.deepEqual([...registered.keys()].sort(), ['browser_handoff', 'browser_run', 'browser_setup', 'browser_status']);
+assert.equal(commands.length, 1, 'the /browser-setup command must register');
+assert.equal(sections.length, 1, 'the setup system-prompt section must register');
+await new Promise((resolve) => setTimeout(resolve, 100));
+assert.equal(logs.length >= 1, true, 'load-time onboarding line must be logged');
 
 const call = (name, args) => registered.get(name).execute(args);
 
@@ -93,6 +113,21 @@ const missing = await call('browser_status', {});
 assert.equal(missing.installed, false);
 assert.equal(missing.reachable, false);
 assert.match(missing.hint, /bridge\.json/);
+assert.equal(missing.setup.stage, 'needs-host');
+
+// 1b. Setup guide is actionable and install refuses to write without confirmation.
+const guide = await call('browser_setup', {});
+assert.equal(guide.stage, 'needs-host');
+assert.equal(guide.ready, false);
+assert.equal(guide.steps.length, 4);
+assert.match(guide.next, /安装本机桥接/);
+assert.match(guide.paths.extensionDir, /extension$/);
+const gated = await call('browser_setup', { action: 'install' });
+assert.equal(gated.needsConfirm, true);
+assert.equal(existsSync(join(home, 'app')), false, 'install must not write without confirm:true');
+const verified = await call('browser_setup', { action: 'verify' });
+assert.equal(verified.ok, false);
+assert.equal(verified.checks.some((check) => check.id === 'live' && check.ok === false), true);
 
 // 2. Installed but wrong token: unreachable, still no throw.
 writeFileSync(bridgeFile, JSON.stringify({ port, token: 'b'.repeat(64), pid: process.pid }));
@@ -105,6 +140,22 @@ writeFileSync(bridgeFile, JSON.stringify({ port, token, pid: process.pid }));
 const healthy = await call('browser_status', {});
 assert.equal(healthy.reachable, true);
 assert.equal(healthy.ownership, 'agent');
+assert.equal(healthy.setup.ready, true);
+const connected = await call('browser_setup', {});
+assert.equal(connected.stage, 'connected');
+assert.equal(connected.ready, true);
+
+// 3b. The user-facing command returns the same stage-aware guide.
+const commandGuide = await commands[0].handler({ rawInput: '' });
+assert.equal(commandGuide.kind, 'success');
+assert.match(commandGuide.text, /阶段 connected/);
+const commandVerify = await commands[0].handler({ rawInput: 'verify' });
+assert.equal(commandVerify.kind, 'error', 'verify must not claim success without the host install');
+assert.match(commandVerify.text, /安装|install|missing|未通过/);
+const commandInstall = await commands[0].handler({ rawInput: 'install' });
+assert.equal(commandInstall.kind, 'success');
+assert.match(commandInstall.text, /--yes/, 'install must require --yes in the command too');
+assert.equal(existsSync(join(home, 'app')), false, 'command install without --yes must not write');
 
 // 4. A real batch: workspace + tab + snapshot, console captured.
 const batch = await call('browser_run', {
@@ -149,4 +200,4 @@ assert.ok(!auditText.includes(token), 'token leaked into audit log');
 assert.ok(!auditText.includes('示例页面'), 'page text leaked into audit log');
 
 server.close();
-console.log('PASS: browser-takeover host half — 3 tools, status states, batch run, timeout, handoff lock, audit without secrets');
+console.log('PASS: browser-takeover host half — 4 tools, setup guide (install gated, verify, connected), status states, batch run, timeout, handoff lock, audit without secrets');

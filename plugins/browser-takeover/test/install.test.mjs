@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { installHost, inspectInstall } from "../install.mjs";
 
 const plugin = fileURLToPath(new URL("..", import.meta.url));
 const darwin = process.platform === "darwin";
@@ -97,4 +98,45 @@ test("--dry-run writes nothing", { skip: !darwin }, () => {
     assert.equal(existsSync(join(t.dir, ".dsh")), false);
     assert.equal(existsSync(manifestPath(t.dir)), false);
   } finally { t.done(); }
+});
+test("inspect uses the recorded launcher node, not the inspecting process", { skip: !darwin }, () => {
+  const t = tempHome();
+  try {
+    const alt = join(t.dir, "alt-bin", "node");
+    mkdirSync(join(t.dir, "alt-bin"), { recursive: true });
+    copyFileSync(realpathSync(process.execPath), alt);
+    chmodSync(alt, 0o755);
+    installHost({ home: t.dir, root: join(t.dir, ".dsh", "browser-takeover"), node: alt });
+    const marker = JSON.parse(readFileSync(join(app(t.dir), ".browser-takeover-install.json"), "utf8"));
+    assert.equal(marker.node, realpathSync(alt));
+    const report = inspectInstall({ home: t.dir });
+    assert.equal(report.ok, true, report.issues.map((item) => item.detail).join("; "));
+    assert.match(readFileSync(join(app(t.dir), "host", "host.sh"), "utf8"), new RegExp(realpathSync(alt).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  } finally { t.done(); }
+});
+
+test("reinstall repairs a manifest whose mode was changed", { skip: !darwin }, () => {
+  const t = tempHome();
+  try {
+    installHost({ home: t.dir, root: join(t.dir, ".dsh", "browser-takeover") });
+    chmodSync(manifestPath(t.dir), 0o644);
+    assert.equal(install(t.dir, "--check").status, 1);
+    assert.equal(install(t.dir).status, 0);
+    assert.equal(statSync(manifestPath(t.dir)).mode & 0o777, 0o600);
+    assert.equal(install(t.dir, "--check").status, 0);
+  } finally { t.done(); }
+});
+
+test("a fresh root under /tmp (symlinked parent) is accepted", { skip: !darwin }, () => {
+  const t = tempHome();
+  const root = join("/tmp", "bt-fresh-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+  try {
+    const result = installHost({ home: t.dir, root });
+    assert.equal(existsSync(join(result.root, "app", "host", "host.sh")), true);
+    assert.equal(result.root.startsWith("/private/tmp/"), true);
+    assert.equal(inspectInstall({ home: t.dir, root }).ok, true);
+  } finally {
+    rmSync(realpathSync("/tmp") + "/" + root.split("/").pop(), { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+    t.done();
+  }
 });

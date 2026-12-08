@@ -1,6 +1,8 @@
 import { appendFile, mkdir } from 'node:fs/promises';
 import { Worker } from 'node:worker_threads';
 import { AUDIT_FILE, BridgeError, ROOT, VERSION, health, readBridge, rpc } from './lib/bridge.mjs';
+import { detectSetup, detectSetupSync, formatSetup, verifySetup } from './lib/setup.mjs';
+import { installHost } from './install.mjs';
 
 const MAX_SCRIPT_CHARS = 20_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
@@ -39,6 +41,15 @@ function clipped(value) {
 
 const HELPERS = 'enterWorkspace, switchWorkspace, keepWorkspace, complete, listWorkspaces, listTabs, openTab, selectTab, closeTab, moveTabsToWorkspace, pinTab, unpinTab, unloadTabs, navigate, back, forward, reload, waitForLoad, pageInfo, observe, viewportSnapshot, readerArticle, click, hover, fill, press, type, scroll, evalInPage, waitFor, screenshot, detach, status, health, clientId, sleep';
 
+async function setupSummary(ready) {
+  try {
+    const setup = await detectSetup({ probe: false });
+    return { stage: ready ? 'connected' : setup.stage, ready: Boolean(ready), next: ready ? null : setup.next };
+  } catch {
+    return { stage: ready ? 'connected' : 'unknown', ready: Boolean(ready), next: ready ? null : '运行 browser_setup({action:"guide"})' };
+  }
+}
+
 async function statusReport() {
   const base = { plugin: 'browser-takeover', version: VERSION };
   let bridge;
@@ -50,7 +61,8 @@ async function statusReport() {
       installed: false,
       reachable: false,
       hint: error.message,
-      next: '安装桥接后再调用本工具：复制 ~/.dsh/browser-takeover，注册 Native Messaging 宿主，然后在 chrome://extensions 里加载扩展。',
+      next: '还没串连：先 browser_setup({action:"guide"}) 拿步骤，按顺序装本机宿主 → 在 Chrome 加载扩展。',
+      setup: await setupSummary(false),
     };
   }
   const info = { port: bridge.port, pid: bridge.pid, bridgeVersion: bridge.version, credentialModeInsecure: bridge.insecure };
@@ -69,6 +81,7 @@ async function statusReport() {
       ownership: status.ownership,
       workspaces: workspaces.map((item) => ({ name: item.name, mode: item.mode, tabIds: item.tabIds })).slice(0, 20),
       hint: status.ownership === 'user' ? '用户正在接管：写操作被拒绝，只能只读；等用户点「交还 Agent」。' : undefined,
+      setup: await setupSummary(true),
     };
   } catch (error) {
     return {
@@ -80,6 +93,7 @@ async function statusReport() {
       hint: alive(bridge.pid)
         ? '桥接进程在，但 HTTP 没响应；等一秒重试，或重启 Chrome 让它重新拉起宿主。'
         : '桥接进程不在：Chrome 没运行，或扩展没有启用（扩展断开时 Chrome 会杀掉宿主）。',
+      setup: await setupSummary(false),
     };
   }
 }
@@ -102,7 +116,17 @@ function runScript(script, timeoutMs) {
   });
 }
 
-export const inject = ['tools'];
+export const inject = ['tools', 'systemPrompt'];
+
+const SETUP_PROMPT = [
+  '## Browser Takeover 初始化（串连三件套）',
+  'Browser Takeover 需要三样东西同时就位才可用：本机 Native 宿主（app/ + Chrome 注册项）、Chrome 里的扩展、DSH 插件。只有 browser_status/setup.stage 为 connected 才算接通。',
+  '- 用户第一次要用浏览器能力、或浏览器工具报错时，先看 browser_status 的 setup.stage；未 connected 就调用 browser_setup({action:"guide"})，按返回的 steps 顺序推进，一次只做一步。',
+  '- 第 1 步（本机宿主）可用 browser_setup({action:"install",confirm:true}) 完成；这会写本机文件与 Chrome 注册项，必须先拿到用户明确同意，未确认时不要传 confirm。',
+  '- 第 2 步（加载扩展）只能由用户在 chrome://extensions → 开发者模式 → 加载已解压的扩展程序 完成；把 guide 返回的绝对路径原样告诉用户，不要代劳、不要声称已加载。',
+  '- 每一步之后调用 browser_setup({action:"verify"}) 重新检测；ready=false 时不要声称浏览器可用，也不要伪造成功。',
+  '- 用户可随时输入 /browser-setup（guide | install | verify）自己跑同一套步骤。',
+].join('\n');
 
 export function apply(ctx) {
   ctx.effect(() => ctx.tools.register(defineTool(
@@ -159,6 +183,40 @@ export function apply(ctx) {
   )));
 
   ctx.effect(() => ctx.tools.register(defineTool(
+    'browser_setup',
+    'First-run wiring guide for Browser Takeover: the DSH plugin, the local Native Messaging host and the Chrome extension must be connected before any browser action works. Actions: "guide" (default) returns stage-aware steps and the exact next action; "verify" runs read-only install + live bridge checks; "install" copies the host into ~/.dsh/browser-takeover/app and registers com.feahter.browser_takeover with Chrome — it writes local files and a Chrome registration, so it only runs with confirm:true after the user agrees. The Chrome extension itself can only be loaded by the user via chrome://extensions, so walk them through the printed path and re-verify after each step. Never claim the browser works while setup.ready is false.',
+    {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['guide', 'install', 'verify'], description: 'guide (default) | install (needs confirm:true) | verify' },
+        confirm: { type: 'boolean', description: 'Required true for action=install: the user agreed to write the local host and Chrome registration.' },
+      },
+      additionalProperties: false,
+    },
+    async (args) => {
+      const action = args?.action || 'guide';
+      if (action === 'install') {
+        if (args?.confirm !== true) {
+          const setup = await detectSetup({ probe: false });
+          return {
+            ok: false,
+            needsConfirm: true,
+            plan: formatSetup(setup),
+            hint: '安装会写 ~/.dsh/browser-takeover/app 与 Chrome Native Messaging 注册项（可逆，node install.mjs --check 可复核）。先向用户确认，再调用 browser_setup({action:"install",confirm:true})。',
+          };
+        }
+        const installed = installHost({});
+        const setup = await detectSetup({ probe: true });
+        return { ok: true, installed: { app: installed.app, manifest: installed.manifestPath, extensionDir: installed.extensionDir }, setup, guide: formatSetup(setup) };
+      }
+      if (action === 'verify') return await verifySetup();
+      const setup = await detectSetup({ probe: true });
+      return { ...setup, guide: formatSetup(setup) };
+    },
+    60_000,
+  )));
+
+  ctx.effect(() => ctx.tools.register(defineTool(
     'browser_handoff',
     'Lock the browser to the human so they can finish a login or CAPTCHA themselves. Only a real click on the page capsule can hand control back — this tool can lock, never unlock. Use it when a login wall or challenge blocks the task, then stop and tell the user what to do.',
     { type: 'object', properties: {}, additionalProperties: false },
@@ -171,4 +229,60 @@ export function apply(ctx) {
       };
     },
   )));
+
+  ctx.effect(() => ctx.systemPrompt.section({
+    name: 'BROWSER_TAKEOVER_SETUP',
+    order: Number.isFinite(ctx.systemPrompt.getSectionOrder?.('TOOL_GOAL'))
+      ? ctx.systemPrompt.getSectionOrder('TOOL_GOAL') + 60
+      : 2460,
+    text: SETUP_PROMPT,
+    interpolate: false,
+  }));
+
+  // Load-time onboarding: detect once, cheaply (filesystem only) and log the
+  // stage plus the next wiring step. It does not probe the loopback bridge, so
+  // it never claims the browser is connected. Never throws.
+  try {
+    const setup = detectSetupSync();
+    const line = '[browser-takeover] 自检 stage=' + setup.stage + '（加载时不探测回环）：' + (setup.next || '已就绪');
+    const logger = ctx.logger;
+    if (setup.stage === 'needs-host') (logger?.warn || logger?.info)?.call(logger, line);
+    else logger?.info?.(line);
+  } catch {}
+
+  ctx.inject(['commands'], (commandCtx) => {
+    commandCtx.effect(() => commandCtx.commands.register({
+      name: 'browser-setup',
+      description: 'Browser Takeover 初始化引导：guide | install --yes | verify',
+      input: { hint: '[guide | install --yes | verify]' },
+      handler: async (invocation) => {
+        const raw = String(invocation?.rawInput || '').trim();
+        const sub = raw.split(/\s+/)[0] || 'guide';
+        try {
+          if (sub === 'install') {
+            if (!/(^|\s)--yes(\s|$)/.test(raw)) {
+              const setup = await detectSetup({ probe: true });
+              return {
+                kind: 'success',
+                text: formatSetup(setup) + '\n\n安装会写 ~/.dsh/browser-takeover/app 与 Chrome Native Messaging 注册项（可逆，node install.mjs --check 可复核）。确认后输入：/browser-setup install --yes',
+              };
+            }
+            installHost({});
+            const setup = await detectSetup({ probe: true });
+            return { kind: 'success', text: formatSetup(setup) };
+          }
+          if (sub === 'verify') {
+            const result = await verifySetup();
+            const lines = result.checks.map((check) => (check.ok ? '[x] ' : '[ ] ') + check.id + ' — ' + check.detail);
+            lines.push('', result.ok ? '验收通过：桥接可用。' : '验收未通过：' + (result.next || '按 /browser-setup 继续。'));
+            return { kind: result.ok ? 'success' : 'error', text: lines.join('\n') };
+          }
+          const setup = await detectSetup({ probe: true });
+          return { kind: 'success', text: formatSetup(setup) };
+        } catch (error) {
+          return { kind: 'error', text: String(error?.message || error) };
+        }
+      },
+    }));
+  });
 }

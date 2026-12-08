@@ -24,13 +24,17 @@ export class BridgeError extends Error {
  * Treat anything unexpected as "not installed" rather than guessing a port.
  */
 export function readBridge() {
+  return readBridgeFile(BRIDGE_FILE);
+}
+
+export function readBridgeFile(file) {
   let text;
   try {
-    text = readFileSync(BRIDGE_FILE, 'utf8');
-    statSync(BRIDGE_FILE);
+    text = readFileSync(file, 'utf8');
+    statSync(file);
   } catch {
     throw new BridgeError(
-      '浏览器桥接还没装好：缺少 ' + BRIDGE_FILE + '。先运行浏览器接管插件的安装步骤（复制宿主 + 注册 Native Messaging），再在 Chrome 里加载扩展。',
+      '浏览器桥接还没装好：缺少 ' + file + '。先运行浏览器接管插件的安装步骤（复制宿主 + 注册 Native Messaging），再在 Chrome 里加载扩展。',
       'not-installed',
     );
   }
@@ -38,7 +42,7 @@ export function readBridge() {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new BridgeError('桥接凭据文件不是合法 JSON：' + BRIDGE_FILE, 'bad-credential');
+    throw new BridgeError('桥接凭据文件不是合法 JSON：' + file, 'bad-credential');
   }
   const port = data?.port;
   const token = data?.token;
@@ -51,7 +55,7 @@ export function readBridge() {
   const pid = Number.isInteger(data.pid) && data.pid > 0 ? data.pid : null;
   let insecure = false;
   try {
-    const mode = statSync(BRIDGE_FILE).mode & 0o777;
+    const mode = statSync(file).mode & 0o777;
     insecure = (mode & 0o077) !== 0;
   } catch {}
   return { port, token, pid, version: typeof data.bridgeVersion === 'string' ? data.bridgeVersion : null, insecure };
