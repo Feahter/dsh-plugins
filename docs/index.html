@@ -194,7 +194,7 @@
       <code>cordis.patch.yml</code> that wires it into the app.
     </p>
     <p class="zh" lang="zh-CN">
-      dsh-plugins 收录十一个 DeepSeek Harness（DSH）插件：本地语音输入、语音看板娘与语音路由、GitHub 项目管理、会话归档与 PDCA 自改进、技能与 Agents 说明书体检、无限画布脑图、本机上下文资源库、外置任务账本、版本更新检查、长篇小说流水线；仓库同时自带一份插件市场索引，在 DSH 的「插件 → 发现」里填一个地址即可全部安装。全部插件均为 MIT 许可。
+      dsh-plugins 收录十三个 DeepSeek Harness（DSH）插件：本地语音输入、语音看板娘与语音路由、GitHub 项目管理、会话归档与 PDCA 自改进、技能与 Agents 说明书体检、无限画布脑图、本机上下文资源库、外置任务账本、版本更新检查、长篇小说流水线；仓库同时自带一份插件市场索引，在 DSH 的「插件 → 发现」里填一个地址即可全部安装。全部插件均为 MIT 许可。
     </p>
 
     <div class="install">
@@ -483,7 +483,7 @@
     </div>
     <div class="qa">
       <h3>What is dsh-plugins?</h3>
-      <p>A repository of eleven DSH plugins plus a self-hosted format-1 plugin market index (<code>index.json</code>). Adding the index URL in DSH Discover makes all eleven installable from one place.</p>
+      <p>A repository of thirteen DSH plugins plus a self-hosted format-1 plugin market index (<code>index.json</code>). Adding the index URL in DSH Discover makes all thirteen installable from one place.</p>
     </div>
     <div class="qa">
       <h3>Are these official DeepSeek plugins?</h3>
@@ -511,7 +511,7 @@
     </div>
     <div class="qa">
       <h3>Which plugins need Node 22.15 or newer?</h3>
-      <p>All eleven packages declare <code>node &gt;=22.15</code> in their <code>engines</code> field, so that is the supported runtime for every plugin; <code>archive-rsi</code> and <code>dsh-360</code> need it because they decode concatenated-zstd session logs through <code>node:zlib</code>. macOS is required only for the <code>context-lib</code> document previews.</p>
+      <p>All thirteen packages declare <code>node &gt;=22.15</code> in their <code>engines</code> field, so that is the supported runtime for every plugin; <code>archive-rsi</code> and <code>dsh-360</code> need it because they decode concatenated-zstd session logs through <code>node:zlib</code>. macOS is required for the <code>context-lib</code> document previews and for <code>browser-takeover</code>'s Native Messaging host.</p>
     </div>
     <div class="qa">
       <h3>Can I run two voice plugins at the same time?</h3>
@@ -523,7 +523,7 @@
     </div>
     <div class="qa">
       <h3>Is it free?</h3>
-      <p>Yes. All eleven plugins and the market index are MIT licensed, so there is no price, no account and no telemetry. Model calls made by a plugin are billed by whichever provider you configured in DSH, not by this repository.</p>
+      <p>Yes. All thirteen plugins and the market index are MIT licensed, so there is no price, no account and no telemetry. Model calls made by a plugin are billed by whichever provider you configured in DSH, not by this repository.</p>
     </div>
     <div class="qa">
       <h3>Which platforms does it run on?</h3>
@@ -546,7 +546,7 @@
 
 <footer>
   <div class="wrap">
-    <p><b>dsh-plugins</b> — eleven plugins and a format-1 market index for DeepSeek Harness (dsh). Licensed MIT, Copyright (c) 2026 Feahter.</p>
+    <p><b>dsh-plugins</b> — thirteen plugins and a format-1 market index for DeepSeek Harness (dsh). Licensed MIT, Copyright (c) 2026 Feahter.</p>
     <p>
       <a href="https://github.com/Feahter/dsh-plugins">Repository</a> ·
       <a href="https://github.com/Feahter/dsh-plugins/blob/main/llms.txt">llms.txt</a> ·
@@ -568,7 +568,7 @@
   "applicationSubCategory": "AI agent harness plugin collection",
   "operatingSystem": "macOS, Windows, Linux",
   "url": "https://feahter.github.io/dsh-plugins/",
-  "description": "A collection of eleven open-source plugins for DeepSeek Harness (dsh), plus a self-hosted format-1 plugin market index. Nine are actively maintained; voice-control is retired and realtime-voice is superseded by voice-companion. The plugins cover local voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skill and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks and a novel-writing pipeline.",
+  "description": "A collection of thirteen open-source plugins for DeepSeek Harness (dsh), plus a self-hosted format-1 plugin market index. Eleven are actively maintained; voice-control is retired and realtime-voice is superseded by voice-companion. The plugins cover local voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skill and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks, a novel-writing pipeline, and browser automation over your own signed-in Chrome.",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "author": {
@@ -619,17 +619,17 @@
   "@type": "FAQPage",
   "mainEntity": [
     {"@type": "Question", "name": "What is DeepSeek Harness?", "acceptedAnswer": {"@type": "Answer", "text": "DeepSeek Harness (dsh) is an open-source agent harness from DeepSeek AI, built on an everything-is-a-plugin architecture powered by Cordis. It runs as a local Web UI or desktop app, and plugins add panels, tools and services to it."}},
-    {"@type": "Question", "name": "What is dsh-plugins?", "acceptedAnswer": {"@type": "Answer", "text": "A repository of eleven DSH plugins plus a self-hosted format-1 plugin market index (index.json). Adding the index URL in DSH Discover makes all eleven installable from one place."}},
+    {"@type": "Question", "name": "What is dsh-plugins?", "acceptedAnswer": {"@type": "Answer", "text": "A repository of thirteen DSH plugins plus a self-hosted format-1 plugin market index (index.json). Adding the index URL in DSH Discover makes all thirteen installable from one place."}},
     {"@type": "Question", "name": "Are these official DeepSeek plugins?", "acceptedAnswer": {"@type": "Answer", "text": "No. dsh-plugins is an independent community project maintained by Feahter. It targets the public DSH plugin API and is not published or endorsed by DeepSeek."}},
     {"@type": "Question", "name": "How do I install a plugin?", "acceptedAnswer": {"@type": "Answer", "text": "Open Plugins → Discover in DSH, add https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json, then search for the market title. Command-line installs use dsh plugin install with the commit recorded in index.json for that version."}},
     {"@type": "Question", "name": "Do the plugins send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "Almost never. Recognition, session analysis, scoring, indexing and the ledger all run locally. The exceptions are: the sentence text in realtime-voice translation mode; reply text sent to your TTS provider; model calls for novel-forge, the mind-canvas AI branch and the voice-companion theme designer (one sentence goes out, a sanitized theme patch comes back); GitHub API calls made with your token; and the update-check version request to the desktop app's own update feed."}},
     {"@type": "Question", "name": "Do I need an API key?", "acceptedAnswer": {"@type": "Answer", "text": "Only for the features that call a model: novel-forge, the mind-canvas AI branch, realtime-voice translation and voice-companion speech output. Everything else runs without one."}},
     {"@type": "Question", "name": "Which plugin should I install first?", "acceptedAnswer": {"@type": "Answer", "text": "If you want to stop typing, start with Realtime voice input. If you want the agent's state to survive sessions, start with Task ledger."}},
     {"@type": "Question", "name": "Where is plugin data stored?", "acceptedAnswer": {"@type": "Answer", "text": "Under ~/.dsh/<plugin>/ for the plugins that keep a directory; the voice plugins keep settings in browser localStorage. Nothing is written into the DSH app bundle, and original session files are never modified, moved or deleted."}},
-    {"@type": "Question", "name": "Which plugins need Node 22.15 or newer?", "acceptedAnswer": {"@type": "Answer", "text": "All eleven packages declare node >=22.15 in their engines field, so that is the supported runtime for every plugin; archive-rsi and dsh-360 need it because they decode concatenated-zstd session logs through node:zlib. macOS is required only for the context-lib document previews."}},
+    {"@type": "Question", "name": "Which plugins need Node 22.15 or newer?", "acceptedAnswer": {"@type": "Answer", "text": "All thirteen packages declare node >=22.15 in their engines field, so that is the supported runtime for every plugin; archive-rsi and dsh-360 need it because they decode concatenated-zstd session logs through node:zlib. macOS is required for the context-lib document previews and for browser-takeover's Native Messaging host."}},
     {"@type": "Question", "name": "Can I run two voice plugins at the same time?", "acceptedAnswer": {"@type": "Answer", "text": "No. voice-companion and voice-control both bind Ctrl+Shift+Space, so enable one of the two. The dictation half of realtime-voice and the hotkey of voice-control already live inside voice-companion."}},
     {"@type": "Question", "name": "Does it work offline?", "acceptedAnswer": {"@type": "Answer", "text": "Yes for everything that stays on the machine: speech recognition (SenseVoice ONNX int8), sentence cleanup, session analysis, scoring, indexing and the task ledger. Features that call a model or a TTS provider — novel-forge, the mind-canvas AI branch, theme design, translation and speech output — need network access and a configured provider."}},
-    {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. All eleven plugins and the market index are MIT licensed, so there is no price, no account and no telemetry. Model calls made by a plugin are billed by whichever provider you configured in DSH, not by this repository."}},
+    {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. All thirteen plugins and the market index are MIT licensed, so there is no price, no account and no telemetry. Model calls made by a plugin are billed by whichever provider you configured in DSH, not by this repository."}},
     {"@type": "Question", "name": "Which platforms does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Wherever DSH runs: the plugins are Node packages plus Web-client panels, with no native build step. macOS is required only for the context-lib document previews; everything else makes no platform-specific call."}}
   ]
 }

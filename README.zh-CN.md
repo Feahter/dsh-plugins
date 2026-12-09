@@ -69,14 +69,14 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 - DSH **`>=0.2.1-rc.4 <0.3.0-0`**——十三个包都在 `engines.dsh` 里声明这个区间（开发者预览期，版本之间可能有破坏性变更）。
 - Node **22.15** 或更新版本——十三个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
-- macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`），该插件其余功能跨平台。
+- macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`）与 `browser-takeover` 的 Native Messaging 宿主，两个插件其余功能跨平台。
 - 实验性的 **Voice input** bundle、一个麦克风，以及 Host 端的 TTS 服务，用于两个语音插件。
 - 已配置模型，用于 `novel-forge` 与 `mind-canvas` 的 **AI 分支**。
 - `gh auth login` 或 `GH_TOKEN` / `GITHUB_TOKEN`，用于 `github-manager`。
 
 ## 插件目录
 
-十三个插件，按用途分组；其中十个在维护。括号里是 DSH 发现页显示的市场标题。
+十三个插件，按用途分组；其中十一个在维护。括号里是 DSH 发现页显示的市场标题。
 
 | 插件 | 分类 | 作用 |
 | --- | --- | --- |
@@ -255,7 +255,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 - **DSH 版本。** 十三个插件都要求 DSH `>=0.2.1-rc.4 <0.3.0-0`；要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
 - **Node。** 十三个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
-- **平台。** 只有 `context-lib` 的预览需要 macOS，其余插件没有平台相关调用。
+- **平台。** 只有 `context-lib` 的预览与 `browser-takeover` 的 Native Messaging 宿主需要 macOS，其余十一个插件没有平台相关调用。
 - **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型。
 - **已退役 / 被取代的包。** 独立的 `realtime-voice` 听写已并入 `voice-companion`；`skills-360` 与 `agents-360` 已并入 `dsh-360`；`voice-control` 的热键与按会话路由也已并入 `voice-companion ≥0.4.0`，它保留在索引里只为老安装，不再加新功能。它和 `voice-companion` 都占用 `Ctrl+Shift+Space`，两者只启用一个。
 

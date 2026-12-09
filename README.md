@@ -69,14 +69,14 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 
 - DSH **`>=0.2.1-rc.4 <0.3.0-0`** — every plugin declares that exact range in `engines.dsh` (developer preview; breaking changes can happen between releases).
 - Node **22.15** or newer — declared by all thirteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
-- macOS for the `context-lib` document previews (`textutil`, `qlmanage`); everything else on that plugin is cross-platform.
+- macOS for the `context-lib` document previews (`textutil`, `qlmanage`) and for `browser-takeover`'s Native Messaging host; the rest of both plugins is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
 - A configured model for `novel-forge` and for `mind-canvas`'s **AI branch**.
 - `gh auth login` or `GH_TOKEN` / `GITHUB_TOKEN` for `github-manager`.
 
 ## Plugin catalog
 
-Thirteen plugins, grouped by what they are for. Ten are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
+Thirteen plugins, grouped by what they are for. Eleven are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
 
 | Plugin | Category | What it does |
 | --- | --- | --- |
@@ -255,7 +255,7 @@ Original session files and scanned documents are never modified, moved or delete
 
 - **DSH version.** All thirteen plugins require DSH `>=0.2.1-rc.4 <0.3.0-0`; a newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
-- **Platform.** macOS is required only for `context-lib` previews; the other ten plugins make no platform-specific calls.
+- **Platform.** macOS is required for `context-lib` previews and `browser-takeover`'s Native Messaging host; the other eleven plugins make no platform-specific calls.
 - **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively.
 - **Superseded packages.** The standalone `realtime-voice` dictation is folded into `voice-companion`; `skills-360` and `agents-360` are folded into `dsh-360`. `voice-control` is published again as its own plugin (0.1.0) focused on routing a spoken sentence to the right session; it and `voice-companion` both bind `Ctrl+Shift+Space`, so enable one of the two, not both.
 
