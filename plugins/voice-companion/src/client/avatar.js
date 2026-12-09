@@ -671,6 +671,30 @@ export function createAvatar(options = {}) {
   voiceSection.appendChild(sheetActions);
   sheetCard.appendChild(voiceSection);
 
+  // 听写：上下文纠错开关。它会改写用户刚说出来的字，所以既要放在设置里、
+  // 随时能关，也要在按钮上直接显示当前状态；默认开，因为只有和最近几轮对话
+  // 同音的候选才会被替换，不是自由发挥。
+  const dictationSection = element(doc, 'section', { class: 'vc-settings-group', 'aria-label': '听写' });
+  dictationSection.appendChild(element(doc, 'h3', { class: 'vc-settings-heading' }, '听写'));
+  const contextField = element(doc, 'div', { class: 'vc-field' });
+  const contextToggle = element(doc, 'button', {
+    class: 'vc-btn vc-context',
+    type: 'button',
+    'data-kind': 'quiet',
+    'data-on': options.contextCorrection === false ? '0' : '1',
+    title: '结合最近几轮对话，自动修正同音字、人名和产品名',
+  }, options.contextCorrection === false ? '上下文纠错 · 关' : '上下文纠错 · 开');
+  if (typeof contextToggle.addEventListener === 'function') {
+    contextToggle.addEventListener('click', () => {
+      const next = contextToggle.getAttribute('data-on') !== '1';
+      if (onAction) onAction('context-correction', next);
+    });
+  }
+  contextField.appendChild(contextToggle);
+  contextField.appendChild(element(doc, 'span', { class: 'vc-field-label' }, '按最近几轮对话修正同音字、人名、产品名'));
+  dictationSection.appendChild(contextField);
+  sheetCard.appendChild(dictationSection);
+
   // 外观：主题 chip 行 + 一句话生成 + 预览/保存/删除/导入导出。
   // 生成只预览（applyTheme 不落盘），点「保存主题」才写进主题库。
   const themeSection = element(doc, 'div', {
@@ -1952,6 +1976,16 @@ export function createAvatar(options = {}) {
       return isCollapsed();
     },
     cycleCharacter,
+    // 上下文纠错开关：按钮文字就是当前状态，避免面板和设置里的值分歧。
+    setContextCorrection: (value) => {
+      const on = value !== false;
+      contextToggle.setAttribute('data-on', on ? '1' : '0');
+      contextToggle.textContent = on ? '上下文纠错 · 开' : '上下文纠错 · 关';
+      return on;
+    },
+    get contextCorrection() {
+      return contextToggle.getAttribute('data-on') === '1';
+    },
     // The label switches together with the button so the two never disagree.
     setMode: (mode) => {
       const next = mode === 'dictation' ? 'dictation' : 'call';

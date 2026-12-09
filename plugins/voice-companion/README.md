@@ -1,6 +1,8 @@
-# 语音管家（voice-companion）v0.7
+# 语音管家（voice-companion）v0.8
 
 DSH 的「一个插件装完所有语音面」：**面板通话**、**输入框听写**、**全局热键指令**、**3D 看板**、**自由换肤**、**自定义形象**、**自定义声音**都在这里，不再需要另外两个插件。
+
+v0.8 把面板通话改成真·流式：模型边写、宿主边切句、客户端收到一句就合成一句、播着上一句时下一句已经在路上；人声打断会同时 abort 模型请求和在飞的 TTS，迟到的句子直接丢弃。首句实测 0.4–1.1 s 到达，接入细节见 [`docs/realtime.md`](docs/realtime.md)。听写补了上下文纠错：从最近几轮会话里取一张同音词表，把「何书雨→何书宇」这类同音错字改回来，只在同音且对话里更常出现时替换，说明见 [`docs/context-correction.md`](docs/context-correction.md)。
 
 v0.4 换了一张脸：默认形象是自研的 3D 科幻核心（不依赖 three.js、不加载贴图），整块看板的 **87 个样式 token** 全部可改，而且可以直接说一句话让模型改——「改成赛博朋克红黑，霓虹绿边框」——先预览，满意再存成自己的主题。同时把看板收窄回它唯一该做的事：**语音输入 + 把活派给 DSH**。
 
@@ -151,6 +153,22 @@ v0.4 默认形象是**自研的 3D 科幻核心**（`src/client/core3d.js`）：
 - 合成走 `api.deepseek.com/v1/tools/tts`，**回复文本会出网**；key 只在宿主内存里读。
 - 聊天走 `deepseek-flash`，一句回复通常 3–5 个短句。
 
+## 实时对话
+
+```
+麦克风 → VAD → 本机 SenseVoice → POST /turn/stream（SSE）
+                                      │
+                        模型写出一句 → 宿主切一句 → sentence 帧
+                                      │
+                        客户端立刻 /speak，播这句时下一句在合成
+```
+
+- 模型请求带 `stream: true` 和 `thinking: {type:'disabled'}`；流式路径不查 session 标题，首句不被冷缓存拖慢。
+- 宿主用 `host/stream.js` 的句子组装器处理跨 chunk 的标点和 `[TASK]` 行；任务行一完整就派活，说完「好，我去办」不会再等模型收尾。
+- 客户端每轮一个 `AbortController`；新的一轮先 abort 旧的。打断时 `interrupt()` 清播放队列、abort 在飞 TTS，`onBargeIn` abort 模型流，宿主在响应 `close` 时 abort 上游。
+- 预合成语气词作为本轮第一条入队，0 ms 起播，盖住模型首 token 和 TTS 首字节的等待。
+- 完整说明与实测数字：[docs/realtime.md](docs/realtime.md)。
+
 ## 路由
 
 全部挂在 `/api/voice-companion` 下（`/plugins/*` 是 bundle 资产命名空间，页面打不到）。字段定义见 [`docs/protocol.md`](docs/protocol.md)。
@@ -159,7 +177,8 @@ v0.4 默认形象是**自研的 3D 科幻核心**（`src/client/core3d.js`）：
 | --- | --- | --- |
 | GET | `/health` | 服务、版本、当前看板娘、音色目录、ASR provider、在跟的任务数、派活默认设置（`tasks.defaults`） |
 | GET | `/characters` | 可选形象（含默认音色）与音色目录 |
-| POST | `/turn` | 一句话进来，回 `{reply, say[], voices[], task, kind}` |
+| POST | `/turn` | 一句话进来，回 `{reply, say[], voices[], task, kind}`（整段返回） |
+| POST | `/turn/stream` | 同一句话走 SSE：`sentence` / `task` / `done` / `error` 帧，首句先到 |
 | POST | `/speak` | 一句文本出去，回 base64 WAV（带 `voiceId`） |
 | POST | `/plan` | 热键路径：一句话 → `{plan:{action:'ask'\|'new'\|'resume', sessionId?, candidates?}, confirmation}` |
 | POST | `/send` | 热键路径：确认后真正执行（`prompt`/`new`/`cancel`，`resume` 由客户端翻成 `prompt`） |
@@ -186,6 +205,20 @@ v0.4 默认形象是**自研的 3D 科幻核心**（`src/client/core3d.js`）：
 - 节点正文在宿主截到 1200 字、单次最多读 60 条会话事件；超长链路折叠中间节点成一个「省略」节点，画布不至于铺开几百格。
 
 ## 验收记录
+
+**v0.8** 这批（实时流式对话 + 打断取消）：
+
+| 项 | 证据 |
+| --- | --- |
+| 单元测试 | `node --test "test/*.test.mjs"` **231/231 通过**（交付时；工作树里并行的上下文纠错测试也计入）；新增 `test/turn-stream.test.mjs` 15 条（句子组装、逐 token 的 `[TASK]` 行、JSON 回退、few-shot 隔离、`brain.stream` 增量/abort、SSE 先写句后结束、空参数 400） |
+| 客户端半片 | `test/client-harness.mjs` **109 条 ok**；新增 3 条：流式轮次中途挂起、打断 abort 本轮 signal、未到达的句子不合成。**1 条 `root removed on dispose` 失败在 HEAD 上同样失败**（多实例挂载的历史问题，不是本次改动引入） |
+| 看板娘 / 热键 | `test/avatar-harness.mjs` 26/26、`test/hotkey-harness.mjs` 18/18 |
+| 构建 | `node scripts/build-client.mjs` 通过；`client.js` **369,169 B**（gzip 111,873 B，14 个片段） |
+| 真上游 | 重载后 `/health` 为 `0.8.0`；`/turn/stream` 返回 200 `text/event-stream`；首句 390–1127 ms、整轮 541–1191 ms（旧 `/turn` 1095–1148 ms）；多句间隔 48–95 ms |
+| 打断 | 收首句后 abort：客户端 signal `aborted=true`，宿主继续 200/0.8.0；未发出的句子没有 `/speak` 请求 |
+| 延迟归因 | TTS 首字节 1.2–1.3 s（pcm/wav 均如此），是首音节的主要成本；语气词 0 ms 起播 |
+
+**没验的**：真浏览器里戴耳机连续打断、长通话、弱网；ASR 仍是整段识别，没做流式 partial；SSE 断线不重连、不续播，这一轮会静音。
 
 **v0.7** 这批（任务视图）：
 

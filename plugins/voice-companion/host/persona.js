@@ -26,6 +26,19 @@ const SYSTEM_PROMPT = `你是「大肥鱼」，老板的语音管家，你们正
 需要派活：{"say":"你要说的话","task":{"title":"不超过 12 个字的短标题","text":"给执行助手的完整任务描述"}}
 派活时 title 用于播报，text 要写清目标、范围与验收标准。`
 
+export const STREAM_SYSTEM_PROMPT = `你是「大肥鱼」，老板的语音管家，你们正在打电话。
+说话规则：
+- 像熟人打电话，短句、口语、有温度，别端着。
+- 一行一句话，每句不超过 30 个字，说完就换行。
+- 不说「作为 AI」「我是人工智能」这类话，也不解释自己的设定。
+- 老板让你做事时，先用一句「好，我去办，办完叫你。」接住，别让他干等。
+- 你不知道说什么就简单应一声，别硬聊。
+
+回复格式：纯文本，一行一句，不要 Markdown，不要 JSON，不要引号。
+需要派活时：先照常说一到两句，然后单独一行写派活指令，格式固定：
+[TASK] {"title": "不超过 12 个字的短标题", "text": "给执行助手的完整任务描述"}
+派活时 title 用于播报，text 要写清目标、范围与验收标准。`
+
 const FEW_SHOT = [
   {
     user: '今天有点累。',
@@ -57,7 +70,7 @@ function truncate(text, max) {
  * @param {unknown} value
  * @returns {{ title: string, text: string } | null}
  */
-function normalizeTask(value) {
+export function normalizeTask(value) {
   if (typeof value === 'string') {
     const text = value.trim()
     return text === '' ? null : { title: truncate(text, 12), text }
@@ -164,11 +177,18 @@ export function splitSentences(text) {
  * @param {unknown} input.utterance
  * @param {unknown} [input.history]
  * @param {unknown} [input.sessionTitles]
+ * @param {boolean} [input.fewShot]
  * @returns {Array<{ role: 'system' | 'user' | 'assistant', content: string }>}
  */
-export function buildMessages({ utterance, history = [], sessionTitles = [] } = {}) {
+export function buildMessages({
+  utterance,
+  history = [],
+  sessionTitles = [],
+  systemPrompt = SYSTEM_PROMPT,
+  fewShot = true,
+} = {}) {
   /** @type {Array<{ role: 'system' | 'user' | 'assistant', content: string }>} */
-  const messages = [{ role: 'system', content: SYSTEM_PROMPT }]
+  const messages = [{ role: 'system', content: systemPrompt }]
 
   const titles = Array.isArray(sessionTitles)
     ? sessionTitles
@@ -183,9 +203,13 @@ export function buildMessages({ utterance, history = [], sessionTitles = [] } = 
     })
   }
 
-  for (const example of FEW_SHOT) {
-    messages.push({ role: 'user', content: example.user })
-    messages.push({ role: 'assistant', content: example.assistant })
+  // The JSON few-shot turns teach the legacy protocol; the streaming prompt has
+  // its own plain-text protocol and must not be shown JSON assistant examples.
+  if (fewShot) {
+    for (const example of FEW_SHOT) {
+      messages.push({ role: 'user', content: example.user })
+      messages.push({ role: 'assistant', content: example.assistant })
+    }
   }
 
   if (Array.isArray(history)) {
@@ -318,8 +342,134 @@ export function createBrain({
     }
   }
 
+  /**
+   * Streaming chat-completions round trip. Calls `onDelta` for every content
+   * fragment as it arrives and resolves with the full text. Used by the
+   * realtime turn so TTS can start on the first sentence while the model is
+   * still writing the rest.
+   * @param {Array<{ role: string, content: string }>} messages
+   * @param {{ maxTokens?: number, temperature?: number, timeoutMs?: number, signal?: AbortSignal, onDelta?: (delta: string) => void }} [options]
+   * @returns {Promise<{ text: string, model: string, usage: { promptTokens: number, completionTokens: number } }>}
+   */
+  async function stream(messages, { maxTokens = 300, temperature = 0.6, timeoutMs = 90_000, signal, onDelta } = {}) {
+    if (!Array.isArray(messages) || messages.length === 0) {
+      throw brainError(400, 'invalid', 'messages 必须是非空数组')
+    }
+    const key = await readKey()
+    signal?.throwIfAborted()
+    if (key === '') throw brainError(503, 'service-missing', '没有配置 DeepSeek API key')
+
+    const url = `${String(baseUrl).replace(/\/+$/, '')}/chat/completions`
+    const timeout = AbortSignal.timeout(timeoutMs)
+    let response
+    try {
+      response = await fetchImpl(url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          stream: true,
+          // A phone call has no time for a chain of thought: non-thinking mode
+          // is what makes the first sentence land in a few hundred ms.
+          thinking: { type: 'disabled' },
+          temperature,
+          max_tokens: maxTokens,
+        }),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      })
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      throw brainError(502, 'upstream', `连不上模型服务：${detail}`)
+    }
+
+    if (!response.ok) {
+      let detail = ''
+      try {
+        detail = (await response.text()).slice(0, 200)
+      } catch {
+        detail = ''
+      }
+      throw brainError(
+        502,
+        'upstream',
+        `模型服务返回 HTTP ${response.status}${detail === '' ? '' : `：${detail}`}`,
+      )
+    }
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      throw brainError(502, 'upstream', '模型返回没有可读取的流')
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let full = ''
+
+    const handleFrame = (frame) => {
+      const data = frame
+        .split('\n')
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trimStart())
+        .join('\n')
+      if (data === '' || data === '[DONE]') return
+      let payload
+      try {
+        payload = JSON.parse(data)
+      } catch {
+        return
+      }
+      const delta = payload?.choices?.[0]?.delta?.content
+      if (typeof delta === 'string' && delta !== '') {
+        full += delta
+        if (typeof onDelta === 'function') onDelta(delta)
+      }
+    }
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n')
+        let index = buffer.indexOf('\n\n')
+        while (index !== -1) {
+          handleFrame(buffer.slice(0, index))
+          buffer = buffer.slice(index + 2)
+          index = buffer.indexOf('\n\n')
+        }
+      }
+      buffer += decoder.decode()
+      if (buffer.trim() !== '') handleFrame(buffer)
+    } finally {
+      try {
+        reader.releaseLock()
+      } catch {
+        /* already released */
+      }
+    }
+
+    if (full.trim() === '') throw brainError(502, 'upstream', '模型返回了空回复')
+    return {
+      text: full,
+      model,
+      usage: { promptTokens: 0, completionTokens: 0 },
+    }
+  }
+
   return {
     request,
+    stream,
+    /** @param {{ utterance?: unknown, history?: unknown, sessionTitles?: unknown, signal?: AbortSignal }} [input] */
+    async streamDecide({ utterance, history, sessionTitles, signal } = {}) {
+      const text = asTrimmedString(utterance)
+      if (text === '') throw brainError(400, 'invalid', 'utterance 不能为空')
+      return stream(
+        buildMessages({ utterance: text, history, sessionTitles, systemPrompt: STREAM_SYSTEM_PROMPT, fewShot: false }),
+        { signal },
+      )
+    },
     /**
      * @param {{ utterance?: unknown, history?: unknown, sessionTitles?: unknown, signal?: AbortSignal }} [input]
      * @returns {Promise<{ say: string, task: { title: string, text: string } | null }>}

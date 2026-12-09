@@ -14,7 +14,9 @@
 
 // Bundler note: scripts/build-client.mjs concatenates polish.js *before* this
 // file, so the bundler strips this import line and the `polish` binding resolves
-// to the concatenated function. Node's ESM loader uses it as written.
+// to the concatenated function. Node's ESM loader uses it as written. The
+// context corrector is injected by the caller (index.js owns the recent turns),
+// so this module never reaches for the network itself.
 import { polish as polishText } from './polish.js';
 
 const ACTIVITY_SLOT = 'conversation.input.activity';
@@ -44,10 +46,15 @@ function releaseHandle(handle) {
  * @param {(state: {ready: boolean, pending: string}) => void} [hooks.onStatus]
  * @param {(text: string) => void} [hooks.onSubtitle]  what was recognized (after polish)
  * @param {(text: string) => void} [hooks.onInserted]  what actually landed in the input
+ * @param {(changes: Array<{from: string, to: string}>, text: string) => void} [hooks.onCorrected]
+ *   fired only when the conversation glossary rewrote something
+ * @param {() => object} [hooks.getOptions]  polish options (dictionary, flags)
+ * @param {{correct: (text: string) => {text: string, changes: Array}}} [hooks.corrector]
+ *   context corrector; absent or disabled → local polish only
  * @param {(message: string) => void} [hooks.onError]
  */
 export function createDictation(hooks = {}) {
-  const { onStatus, onSubtitle, onInserted, onError } = hooks;
+  const { onStatus, onSubtitle, onInserted, onCorrected, onError, getOptions, corrector } = hooks;
 
   let actions = null;
   let pending = '';
@@ -56,6 +63,8 @@ export function createDictation(hooks = {}) {
   let installed = false;
   let registration = null;
   let SlotProbe = null;
+  let lastCorrections = [];
+  let lastText = '';
 
   function status() {
     safeCall(onStatus, { ready, pending });
@@ -160,12 +169,29 @@ export function createDictation(hooks = {}) {
     if (disposed) return false;
     const raw = String(text == null ? '' : text);
     let polished = '';
+    lastCorrections = [];
     try {
-      polished = polishText(raw);
+      const options = safeCall(getOptions) || {};
+      polished = polishText(raw, options);
     } catch (_polishError) {
       polished = raw.trim();
     }
     if (!polished) return false;
+
+    // Conversation-aware pass: repair homophone misses of names and product
+    // names the recent turns spell correctly. A disabled or missing corrector
+    // is a no-op, never an error.
+    if (corrector && typeof corrector.correct === 'function') {
+      try {
+        const corrected = corrector.correct(polished);
+        if (corrected && typeof corrected.text === 'string' && corrected.text !== polished) {
+          lastCorrections = Array.isArray(corrected.changes) ? corrected.changes : [];
+          polished = corrected.text;
+        }
+      } catch (_correctError) {
+        lastCorrections = [];
+      }
+    }
 
     safeCall(onSubtitle, polished);
 
@@ -191,7 +217,9 @@ export function createDictation(hooks = {}) {
 
     if (accepted) {
       pending = '';
+      lastText = polished;
       safeCall(onInserted, polished);
+      if (lastCorrections.length > 0) safeCall(onCorrected, lastCorrections, polished);
       status();
       return true;
     }
@@ -224,5 +252,9 @@ export function createDictation(hooks = {}) {
     dispose,
     get pending() { return pending; },
     get ready() { return ready; },
+    /** Corrections applied to the most recent accepted insertion. */
+    get lastCorrections() { return lastCorrections.slice(); },
+    /** Text that actually landed, before the next insertion replaces it. */
+    get lastText() { return lastText; },
   };
 }

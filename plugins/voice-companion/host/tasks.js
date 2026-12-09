@@ -747,8 +747,17 @@ export function createTaskBoard({ ctx, now = () => Date.now() } = {}) {
       while (history.length > HISTORY_LIMIT) history.shift()
       // Apply defaults before committing work to the queue. Once prompt() is
       // invoked, its existing timeout and task tracking own the outcome.
-      await applyDefaults(targetSessionId, signal)
-      signal?.throwIfAborted()
+      try {
+        await applyDefaults(targetSessionId, signal)
+        signal?.throwIfAborted()
+      } catch (error) {
+        // An aborted dispatch must not leave a card on "running" forever.
+        entry.status = 'failed'
+        entry.settledAt = now()
+        entry.summary = error && error.name === 'AbortError' ? '已取消（用户打断）' : errorMessage(error)
+        entry.nodes = buildTaskNodes({ task: entry, events: [], running: false, failure: entry.summary })
+        throw error
+      }
       // Track before prompting: the Session may start and finish fast, and the
       // status event must find an entry by then.
       tracked.set(targetSessionId, entry)

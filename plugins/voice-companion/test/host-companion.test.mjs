@@ -33,17 +33,27 @@ function makeResponse() {
     headers: {},
     body: '',
     writableEnded: false,
+    writableFinished: false,
     destroyed: false,
     onEnd: undefined,
+    get headersSent() {
+      return this.status !== 0
+    },
+    flushHeaders() {},
     writeHead(status, headers = {}) {
       this.status = status
       Object.assign(this.headers, headers)
       return this
     },
+    write(chunk) {
+      if (chunk !== undefined && chunk !== null) chunks.push(Buffer.from(chunk))
+      return true
+    },
     end(chunk) {
       if (chunk !== undefined && chunk !== null) chunks.push(Buffer.from(chunk))
       this.body = Buffer.concat(chunks).toString('utf8')
       this.writableEnded = true
+      this.writableFinished = true
       this.onEnd?.()
       return this
     },
@@ -125,6 +135,22 @@ function jsonResponse(payload) {
     headers: { get: (name) => (name.toLowerCase() === 'content-type' ? 'application/json' : null) },
     json: async () => payload,
     text: async () => text,
+  }
+}
+
+function streamResponse(chunks) {
+  const encoder = new TextEncoder()
+  return {
+    ok: true,
+    status: 200,
+    headers: { get: (name) => (name.toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+    body: new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk))
+        controller.close()
+      },
+    }),
+    text: async () => '',
   }
 }
 
@@ -216,13 +242,18 @@ function createContext({ controller, stt = defaultStt }) {
  * @param {string[]} [options.replies] Model replies, consumed in order.
  * @param {string[]} [options.sessions]
  */
-function setup({ replies = [], sessions = ['s-1'], stt, versionChecker } = {}) {
+function setup({ replies = [], streams = [], sessions = ['s-1'], stt, versionChecker } = {}) {
   const { controller, prompts } = createController({ sessions })
   const calls = []
   const fetchImpl = async (url, init) => {
     const body = init?.body === undefined ? undefined : JSON.parse(init.body)
     calls.push({ url: String(url), init, body })
     if (String(url).endsWith('/chat/completions')) {
+      if (body?.stream === true) {
+        const chunks = streams.shift()
+        if (chunks === undefined) throw new Error('unexpected stream call')
+        return streamResponse(chunks)
+      }
       const content = replies.shift()
       if (content === undefined) throw new Error('unexpected model call')
       return jsonResponse({ choices: [{ message: { content } }] })
@@ -261,7 +292,7 @@ test('GET /version exposes the version-check payload', async () => {
   const versionChecker = {
     check: async ({ refresh }) => ({
       plugin: 'dsh-voice-companion',
-      current: '0.7.1',
+      current: '0.8.0',
       latest: '0.4.3',
       updateAvailable: true,
       homepage: 'https://example.test/voice-companion',
@@ -287,7 +318,7 @@ test('GET /health exposes providers, voices, key state and tracked tasks', async
   })
   assert.equal(response.status, 200)
   assert.equal(response.json.ok, true)
-  assert.equal(response.json.version, '0.7.1')
+  assert.equal(response.json.version, '0.8.0')
   assert.deepEqual(response.json.tts.voices, ['stella', 'tide'])
   assert.equal(response.json.tts.apiKeyConfigured, true)
   assert.deepEqual(response.json.asr.providers, ['sensevoice', 'parakeet'])

@@ -161,6 +161,7 @@ let turnPlan = { say: ['收到。', '我去清一下日志。'], task: null, kin
 let eventPlan = { events: [], cursor: 0 };
 let eventDelayMs = 0;
 let nextTurn = null;
+let nextStreamHold = null;
 let nextFinalAsr = null;
 const pendingSpeaks = new Map();
 const finalAudio = [];
@@ -176,6 +177,35 @@ function gate() {
   };
 }
 let speakCounter = 0;
+
+function streamTurn(reply, init, hold) {
+  const encoder = new TextEncoder();
+  const say = Array.isArray(reply.say) && reply.say.length ? reply.say : [reply.reply || '我在。'];
+  const voices = Array.isArray(reply.voices) ? reply.voices : say.map(() => 'tide');
+  const frames = say.map((text, index) => 'event: sentence\ndata: ' + JSON.stringify({ index, text, voiceId: voices[index], rate: 1 }) + '\n\n');
+  frames.push('event: done\ndata: ' + JSON.stringify({ reply: say.join(''), say, voices, task: reply.task || null, kind: reply.kind || 'chat' }) + '\n\n');
+  let closed = false;
+  const body = new ReadableStream({
+    async start(controller) {
+      const onAbort = () => {
+        closed = true;
+        try { controller.error(new DOMException('Aborted', 'AbortError')); } catch (_error) { /* already closed */ }
+      };
+      if (init.signal) {
+        if (init.signal.aborted) { onAbort(); return; }
+        init.signal.addEventListener('abort', onAbort, { once: true });
+      }
+      for (let index = 0; index < frames.length; index += 1) {
+        if (closed) return;
+        controller.enqueue(encoder.encode(frames[index]));
+        if (index === 0 && hold) await hold.wait();
+        else if (index > 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      if (!closed) controller.close();
+    },
+  });
+  return { ok: true, status: 200, headers: { get: () => 'text/event-stream' }, body, text: async () => '' };
+}
 
 async function fakeFetch(url, init = {}) {
   const bodyText = init.body ? JSON.parse(init.body) : null;
@@ -196,6 +226,14 @@ async function fakeFetch(url, init = {}) {
       voiceId: 'stella',
       cached: speakCounter > 3,
     });
+  }
+  if (String(url).includes('/turn/stream')) {
+    const pending = nextTurn;
+    nextTurn = null;
+    const reply = pending ? await pending(init.signal) : turnPlan;
+    const hold = nextStreamHold;
+    nextStreamHold = null;
+    return streamTurn(reply, init, hold);
   }
   if (String(url).includes('/turn')) {
     const pending = nextTurn;
@@ -354,19 +392,19 @@ check('script processor wired', typeof processorNode.onaudioprocess === 'functio
 feedSpeech(900, 0.3);   // speech
 feedSpeech(900, 0.001); // silence → endpoint
 await new Promise((r) => setTimeout(r, 400));
-check('/turn issued after endpoint', calls.some((c) => c.url.endsWith('/turn')), calls.slice(before).map((c) => c.url));
-const turnCall = calls.find((c) => c.url.endsWith('/turn'));
+check('/turn issued after endpoint', calls.some((c) => c.url.endsWith('/turn/stream')), calls.slice(before).map((c) => c.url));
+const turnCall = calls.find((c) => c.url.endsWith('/turn/stream'));
 check('/turn carries the recognised text', !!turnCall && /日志/.test(turnCall.body.utterance), turnCall && turnCall.body);
 const replySpeaks = calls.filter((c) => c.url.endsWith('/speak') && /收到|清一下/.test(c.body.text));
 check('reply sentences synthesised', replySpeaks.length === 2, replySpeaks.map((c) => c.body.text));
 check('reply sentences play in order', playback.slice(-2).map((source) => source.buffer.text).join('') === '收到。我去清一下日志。');
 
 group('conversation memory');
-const turnCallsBeforeSecond = calls.filter((c) => c.url.endsWith('/turn')).length;
+const turnCallsBeforeSecond = calls.filter((c) => c.url.endsWith('/turn/stream')).length;
 feedSpeech(900, 0.3);
 feedSpeech(900, 0.001);
 await new Promise((r) => setTimeout(r, 700));
-const turnCalls = calls.filter((c) => c.url.endsWith('/turn'));
+const turnCalls = calls.filter((c) => c.url.endsWith('/turn/stream'));
 check('a second utterance opens a second turn', turnCalls.length === turnCallsBeforeSecond + 1, turnCalls.length);
 const history = turnCalls.length > 0 ? turnCalls[turnCalls.length - 1].body.history : undefined;
 check(
@@ -378,6 +416,30 @@ check(
   'history carries the previous exchange',
   Array.isArray(history) && history[0]?.role === 'user' && /日志/.test(history[0]?.content || '') && history[1]?.role === 'assistant',
   history,
+);
+
+group('barge-in aborts the streaming turn and drops late sentences');
+const holdGate = gate();
+let heldSignal = null;
+nextStreamHold = holdGate;
+nextTurn = async (signal) => {
+  heldSignal = signal;
+  return { say: ['先说到一半。', '这句话不该被说出。'], task: null };
+};
+feedSpeech(900, 0.3);
+feedSpeech(660, 0.001);
+await holdGate.entered;
+await new Promise((r) => setTimeout(r, 40));
+check('stream reached the mid-reply hold', heldSignal !== null);
+feedSpeech(400, 0.3);
+await new Promise((r) => setTimeout(r, 150));
+check('barge-in aborts the in-flight turn signal', heldSignal !== null && heldSignal.aborted === true);
+holdGate.resolve();
+await new Promise((r) => setTimeout(r, 150));
+check(
+  'a sentence that had not arrived yet is never synthesised',
+  !calls.some((c) => c.url.endsWith('/speak') && c.body.text.includes('不该')),
+  calls.filter((c) => c.url.endsWith('/speak')).map((c) => c.body.text),
 );
 
 group('proactive event');
@@ -452,14 +514,14 @@ check('avatar reports call mode', window.__dshVoiceCompanion.mode() === 'call');
 modeButton().dispatch('click');
 check('button flips to 听写', modeButton().textContent === '听写', modeButton().textContent);
 check('avatar reports dictation mode', window.__dshVoiceCompanion.mode() === 'dictation');
-const turnsBefore = calls.filter((c) => c.url.endsWith('/turn')).length;
+const turnsBefore = calls.filter((c) => c.url.endsWith('/turn/stream')).length;
 feedSpeech(900, 0.3);
 feedSpeech(900, 0.001);
 await new Promise((r) => setTimeout(r, 400));
 check(
   'dictation does not open a chat turn',
-  calls.filter((c) => c.url.endsWith('/turn')).length === turnsBefore,
-  calls.filter((c) => c.url.endsWith('/turn')).length,
+  calls.filter((c) => c.url.endsWith('/turn/stream')).length === turnsBefore,
+  calls.filter((c) => c.url.endsWith('/turn/stream')).length,
 );
 const dictationBubble = findAll(body, (n) => hasClass(n, 'vc-bubble'))[0] || stub;
 check(
@@ -507,7 +569,7 @@ check('gear closes the drawer again', sheet.getAttribute('data-open') === '0', s
 group('hangup cancels /turn and redial isolates old replies and errors');
 const callUi = window.__dshVoiceCompanion;
 const speakCalls = () => calls.filter((entry) => entry.url.endsWith('/speak'));
-const countTurns = () => calls.filter((entry) => entry.url.endsWith('/turn')).length;
+const countTurns = () => calls.filter((entry) => entry.url.endsWith('/turn/stream')).length;
 const utter = () => { feedSpeech(900, 0.3); feedSpeech(660, 0.001); };
 for (const reject of [false, true]) {
   const oldTurn = gate();
@@ -535,7 +597,7 @@ for (const reject of [false, true]) {
   await callUi.say('检查历史。');
   utter();
   await flush();
-  const historyAfterRedial = calls.findLast((entry) => entry.url.endsWith('/turn'))?.body.history || [];
+  const historyAfterRedial = calls.findLast((entry) => entry.url.endsWith('/turn/stream'))?.body.history || [];
   check('late turn adds nothing to the next turn history', historyAfterRedial.at(-1)?.content === '新通话回复。' && !historyAfterRedial.some((entry) => /旧通话/.test(entry.content)));
   callUi.stop();
   await callUi.start();

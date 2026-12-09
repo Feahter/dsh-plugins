@@ -2267,6 +2267,27 @@ function createAvatar(options = {}) {
   voiceSection.appendChild(sheetActions);
   sheetCard.appendChild(voiceSection);
 
+  const dictationSection = element(doc, 'section', { class: 'vc-settings-group', 'aria-label': '听写' });
+  dictationSection.appendChild(element(doc, 'h3', { class: 'vc-settings-heading' }, '听写'));
+  const contextField = element(doc, 'div', { class: 'vc-field' });
+  const contextToggle = element(doc, 'button', {
+    class: 'vc-btn vc-context',
+    type: 'button',
+    'data-kind': 'quiet',
+    'data-on': options.contextCorrection === false ? '0' : '1',
+    title: '结合最近几轮对话，自动修正同音字、人名和产品名',
+  }, options.contextCorrection === false ? '上下文纠错 · 关' : '上下文纠错 · 开');
+  if (typeof contextToggle.addEventListener === 'function') {
+    contextToggle.addEventListener('click', () => {
+      const next = contextToggle.getAttribute('data-on') !== '1';
+      if (onAction) onAction('context-correction', next);
+    });
+  }
+  contextField.appendChild(contextToggle);
+  contextField.appendChild(element(doc, 'span', { class: 'vc-field-label' }, '按最近几轮对话修正同音字、人名、产品名'));
+  dictationSection.appendChild(contextField);
+  sheetCard.appendChild(dictationSection);
+
   const themeSection = element(doc, 'div', {
     class: 'vc-theme-section',
     'data-role': 'theme',
@@ -3498,6 +3519,15 @@ function createAvatar(options = {}) {
       return isCollapsed();
     },
     cycleCharacter,
+    setContextCorrection: (value) => {
+      const on = value !== false;
+      contextToggle.setAttribute('data-on', on ? '1' : '0');
+      contextToggle.textContent = on ? '上下文纠错 · 开' : '上下文纠错 · 关';
+      return on;
+    },
+    get contextCorrection() {
+      return contextToggle.getAttribute('data-on') === '1';
+    },
     setMode: (mode) => {
       const next = mode === 'dictation' ? 'dictation' : 'call';
       modeButton.setAttribute('data-mode', next);
@@ -4553,6 +4583,16 @@ function createAudioEngine(deps) {
   let prefetched = new Map();
   let bargeFrames = [];
 
+  let streamQueue = [];
+  let streamPending = new Map();
+  let streamDone = true;
+  let streamWake = null;
+  let streamAbort = null;
+  let streamSignal = null;
+  let streamBatch = -1;
+  let streamSeq = 0;
+  let streamPumping = false;
+
   function emit() {
     deps.onState && deps.onState({ ...state });
   }
@@ -4697,6 +4737,19 @@ function createAudioEngine(deps) {
     bargeFrames = [];
     playQueue = [];
     prefetched.clear();
+    if (streamAbort) {
+      try {
+        streamAbort.abort();
+      } catch (_error) {
+        /* already aborted */
+      }
+      streamAbort = null;
+    }
+    streamQueue = [];
+    streamPending.clear();
+    streamDone = true;
+    streamBatch = -1;
+    wakeStream();
     if (currentSource) {
       try {
         currentSource.stop();
@@ -4766,6 +4819,92 @@ function createAudioEngine(deps) {
     if (batch === playGeneration) finishPlayback();
   }
 
+
+  function wakeStream() {
+    const wake = streamWake;
+    streamWake = null;
+    if (typeof wake === 'function') wake();
+  }
+
+  /** @param {AbortSignal} [signal] */
+  function beginStream(signal) {
+    interrupt();
+    streamBatch = playGeneration;
+    streamQueue = [];
+    streamPending.clear();
+    streamDone = false;
+    streamSignal = signal || null;
+    streamAbort = new AbortController();
+  }
+
+  /** Start TTS for one queued sentence, at most two synthesis requests ahead. */
+  function ensureSpeech(entry) {
+    if (!entry || entry.kind !== 'sentence') return;
+    if (typeof entry.text !== 'string' || entry.text.trim() === '') return;
+    if (streamPending.has(entry.id)) return;
+    const signals = [];
+    if (streamSignal) signals.push(streamSignal);
+    if (streamAbort) signals.push(streamAbort.signal);
+    const signal = signals.length === 0 ? undefined : signals.length === 1 ? signals[0] : AbortSignal.any(signals);
+    streamPending.set(
+      entry.id,
+      Promise.resolve(deps.speakSentence(entry.text, entry.voiceId, { signal })).catch((error) => ({ error })),
+    );
+  }
+
+  /** @param {{ kind: 'clip' | 'sentence', text?: string, voiceId?: string, rate?: number, payload?: any }} item */
+  function pushStreamItem(item) {
+    if (disposed || !item || typeof item !== 'object') return;
+    if (streamBatch !== playGeneration || streamDone) return;
+    const entry = Object.assign({}, item, { id: (streamSeq += 1) });
+    streamQueue.push(entry);
+    if (state.phase !== 'speaking') setPhase('speaking');
+    wakeStream();
+    void pumpStream();
+  }
+
+  /** @param {AbortSignal} [signal] the turn that owned this stream */
+  function endStream(signal) {
+    if (signal && streamSignal && signal !== streamSignal) return;
+    if (streamBatch !== playGeneration) return;
+    streamDone = true;
+    wakeStream();
+    void pumpStream();
+  }
+
+  async function pumpStream() {
+    if (streamPumping) return;
+    streamPumping = true;
+    const batch = streamBatch;
+    try {
+      while (batch === playGeneration) {
+        if (streamQueue.length === 0) {
+          if (streamDone) break;
+          await new Promise((resolve) => {
+            streamWake = resolve;
+          });
+          continue;
+        }
+        ensureSpeech(streamQueue[0]);
+        ensureSpeech(streamQueue[1]);
+        const item = streamQueue.shift();
+        const payload = item.kind === 'clip' ? item.payload : await streamPending.get(item.id);
+        if (batch !== playGeneration) return;
+        if (item.kind !== 'clip') streamPending.delete(item.id);
+        if (!payload || payload.error || !payload.audioBase64) continue;
+        try {
+          await playOne(base64ToBytes(payload.audioBase64), item.rate, batch);
+        } catch (_error) {
+          /* decode failure: skip */
+        }
+      }
+      if (batch === playGeneration) finishPlayback();
+    } finally {
+      streamPumping = false;
+      if (streamBatch === playGeneration && streamQueue.length > 0) void pumpStream();
+    }
+  }
+
   function onFrame(frame) {
     if (!vad) return;
     const level = rms(frame);
@@ -4776,6 +4915,7 @@ function createAudioEngine(deps) {
       if (bargeFrames.length >= BARGE_FRAMES) {
         const replay = bargeFrames;
         interrupt();
+        if (typeof deps.onBargeIn === 'function') deps.onBargeIn();
         vad.reset({ calibrated: true });
         setPhase('listening');
         for (const recent of replay) pushVad(recent);
@@ -4959,6 +5099,9 @@ function createAudioEngine(deps) {
     stop,
     dispose,
     speak: playSentences,
+    beginStream,
+    pushStreamItem,
+    endStream,
     playClip,
     interrupt,
     setThinking: () => setPhase('thinking'),
@@ -4972,6 +5115,386 @@ function createAudioEngine(deps) {
       return { ...state.mic };
     },
   };
+}
+
+// ---- src/client/pinyin.js ----
+const PINYIN_TABLE = '一yi|丁ding|七qi|万wan|丈zhang|三san|上shang|下xia|丌ji|不bu|与yu|丐gai|丑chou|专zhuan|且qie|丕pi|世shi|丘qiu|丙bing|业ye|丛cong|东dong|丝si|丞cheng|丢diu|两liang|严yan|丧sang|丨gun|个ge|丫ya|丬qiang|中zhong|丰feng|串chuan|临lin|丶zhu|丸wan|丹dan|为wei|主zhu|丽li|举ju|丿pie|乃nai|久jiu|乇tuo|么me|义yi|之zhi|乌wu|乍zha|乎hu|乏fa|乐le|乒ping|乓pang|乔qiao|乖guai|乘cheng|乙yi|乜mie|九jiu|乞qi|也ye|习xi|乡xiang|书shu|乩ji|买mai|乱luan|乳ru|乾qian|了le|予yu|争zheng|事shi|二er|亍chu|于yu|亏kui|云yun|互hu|亓qi|五wu|井jing|亘gen|亚ya|些xie|亟ji|亠tou|亡wang|亢kang|交jiao|亥hai|亦yi|产chan|亨heng|亩mu|享xiang|京jing|亭ting|亮liang|亲qin|亳bo|亵xie|人ren|亻ren|亿yi|什shen|仁ren|仂le|仃ding|仄ze|仅jin|仆pu|仇chou|仉zhang|今jin|介jie|仍reng|从cong|仑lun|仓cang|仔zai|仕shi|他ta|仗zhang|付fu|仙xian|仝tong|仞ren|仟qian|仡ge|代dai|令ling|以yi|仨sa|仪yi|仫mu|们men|仰yang|仲zhong|仳pi|仵wu|件jian|价jia|任ren|份fen|仿fang|企qi|伉kang|伊yi|伍wu|伎ji|伏fu|伐fa|休xiu|众zhong|优you|伙huo|会hui|伛yu|伞san|伟wei|传chuan|伢ya|伤shang|伥chang|伦lun|伧cang|伪wei|伫zhu|伯bo|估gu|伲ni|伴ban|伶ling|伸shen|伺ci|似shi|伽ga|佃dian|但dan|位wei|低di|住zhu|佐zuo|佑you|体ti|何he|佗tuo|佘she|余yu|佚yi|佛fu|作zuo|佝gou|佞ning|佟tong|你ni|佣yong|佤wa|佥qian|佧ka|佩pei|佬lao|佯yang|佰bai|佳jia|佴er|佶ji|佻tiao|佼jiao|佾yi|使shi|侃kan|侄zhi|侈chi|侉kua|例li|侍shi|侏zhu|侑you|侔mou|侗dong|供gong|依yi|侠xia|侣lv|侥jiao|侦zhen|侧ce|侨qiao|侩kuai|侪chai|侬nong|侮wu|侯hou|侵qin|便bian|促cu|俄e|俅qiu|俊jun|俎zu|俏qiao|俐li|俑yong|俗su|俘fu|俚li|俜ping|保bao|俞yu|俟qi|信xin|俣yu|俦chou|俨yan|俩lia|俪li|俭jian|修xiu|俯fu|俱ju|俳pai|俸feng|俺an|俾bi|倌guan|倍bei|倏shu|倒dao|倔jue|倘tang|候hou|倚yi|倜ti|借jie|倡chang|倥kong|倦juan|倨ju|倩qian|倪ni|倬zhuo|倭wo|倮luo|债zhai|值zhi|倾qing|偃yan|假jia|偈ji|偌ruo|偎wei|偏pian|偕xie|做zuo|停ting|健jian|偬zong|偶ou|偷tou|偻lou|偾fen|偿chang|傀gui|傅fu|傈li|傍bang|傣dai|傥tang|傧bin|储chu|傩nuo|催cui|傲ao|傺chi|傻sha|像xiang|僖xi|僚liao|僦jiu|僧seng|僬jiao|僭jian|僮tong|僳su|僵jiang|僻pi|儆jing|儇xuan|儋dan|儒ru|儡lei|儿er|兀wu|允yun|元yuan|兄xiong|充chong|兆zhao|先xian|光guang|克ke|免mian|兑dui|兔tu|兕si|兖yan|党dang|兜dou|兢jing|入ru|全quan|八ba|公gong|六liu|兮xi|兰lan|共gong|关guan|兴xing|兵bing|其qi|具ju|典dian|兹zi|养yang|兼jian|兽shou|冀ji|冁chan|冂jiong|内nei|冈gang|冉ran|册ce|再zai|冒mao|冕mian|冖mi|冗rong|写xie|军jun|农nong|冠guan|冢zhong|冤yuan|冥ming|冫bing|冬dong|冯feng|冰bing|冱hu|冲chong|决jue|况kuang|冶ye|冷leng|冻dong|冼xian|冽lie|净jing|凄qi|准zhun|凇song|凉liang|凋diao|凌ling|减jian|凑cou|凛lin|凝ning|几ji|凡fan|凤feng|凫fu|凭ping|凯kai|凰huang|凳deng|凵qian|凶xiong|凸tu|凹ao|出chu|击ji|凼dang|函han|凿zao|刀dao|刁diao|刂dao|刃ren|分fen|切qie|刈yi|刊kan|刍chu|刎wen|刑xing|划hua|刖yue|列lie|刘liu|则ze|刚gang|创chuang|初chu|删shan|判pan|刨pao|利li|别bie|刭jing|刮gua|到dao|刳ku|制zhi|刷shua|券quan|刹sha|刺ci|刻ke|刽gui|刿gui|剀kai|剁duo|剂ji|剃ti|削xue|剌la|前qian|剐gua|剑jian|剔ti|剖pou|剜wan|剞ji|剡shan|剥bo|剧ju|剩sheng|剪jian|副fu|割ge|剽piao|剿jiao|劁qiao|劂jue|劈pi|劐huo|劓yi|力li|劝quan|办ban|功gong|加jia|务wu|劢mai|劣lie|动dong|助zhu|努nu|劫jie|劬qu|劭shao|励li|劲jin|劳lao|劾he|势shi|勃bo|勇yong|勉mian|勋xun|勐meng|勒lei|勖xu|勘kan|募mu|勤qin|勰xie|勹bao|勺shao|勾gou|勿wu|匀yun|包bao|匆cong|匈xiong|匍pu|匏pao|匐fu|匕bi|化hua|北bei|匙shi|匚fang|匝za|匠jiang|匡kuang|匣xia|匦gui|匪fei|匮kui|匹pi|区qu|医yi|匾bian|匿ni|十shi|千qian|卅sa|升sheng|午wu|卉hui|半ban|华hua|协xie|卑bei|卒zu|卓zhuo|单dan|卖mai|南nan|博bo|卜bo|卞bian|卟bu|占zhan|卡ka|卢lu|卣you|卤lu|卦gua|卧wo|卩jie|卫wei|卮zhi|卯mao|印yin|危wei|即ji|却que|卵luan|卷juan|卸xie|卺jin|卿qing|厂chang|厄e|厅ting|历li|厉li|压ya|厌yan|厍she|厕ce|厘li|厚hou|厝cuo|原yuan|厢xiang|厣yan|厥jue|厦sha|厨chu|厩jiu|厮si|厶si|去qu|县xian|叁san|参can|又you|叉cha|及ji|友you|双shuang|反fan|发fa|叔shu|取qu|受shou|变bian|叙xu|叛pan|叟sou|叠die|口kou|古gu|句ju|另ling|叨dao|叩kou|只zhi|叫jiao|召zhao|叭ba|叮ding|可ke|台tai|叱chi|史shi|右you|叵po|叶ye|号hao|司si|叹tan|叻le|叼diao|叽ji|吁xu|吃chi|各ge|吆yao|合he|吉ji|吊diao|同tong|名ming|后hou|吏li|吐tu|向xiang|吒zha|吓xia|吕lv|吖ya|吗ma|君jun|吝lin|吞tun|吟yin|吠fei|吡bi|吣qin|否fou|吧ba|吨dun|吩fen|含han|听ting|吭keng|吮shun|启qi|吱zhi|吲yin|吴wu|吵chao|吸xi|吹chui|吻wen|吼hou|吾wu|呀ya|呃e|呆dai|呈cheng|告gao|呋fu|呐na|呒wu|呓yi|呔dai|呕ou|呖li|呗bei|员yuan|呙guo|呛qiang|呜wu|呢ne|呤ling|呦you|周zhou|呱gu|呲ci|味wei|呵he|呶nao|呷ga|呸pei|呻shen|呼hu|命ming|咀ju|咂za|咄duo|咆pao|咋za|和he|咎jiu|咏yong|咐fu|咒zhou|咔ka|咕gu|咖ka|咙long|咚dong|咛ning|咝si|咣guang|咤zha|咦yi|咧lie|咨zi|咩mie|咪mi|咫zhi|咬yao|咭ji|咯ge|咱zan|咳ke|咴hui|咸xian|咻xiu|咽yan|咿yi|哀ai|品pin|哂shen|哄hong|哆duo|哇wa|哈ha|哉zai|哌pai|响xiang|哎ai|哏gen|哐kuang|哑ya|哒da|哓xiao|哔bi|哕hui|哗hua|哙kuai|哚duo|哜ji|哝nong|哞mou|哟yo|哥ge|哦o|哧chi|哨shao|哩li|哪na|哭ku|哮xiao|哲zhe|哳zha|哺bu|哼heng|哽geng|哿ge|唁yan|唆suo|唇chun|唉ai|唏xi|唐tang|唑zuo|唔wu|唛ma|唠lao|唢suo|唣zao|唤huan|唧ji|唪feng|唬hu|售shou|唯wei|唰shua|唱chang|唳li|唷yo|唼sha|唾tuo|唿hu|啁zhao|啃ken|啄zhuo|商shang|啉lin|啊a|啐cui|啕tao|啖dan|啜chuai|啡fei|啤pi|啥sha|啦la|啧ze|啪pa|啬se|啭zhuan|啮nie|啵bo|啶ding|啷lang|啸xiao|啻chi|啼ti|啾jiu|喀ka|喁yong|喂wei|喃nan|善shan|喇la|喈jie|喉hou|喊han|喋die|喏nuo|喑yin|喔o|喘chuan|喙hui|喜xi|喝he|喟kui|喧xuan|喱li|喳zha|喵miao|喷pen|喹kui|喻yu|喽lou|喾ku|嗄a|嗅xiu|嗉su|嗌ai|嗍suo|嗑ke|嗒da|嗓sang|嗔chen|嗖sou|嗜shi|嗝ge|嗟jie|嗡weng|嗣si|嗤chi|嗥hao|嗦suo|嗨hai|嗪qin|嗫nie|嗬he|嗯n|嗲die|嗳ai|嗵tong|嗷ao|嗽sou|嗾sou|嘀di|嘁qi|嘈cao|嘉jia|嘌piao|嘎ga|嘏gu|嘘xu|嘛ma|嘞lei|嘟du|嘣beng|嘤ying|嘧mi|嘬chuai|嘭peng|嘱zhu|嘲chao|嘴zui|嘶si|嘹liao|嘻xi|嘿hei|噌ceng|噍jiao|噎ye|噔deng|噗pu|噘jue|噙qin|噜lu|噢o|噤jin|器qi|噩e|噪zao|噫yi|噬shi|噱jue|噶ga|噻sai|噼pi|嚅ru|嚆hao|嚎hao|嚏ti|嚓ca|嚣xiao|嚯huo|嚷rang|嚼jue|囊nang|囔nang|囗wei|囚qiu|四si|囝jian|回hui|囟xin|因yin|囡nan|团tuan|囤dun|囫hu|园yuan|困kun|囱cong|围wei|囵lun|囹ling|固gu|国guo|图tu|囿you|圃pu|圄yu|圆yuan|圈quan|圉yu|圊qing|圜huan|土tu|圣sheng|在zai|圩wei|圪ge|圬wu|圭gui|圮pi|圯yi|地di|圳zhen|圹kuang|场chang|圻qi|圾ji|址zhi|坂ban|均jun|坊fang|坌ben|坍tan|坎kan|坏huai|坐zuo|坑keng|块kuai|坚jian|坛tan|坜li|坝ba|坞wu|坟fen|坠zhui|坡po|坤kun|坦tan|坨tuo|坩gan|坪ping|坫dian|坭ni|坯pi|坳ao|坶mu|坷ke|坻chi|坼che|垂chui|垃la|垄long|垅long|垆lu|型xing|垌dong|垒lei|垓gai|垛duo|垠yin|垡fa|垢gou|垣yuan|垤die|垦ken|垧shang|垩e|垫dian|垭ya|垮kua|垲kai|垴nao|垸yuan|埂geng|埃ai|埋mai|城cheng|埏shan|埒lie|埔pu|埕cheng|埘shi|埙xun|埚guo|埝nian|域yu|埠bu|埤pi|埭dai|埯an|埴zhi|埸yi|培pei|基ji|埽sao|堀ku|堂tang|堆dui|堇jin|堋peng|堍tu|堑qian|堕duo|堙yin|堞die|堠hou|堡bao|堤di|堪kan|堰yan|堵du|塄leng|塌ta|塍cheng|塑su|塔ta|塘tang|塞sai|塥ge|填tian|塬yuan|塾shu|墀chi|墁man|境jing|墅shu|墉yong|墒shang|墓mu|墙qiang|墚liang|增zeng|墟xu|墨mo|墩dun|墼ji|壁bi|壅yong|壑he|壕hao|壤rang|士shi|壬ren|壮zhuang|声sheng|壳ke|壶hu|壹yi|夂zhi|处chu|备bei|复fu|夏xia|夔kui|夕xi|外wai|夙su|多duo|夜ye|够gou|夤yin|夥huo|大da|天tian|太tai|夫fu|夭yao|央yang|夯hang|失shi|头tou|夷yi|夸kua|夹jia|夺duo|夼kuang|奁lian|奂huan|奄yan|奇qi|奈nai|奉feng|奋fen|奎kui|奏zou|契qi|奔ben|奕yi|奖jiang|套tao|奘zang|奚xi|奠dian|奢she|奥ao|女nv|奴nu|奶nai|奸jian|她ta|好hao|妁shuo|如ru|妃fei|妄wang|妆zhuang|妇fu|妈ma|妊ren|妍yan|妒du|妓ji|妖yao|妗jin|妙miao|妞niu|妣bi|妤yu|妥tuo|妨fang|妩wu|妪yu|妫gui|妮ni|妯zhou|妲da|妹mei|妻qi|妾qie|姆mu|姊zi|始shi|姐jie|姑gu|姒si|姓xing|委wei|姗shan|姘pin|姚yao|姜jiang|姝shu|姣jiao|姥lao|姨yi|姬ji|姹cha|姻yin|姿zi|威wei|娃wa|娄lou|娅ya|娆rao|娇jiao|娈luan|娉ping|娌li|娑suo|娓wei|娘niang|娜na|娟juan|娠shen|娣di|娥e|娩mian|娱yu|娲wa|娴xian|娶qu|娼chang|婀e|婆po|婉wan|婊biao|婕jie|婚hun|婢bi|婧jing|婪lan|婴ying|婵chan|婶shen|婷ting|婺wu|婿xu|媒mei|媚mei|媛yuan|媪ao|媲pi|媳xi|媵ying|媸chi|媾gou|嫁jia|嫂sao|嫉ji|嫌xian|嫒ai|嫔pin|嫖piao|嫘lei|嫜zhang|嫠li|嫡di|嫣yan|嫦chang|嫩nen|嫫mo|嫱qiang|嬉xi|嬖bi|嬗shan|嬲niao|嬴ying|嬷ma|孀shuang|子zi|孑jie|孓jue|孔kong|孕yun|字zi|存cun|孙sun|孚fu|孛bei|孜zi|孝xiao|孟meng|孢bao|季ji|孤gu|孥nu|学xue|孩hai|孪luan|孬nao|孰shu|孱can|孳zi|孵fu|孺ru|孽nie|宀mian|宁ning|它ta|宄gui|宅zhai|宇yu|守shou|安an|宋song|完wan|宏hong|宓mi|宕dang|宗zong|官guan|宙zhou|定ding|宛wan|宜yi|宝bao|实shi|宠chong|审shen|客ke|宣xuan|室shi|宥you|宦huan|宪xian|宫gong|宰zai|害hai|宴yan|宵xiao|家jia|宸chen|容rong|宽kuan|宾bin|宿su|寂ji|寄ji|寅yin|密mi|寇kou|富fu|寐mei|寒han|寓yu|寝qin|寞mo|察cha|寡gua|寤wu|寥liao|寨zhai|寮liao|寰huan|寸cun|对dui|寺si|寻xun|导dao|寿shou|封feng|射she|将jiang|尉wei|尊zun|小xiao|少shao|尔er|尕ga|尖jian|尘chen|尚shang|尜ga|尝chang|尢you|尤you|尥liao|尧yao|尬ga|就jiu|尴gan|尸shi|尹yin|尺chi|尻kao|尼ni|尽jin|尾wei|尿niao|局ju|屁pi|层ceng|居ju|屈qu|屉ti|届jie|屋wu|屎shi|屏ping|屐ji|屑xie|展zhan|屙e|属shu|屠tu|屡lv|屣xi|履lv|屦ju|屮che|屯tun|山shan|屹yi|屺qi|屿yu|岁sui|岂qi|岈ya|岌ji|岍qian|岐qi|岑cen|岔cha|岖qu|岗gang|岘xian|岙ao|岚lan|岛dao|岜ba|岢ke|岣gou|岩yan|岫xiu|岬jia|岭ling|岱dai|岳yue|岵hu|岷min|岸an|岽dong|岿kui|峁mao|峄yi|峋xun|峒dong|峙zhi|峡xia|峤jiao|峥zheng|峦luan|峨e|峪yu|峭qiao|峰feng|峻jun|崂lao|崃lai|崆kong|崇chong|崎qi|崔cui|崖ya|崛jue|崞guo|崤xiao|崦yan|崧song|崩beng|崭zhan|崮gu|崴wai|崽zai|崾yao|嵇ji|嵊sheng|嵋mei|嵌qian|嵘rong|嵛yu|嵝lou|嵩song|嵫zi|嵬wei|嵯cuo|嵴ji|嶂zhang|嶙lin|嶝deng|嶷yi|巅dian|巍wei|巛chuan|川chuan|州zhou|巡xun|巢chao|工gong|左zuo|巧qiao|巨ju|巩gong|巫wu|差cha|巯qiu|己ji|已yi|巳si|巴ba|巷xiang|巽xun|巾jin|币bi|市shi|布bu|帅shuai|帆fan|师shi|希xi|帏wei|帐zhang|帑tang|帔pei|帕pa|帖tie|帘lian|帙zhi|帚zhou|帛bo|帜zhi|帝di|带dai|帧zhen|席xi|帮bang|帱chou|帷wei|常chang|帻ze|帼guo|帽mao|幂mi|幄wo|幅fu|幌huang|幔man|幕mu|幛zhang|幞fu|幡fan|幢chuang|干gan|平ping|年nian|并bing|幸xing|幺yao|幻huan|幼you|幽you|广guang|庀pi|庄zhuang|庆qing|庇bi|床chuang|庋gui|序xu|庐lu|庑wu|库ku|应ying|底di|庖pao|店dian|庙miao|庚geng|府fu|庞pang|废fei|庠xiang|庥xiu|度du|座zuo|庭ting|庳bi|庵an|庶shu|康kang|庸yong|庹tuo|庾yu|廉lian|廊lang|廑jin|廒ao|廓kuo|廖liao|廛chan|廨xie|廪lin|廴yin|延yan|廷ting|建jian|廾gong|廿nian|开kai|弁bian|异yi|弃qi|弄nong|弈yi|弊bi|弋yi|式shi|弑shi|弓gong|引yin|弗fu|弘hong|弛chi|弟di|张zhang|弥mi|弦xian|弧hu|弩nu|弪jing|弭mi|弯wan|弱ruo|弹dan|强qiang|弼bi|彀gou|彐ji|归gui|当dang|录lu|彖tuan|彗hui|彘zhi|彝yi|彡shan|形xing|彤tong|彦yan|彩cai|彪biao|彬bin|彭peng|彰zhang|影ying|彳chi|彷pang|役yi|彻che|彼bi|往wang|征zheng|徂cu|径jing|待dai|徇xun|很hen|徉yang|徊huai|律lv|後hou|徐xu|徒tu|徕lai|得de|徘pai|徙xi|徜chang|御yu|徨huang|循xun|徭yao|微wei|徵zheng|德de|徼jiao|徽hui|心xin|忄xin|必bi|忆yi|忉dao|忌ji|忍ren|忏chan|忐tan|忑te|忒te|忖cun|志zhi|忘wang|忙mang|忝tian|忠zhong|忡chong|忤wu|忧you|忪song|快kuai|忭bian|忮zhi|忱chen|念nian|忸niu|忻xin|忽hu|忾kai|忿fen|怀huai|态tai|怂song|怃wu|怄ou|怅chang|怆chuang|怊chao|怍zuo|怎zen|怏yang|怒nu|怔zheng|怕pa|怖bu|怙hu|怛da|怜lian|思si|怠dai|怡yi|急ji|怦peng|性xing|怨yuan|怩ni|怪guai|怫fu|怯qie|怵chu|总zong|怼dui|怿yi|恁nen|恂xun|恃shi|恋lian|恍huang|恐kong|恒heng|恕shu|恙yang|恚hui|恝jia|恢hui|恣zi|恤xu|恧nv|恨hen|恩en|恪ke|恫dong|恬tian|恭gong|息xi|恰qia|恳ken|恶e|恸tong|恹yan|恺kai|恻ce|恼nao|恽yun|恿yong|悃kun|悄qiao|悉xi|悌ti|悍han|悒yi|悔hui|悖bei|悚song|悛quan|悝kui|悟wu|悠you|患huan|悦yue|您nin|悫que|悬xuan|悭qian|悯min|悱fei|悲bei|悴cui|悸ji|悻xing|悼dao|情qing|惆chou|惊jing|惋wan|惑huo|惕ti|惘wang|惚hu|惜xi|惝chang|惟wei|惠hui|惦dian|惧ju|惨can|惩cheng|惫bei|惬qie|惭can|惮dan|惯guan|惰duo|想xiang|惴zhui|惶huang|惹re|惺xing|愀qiao|愁chou|愆qian|愈yu|愉yu|愍min|愎bi|意yi|愕e|愚yu|感gan|愠yun|愣leng|愤fen|愦kui|愧kui|愫su|愿yuan|慈ci|慊qian|慌huang|慎shen|慑she|慕mu|慝te|慢man|慧hui|慨kai|慰wei|慵yong|慷kang|憋bie|憎zeng|憔qiao|憝dui|憧chong|憨han|憩qi|憬jing|憷chu|憾han|懂dong|懈xie|懊ao|懋mao|懑men|懒lan|懔lin|懦nuo|懵meng|懿yi|戆gang|戈ge|戊wu|戋jian|戌xu|戍shu|戎rong|戏xi|成cheng|我wo|戒jie|戕qiang|或huo|戗qiang|战zhan|戚qi|戛jia|戟ji|戡kan|戢ji|戤gai|戥deng|截jie|戬jian|戮lu|戳chuo|戴dai|户hu|戽hu|戾li|房fang|所suo|扁bian|扃jiong|扇shan|扈hu|扉fei|手shou|扌shou|才cai|扎zha|扑pu|扒ba|打da|扔reng|托tuo|扛kang|扣kou|扦qian|执zhi|扩kuo|扪men|扫sao|扬yang|扭niu|扮ban|扯che|扰rao|扳ban|扶fu|批pi|扼e|找zhao|承cheng|技ji|抄chao|抉jue|把ba|抑yi|抒shu|抓zhua|投tou|抖dou|抗kang|折zhe|抚fu|抛pao|抟tuan|抠kou|抡lun|抢qiang|护hu|报bao|抨peng|披pi|抬tai|抱bao|抵di|抹mo|抻chen|押ya|抽chou|抿min|拂fu|拄zhu|担dan|拆chai|拇mu|拈nian|拉la|拊fu|拌ban|拍pai|拎lin|拐guai|拒ju|拓tuo|拔ba|拖tuo|拗ao|拘ju|拙zhuo|拚pan|招zhao|拜bai|拟ni|拢long|拣jian|拥yong|拦lan|拧ning|拨bo|择ze|括kuo|拭shi|拮jie|拯zheng|拱gong|拳quan|拴shuan|拶za|拷kao|拼pin|拽zhuai|拾shi|拿na|持chi|挂gua|指zhi|挈qie|按an|挎kua|挑tiao|挖wa|挚zhi|挛luan|挝wo|挞ta|挟xie|挠nao|挡dang|挢jiao|挣zheng|挤ji|挥hui|挨ai|挪nuo|挫cuo|振zhen|挲sa|挹yi|挺ting|挽wan|捂wu|捃jun|捅tong|捆kun|捉zhuo|捋lv|捌ba|捍han|捎shao|捏nie|捐juan|捕bu|捞lao|损sun|捡jian|换huan|捣dao|捧peng|捩lie|捭bai|据ju|捱ai|捶chui|捷jie|捺na|捻nian|掀xian|掂dian|掇duo|授shou|掉diao|掊pou|掌zhang|掎ji|掏tao|掐qia|排pai|掖ye|掘jue|掠lve|探tan|掣che|接jie|控kong|推tui|掩yan|措cuo|掬ju|掭tian|掮qian|掰bai|掳lu|掴guai|掷zhi|掸dan|掺can|掼guan|掾yuan|揄yu|揆kui|揉rou|揍zou|揎xuan|描miao|提ti|插cha|揖yi|揞an|揠ya|握wo|揣chuai|揩kai|揪jiu|揭jie|揲die|援yuan|揶ye|揸zha|揽lan|揿qin|搀chan|搁ge|搂lou|搅jiao|搋chuai|搌zhan|搏bo|搐chu|搓cuo|搔sao|搛jian|搜sou|搞gao|搠shuo|搡sang|搦nuo|搪tang|搬ban|搭da|搴qian|携xie|搽cha|搿ge|摁en|摄she|摅shu|摆bai|摇yao|摈bin|摊tan|摒bing|摔shuai|摘zhai|摞luo|摧cui|摩mo|摭zhi|摸mo|摹mo|摺zhe|撂liao|撄ying|撅jue|撇pie|撑cheng|撒sa|撕si|撖han|撙zun|撞zhuang|撤che|撩liao|撬qiao|播bo|撮cuo|撰zhuan|撵nian|撷xie|撸lu|撺cuan|撼han|擀gan|擂lei|擅shan|操cao|擎qing|擐huan|擒qin|擗pi|擘bai|擞sou|擢zhuo|擤xing|擦ca|攀pan|攉huo|攒zan|攘rang|攥zuan|攫jue|攮nang|支zhi|攴pu|攵pu|收shou|攸you|改gai|攻gong|放fang|政zheng|故gu|效xiao|敉mi|敌di|敏min|救jiu|敕chi|敖ao|教jiao|敛lian|敝bi|敞chang|敢gan|散san|敦dun|敫jiao|敬jing|数shu|敲qiao|整zheng|敷fu|文wen|斋zhai|斌bin|斐fei|斑ban|斓lan|斗dou|料liao|斛hu|斜xie|斟zhen|斡wo|斤jin|斥chi|斧fu|斩zhan|斫zhuo|断duan|斯si|新xin|方fang|於yu|施shi|旁pang|旃zhan|旄mao|旅lv|旆pei|旋xuan|旌jing|旎ni|族zu|旒liu|旖yi|旗qi|无wu|既ji|日ri|旦dan|旧jiu|旨zhi|早zao|旬xun|旭xu|旮ga|旯la|旰gan|旱han|时shi|旷kuang|旺wang|昀yun|昂ang|昃ze|昆kun|昊hao|昌chang|明ming|昏hun|易yi|昔xi|昕xin|昙tan|昝zan|星xing|映ying|春chun|昧mei|昨zuo|昭zhao|是shi|昱yu|昴mao|昵ni|昶chang|昼zhou|显xian|晁chao|晃huang|晋jin|晌shang|晏yan|晒shai|晓xiao|晔ye|晕yun|晖hui|晗han|晚wan|晟cheng|晡bu|晤wu|晦hui|晨chen|普pu|景jing|晰xi|晴qing|晶jing|晷gui|智zhi|晾liang|暂zan|暄xuan|暇xia|暌kui|暑shu|暖nuan|暗an|暝ming|暧ai|暨ji|暮mu|暴bao|暹xian|暾tun|曙shu|曛xun|曜yao|曝pu|曦xi|曩nang|曰yue|曲qu|曳ye|更geng|曷he|曹cao|曼man|曾ceng|替ti|最zui|月yue|有you|朊ruan|朋peng|服fu|朐qu|朔shuo|朕zhen|朗lang|望wang|朝chao|期qi|朦meng|木mu|未wei|末mo|本ben|札zha|术shu|朱zhu|朴pu|朵duo|机ji|朽xiu|杀sha|杂za|权quan|杆gan|杈cha|杉shan|杌wu|李li|杏xing|材cai|村cun|杓biao|杖zhang|杜du|杞qi|束shu|杠gang|条tiao|来lai|杨yang|杩ma|杪miao|杭hang|杯bei|杰jie|杲gao|杳yao|杵chu|杷pa|杼zhu|松song|板ban|极ji|构gou|枇pi|枉wang|枋fang|析xi|枕zhen|林lin|枘rui|枚mei|果guo|枝zhi|枞cong|枢shu|枣zao|枥li|枧jian|枨cheng|枪qiang|枫feng|枭xiao|枯ku|枰ping|枳zhi|枵xiao|架jia|枷jia|枸gou|柁duo|柃ling|柄bing|柏bai|某mou|柑gan|柒qi|染ran|柔rou|柘zhe|柙xia|柚you|柜gui|柝tuo|柞zha|柠ning|柢di|查cha|柩jiu|柬jian|柯ke|柰nai|柱zhu|柳liu|柴chai|柽cheng|柿shi|栀zhi|栅zha|标biao|栈zhan|栉zhi|栊long|栋dong|栌lu|栎li|栏lan|树shu|栓shuan|栖qi|栗li|栝gua|校xiao|栩xu|株zhu|栲kao|栳lao|样yang|核he|根gen|格ge|栽zai|栾luan|桀jie|桁heng|桂gui|桃tao|桄guang|桅wei|框kuang|案an|桉an|桊juan|桌zhuo|桎zhi|桐tong|桑sang|桓huan|桔ju|桕jiu|桠ya|桡rao|桢zhen|档dang|桤qi|桥qiao|桦hua|桧gui|桨jiang|桩zhuang|桫suo|桴fu|桶tong|桷jue|梁liang|梃ting|梅mei|梆bang|梏gu|梓zi|梗geng|梢shao|梦meng|梧wu|梨li|梭suo|梯ti|械xie|梳shu|梵fan|检jian|棂ling|棉mian|棋qi|棍gun|棒bang|棕zong|棘ji|棚peng|棠tang|棣di|森sen|棰chui|棱leng|棵ke|棹zhao|棺guan|棼fen|椁guo|椅yi|椋liang|植zhi|椎chui|椐ju|椒jiao|椟du|椠qian|椤luo|椭tuo|椰ye|椴duan|椹shen|椽chuan|椿chun|楂zha|楔xie|楗jian|楚chu|楝lian|楞leng|楠nan|楣mei|楦xuan|楫ji|楮chu|楱zou|楷kai|楸qiu|楹ying|楼lou|榀pin|概gai|榄lan|榆yu|榇chen|榈lv|榉ju|榍xie|榔lang|榕rong|榘ju|榛zhen|榜bang|榧fei|榨zha|榫sun|榭xie|榱cui|榴liu|榷que|榻ta|槁gao|槊shuo|槌chui|槎cha|槐huai|槔gao|槛kan|槟bin|槠zhu|槭qi|槲hu|槽cao|槿jin|樊fan|樗chu|樘tang|樟zhang|模mo|樨xi|横heng|樯qiang|樱ying|樵qiao|樽zun|樾yue|橄gan|橇qiao|橐tuo|橘ju|橙cheng|橛jue|橡xiang|橥zhu|橱chu|橹lu|橼yuan|檀tan|檄xi|檎qin|檐yan|檑lei|檗bo|檠qing|檩lin|檫cha|檬meng|欠qian|次ci|欢huan|欣xin|欤yu|欧ou|欲yu|欷xi|欹yi|欺qi|款kuan|歃sha|歆xin|歇xie|歉qian|歌ge|歙she|止zhi|正zheng|此ci|步bu|武wu|歧qi|歪wai|歹dai|死si|歼jian|殁mo|殂cu|殃yang|殄tian|殆dai|殇shang|殉xun|殊shu|残can|殍piao|殒yun|殓lian|殖zhi|殚dan|殛ji|殡bin|殪yi|殳shu|殴ou|段duan|殷yin|殿dian|毁hui|毂gu|毅yi|毋wu|母mu|每mei|毒du|毓yu|比bi|毕bi|毖bi|毗pi|毙bi|毛mao|毡zhan|毪mu|毫hao|毯tan|毳cui|毵san|毹shu|毽jian|氅chang|氆pu|氇lu|氍qu|氏shi|氐di|民min|氓mang|气qi|氕pie|氖nai|氘dao|氙xian|氚chuan|氛fen|氟fu|氡dong|氢qing|氤yin|氦hai|氧yang|氨an|氩ya|氪ke|氮dan|氯lv|氰qing|氲yun|水shui|氵shui|永yong|氽tun|汀ting|汁zhi|求qiu|汆cuan|汇hui|汉han|汊cha|汐xi|汔qi|汕shan|汗han|汛xun|汜si|汝ru|汞gong|江jiang|池chi|污wu|汤tang|汨mi|汩gu|汪wang|汰tai|汲ji|汴bian|汶wen|汹xiong|汽qi|汾fen|沁qin|沂yi|沃wo|沅yuan|沆hang|沈shen|沉chen|沌dun|沏qi|沐mu|沓da|沔mian|沙sha|沛pei|沟gou|没mei|沣feng|沤ou|沥li|沦lun|沧cang|沩wei|沪hu|沫mo|沭shu|沮ju|沱tuo|沲tuo|河he|沸fei|油you|治zhi|沼zhao|沽gu|沾zhan|沿yan|泄xie|泅qiu|泉quan|泊po|泌mi|泐le|泓hong|泔gan|法fa|泖mao|泗si|泛fan|泞ning|泠ling|泡pao|波bo|泣qi|泥ni|注zhu|泪lei|泫xuan|泮pan|泯min|泰tai|泱yang|泳yong|泵beng|泶xue|泷long|泸lu|泺luo|泻xie|泼po|泽ze|泾jing|洁jie|洄hui|洇yin|洋yang|洌lie|洎ji|洒sa|洗xi|洙zhu|洚jiang|洛luo|洞dong|津jin|洧wei|洪hong|洫xu|洮tao|洱er|洲zhou|洳ru|洵xun|洹huan|活huo|洼wa|洽qia|派pai|流liu|浃jia|浅qian|浆jiang|浇jiao|浈zhen|浊zhuo|测ce|浍hui|济ji|浏liu|浑hun|浒hu|浓nong|浔xun|浙zhe|浚jun|浜bang|浞zhuo|浠xi|浣huan|浦pu|浩hao|浪lang|浮fu|浯wu|浴yu|海hai|浸jin|浼mei|涂tu|涅nie|消xiao|涉she|涌yong|涎xian|涑su|涓juan|涔cen|涕ti|涛tao|涝lao|涞lai|涟lian|涠wei|涡wo|涣huan|涤di|润run|涧jian|涨zhang|涩se|涪fu|涫guan|涮shuan|涯ya|液ye|涵han|涸he|涿zhuo|淀dian|淄zi|淅xi|淆xiao|淇qi|淋lin|淌tang|淑shu|淖nao|淘tao|淙cong|淝fei|淞song|淠pi|淡dan|淤yu|淦gan|淫yin|淬cui|淮huai|深shen|淳chun|混hun|淹yan|添tian|淼miao|清qing|渊yuan|渌lu|渍zi|渎du|渐jian|渑mian|渔yu|渖shen|渗shen|渚zhu|渝yu|渠qu|渡du|渣zha|渤bo|渥wo|温wen|渫xie|渭wei|港gang|渲xuan|渴ke|游you|渺miao|湃pai|湄mei|湍tuan|湎mian|湓pen|湔jian|湖hu|湘xiang|湛zhan|湟huang|湫jiao|湮yan|湾wan|湿shi|溃kui|溅jian|溆xu|溉gai|溏tang|源yuan|溘ke|溜liu|溟ming|溢yi|溥pu|溧li|溪xi|溯su|溱qin|溲sou|溴xiu|溶rong|溷hun|溺ni|溻ta|溽ru|滁chu|滂pang|滇dian|滋zi|滏fu|滑hua|滓zi|滔tao|滕teng|滗bi|滚gun|滞zhi|滟yan|滠she|满man|滢ying|滤lv|滥lan|滦luan|滨bin|滩tan|滴di|滹hu|漂piao|漆qi|漉lu|漏lou|漓li|演yan|漕cao|漠mo|漤lan|漩xuan|漪yi|漫man|漭mang|漯luo|漱shu|漳zhang|漶huan|漾yang|潆ying|潇xiao|潋lian|潍wei|潘pan|潜qian|潞lu|潢huang|潦lao|潭tan|潮chao|潲shao|潴zhu|潸shan|潺chan|潼tong|澄cheng|澈che|澉gan|澌si|澍shu|澎peng|澜lan|澡zao|澧li|澳ao|澶chan|澹dan|激ji|濂lian|濉sui|濑lai|濒bin|濞bi|濠hao|濡ru|濮pu|濯zhuo|瀑pu|瀚han|瀛ying|瀣xie|瀵fen|瀹yue|灌guan|灏hao|灞ba|火huo|灬biao|灭mie|灯deng|灰hui|灵ling|灶zao|灸jiu|灼zhuo|灾zai|灿can|炀yang|炅jiong|炉lu|炊chui|炎yan|炒chao|炔gui|炕kang|炖dun|炙zhi|炜wei|炝qiang|炫xuan|炬ju|炭tan|炮pao|炯jiong|炱tai|炳bing|炷zhu|炸zha|点dian|炻shi|炼lian|炽chi|烀hu|烁shuo|烂lan|烃ting|烈lie|烊yang|烘hong|烙lao|烛zhu|烟yan|烤kao|烦fan|烧shao|烨ye|烩hui|烫tang|烬jin|热re|烯xi|烷wan|烹peng|烽feng|焉yan|焊han|焐wu|焓han|焕huan|焖men|焘dao|焙bei|焚fen|焦jiao|焯chao|焰yan|焱yan|然ran|煅duan|煊xuan|煌huang|煎jian|煜yu|煞sha|煤mei|煦xu|照zhao|煨wei|煮zhu|煲bao|煳hu|煸bian|煺tui|煽shan|熄xi|熊xiong|熏xun|熔rong|熘liu|熙xi|熟shu|熠yi|熨yun|熬ao|熳man|熵shang|熹xi|燃ran|燎liao|燔fan|燕yan|燠yu|燥zao|燧sui|燮xie|燹xian|爆bao|爝jue|爨cuan|爪zhao|爬pa|爰yuan|爱ai|爵jue|父fu|爷ye|爸ba|爹die|爻yao|爽shuang|爿pan|片pian|版ban|牌pai|牍du|牒die|牖you|牙ya|牛niu|牝pin|牟mou|牡mu|牢lao|牦mao|牧mu|物wu|牮jian|牯gu|牲sheng|牵qian|特te|牺xi|牾wu|牿gu|犀xi|犁li|犄ji|犊du|犋ju|犍jian|犏pian|犒kao|犟jiang|犬quan|犭quan|犯fan|犰qiu|犴an|状zhuang|犷guang|犸ma|犹you|狁yun|狂kuang|狃niu|狄di|狈bei|狍pao|狎xia|狐hu|狒fei|狗gou|狙ju|狞ning|狠hen|狡jiao|狨rong|狩shou|独du|狭xia|狮shi|狯kuai|狰zheng|狱yu|狲sun|狳yu|狴bi|狷juan|狸li|狺yin|狻suan|狼lang|猁li|猃xian|猊ni|猎lie|猓guo|猕mi|猖chang|猗yi|猛meng|猜cai|猝cu|猞she|猡luo|猢hu|猥wei|猩xing|猪zhu|猫mao|猬wei|献xian|猱nao|猴hou|猷you|猸mei|猹cha|猾hua|猿yuan|獍jing|獐zhang|獒ao|獗jue|獠liao|獬xie|獭ta|獯xun|獾huan|玄xuan|率lv|玉yu|王wang|玎ding|玑ji|玖jiu|玛ma|玟wen|玢bin|玩wan|玫mei|玮wei|环huan|现xian|玲ling|玳dai|玷dian|玺xi|玻bo|珀po|珂ke|珈jia|珉min|珊shan|珍zhen|珏jue|珐fa|珑long|珙gong|珞luo|珠zhu|珥er|珧yao|珩hang|班ban|珲hui|球qiu|琅lang|理li|琉liu|琊ya|琏lian|琐suo|琚ju|琛chen|琢zuo|琥hu|琦qi|琨kun|琪qi|琬wan|琮cong|琰yan|琳lin|琴qin|琵pi|琶pa|琼qiong|瑁mao|瑕xia|瑗yuan|瑙nao|瑚hu|瑛ying|瑜yu|瑞rui|瑟se|瑭tang|瑰gui|瑶yao|瑷ai|瑾jin|璀cui|璁cong|璃li|璇xuan|璋zhang|璎ying|璐lu|璜huang|璞pu|璧bi|璨can|璩qu|璺wen|瓒zan|瓜gua|瓞die|瓠hu|瓢piao|瓣ban|瓤rang|瓦wa|瓮weng|瓯ou|瓴ling|瓶ping|瓷ci|瓿bu|甄zhen|甍meng|甏beng|甑zeng|甓pi|甘gan|甙dai|甚shen|甜tian|生sheng|甥sheng|用yong|甩shuai|甫fu|甬yong|甭beng|甯ning|田tian|由you|甲jia|申shen|电dian|男nan|甸dian|町ting|画hua|甾zai|畀bi|畅chang|畈fan|畋tian|界jie|畎quan|畏wei|畔pan|留liu|畚ben|畛zhen|畜chu|略lve|畦qi|番fan|畲she|畴chou|畸ji|畹wan|畿ji|疃tuan|疆jiang|疋pi|疏shu|疑yi|疒ne|疔ding|疖jie|疗liao|疙ge|疚jiu|疝shan|疟nve|疠li|疡yang|疣you|疤ba|疥jie|疫yi|疬li|疮chuang|疯feng|疰zhu|疱pao|疲pi|疳gan|疴ke|疵ci|疸dan|疹zhen|疼teng|疽ju|疾ji|痂jia|痃xuan|痄zha|病bing|症zheng|痈yong|痉jing|痊quan|痍yi|痒yang|痔zhi|痕hen|痖ya|痘dou|痛tong|痞pi|痢li|痣zhi|痤cuo|痦wu|痧sha|痨lao|痪huan|痫xian|痰tan|痱fei|痴chi|痹bi|痼gu|痿wei|瘀yu|瘁cui|瘃zhu|瘅dan|瘊hou|瘌la|瘐yu|瘕jia|瘗yi|瘘lou|瘙sao|瘛chi|瘟wen|瘠ji|瘢ban|瘤liu|瘥chai|瘦shou|瘩da|瘪bie|瘫tan|瘭biao|瘰luo|瘳chou|瘴zhang|瘵zhai|瘸que|瘼mo|瘾yin|瘿ying|癀huang|癃long|癌ai|癍ban|癔yi|癖pi|癜dian|癞lai|癣xuan|癫dian|癯qu|癸gui|登deng|白bai|百bai|皂zao|的de|皆jie|皇huang|皈gui|皋gao|皎jiao|皑ai|皓hao|皖wan|皙xi|皤po|皮pi|皱zhou|皲jun|皴cun|皿min|盂yu|盅zhong|盆pen|盈ying|益yi|盍he|盎ang|盏zhan|盐yan|监jian|盒he|盔kui|盖gai|盗dao|盘pan|盛sheng|盟meng|盥guan|目mu|盯ding|盱xu|盲mang|直zhi|相xiang|盹dun|盼pan|盾dun|省sheng|眄mian|眇miao|眈dan|眉mei|看kan|眍kou|眙yi|眚sheng|真zhen|眠mian|眢yuan|眦zi|眨zha|眩xuan|眭sui|眯mi|眵chi|眶kuang|眷juan|眸mou|眺tiao|眼yan|着zhe|睁zheng|睃suo|睇di|睐lai|睑jian|睚ya|睛jing|睡shui|睢sui|督du|睥pi|睦mu|睨ni|睫jie|睬cai|睹du|睽kui|睾gao|睿rui|瞀mao|瞄miao|瞅chou|瞌ke|瞍sou|瞎xia|瞑ming|瞒man|瞟piao|瞠cheng|瞢meng|瞥pie|瞧qiao|瞩zhu|瞪deng|瞬shun|瞰kan|瞳tong|瞵lin|瞻zhan|瞽gu|瞿qu|矍jue|矗chu|矛mao|矜jin|矢shi|矣yi|知zhi|矧shen|矩ju|矫jiao|矬cuo|短duan|矮ai|石shi|矶ji|矸gan|矽xi|矾fan|矿kuang|砀dang|码ma|砂sha|砉huo|砌qi|砍kan|砑ya|砒pi|研yan|砖zhuan|砗che|砘dun|砚yan|砜feng|砝fa|砟zha|砣tuo|砥di|砦zhai|砧zhen|砩fu|砬la|砭bian|砰peng|破po|砷shen|砸za|砹ai|砺li|砻long|砼tong|砾li|础chu|硅gui|硇nao|硌ge|硎xing|硐dong|硒xi|硕shuo|硖xia|硗qiao|硝xiao|硪wo|硫liu|硬ying|硭mang|确que|硷jian|硼peng|碇ding|碉diao|碌lu|碍ai|碎sui|碑bei|碓dui|碗wan|碘dian|碚bei|碛qi|碜chen|碟die|碡du|碣jie|碥bian|碧bi|碰peng|碱jian|碲di|碳tan|碴cha|碹xuan|碾nian|磁ci|磅bang|磉sang|磊lei|磋cuo|磐pan|磔zhe|磕ke|磙gun|磨mo|磬qing|磲qu|磴deng|磷lin|磺huang|礁jiao|礅dun|礓jiang|礞meng|礤ca|礴bo|示shi|礻shi|礼li|社she|祀si|祁qi|祆xian|祈qi|祉zhi|祓fu|祖zu|祗zhi|祚zuo|祛qu|祜hu|祝zhu|神shen|祟sui|祠ci|祢mi|祥xiang|祧tiao|票piao|祭ji|祯zhen|祷dao|祸huo|祺qi|禀bing|禁jin|禄lu|禅chan|禊xi|福fu|禚zhuo|禧xi|禳rang|禹yu|禺yu|离li|禽qin|禾he|秀xiu|私si|秃tu|秆gan|秉bing|秋qiu|种zhong|科ke|秒miao|秕bi|秘mi|租zu|秣mo|秤cheng|秦qin|秧yang|秩zhi|秫shu|秭zi|积ji|称cheng|秸jie|移yi|秽hui|稀xi|稂lang|稃fu|稆lv|程cheng|稍shao|税shui|稔ren|稗bai|稚zhi|稞ke|稠chou|稣su|稳wen|稷ji|稹zhen|稻dao|稼jia|稽ji|稿gao|穆mu|穑se|穗sui|穰rang|穴xue|究jiu|穷qiong|穸xi|穹qiong|空kong|穿chuan|窀zhun|突tu|窃qie|窄zhai|窆bian|窈yao|窍qiao|窑yao|窒zhi|窕tiao|窖jiao|窗chuang|窘jiong|窜cuan|窝wo|窟ku|窠ke|窥kui|窦dou|窨xun|窬yu|窭ju|窳yu|窿long|立li|竖shu|站zhan|竞jing|竟jing|章zhang|竣jun|童tong|竦song|竭jie|端duan|竹zhu|竺zhu|竽yu|竿gan|笃du|笄ji|笆ba|笈ji|笊zhao|笋sun|笏hu|笑xiao|笔bi|笕jian|笙sheng|笛di|笞chi|笠li|笤tiao|笥si|符fu|笨ben|笪da|笫zi|第di|笮ze|笱gou|笳jia|笸po|笺jian|笼long|笾bian|筅xian|筇qiong|等deng|筋jin|筌quan|筏fa|筐kuang|筑zhu|筒tong|答da|策ce|筘kou|筚bi|筛shai|筝zheng|筠yun|筢pa|筮shi|筱xiao|筲shao|筵yan|筷kuai|筹chou|筻gang|签qian|简jian|箅bi|箍gu|箐qing|箔bo|箕ji|算suan|箜kong|箝qian|管guan|箢yuan|箦ze|箧qie|箨tuo|箩luo|箪dan|箫xiao|箬ruo|箭jian|箱xiang|箴zhen|箸zhu|篁huang|篆zhuan|篇pian|篌hou|篑kui|篓lou|篙gao|篚fei|篝gou|篡cuan|篥li|篦bi|篪chi|篮lan|篱li|篷peng|篼dou|篾mie|簇cu|簋gui|簌su|簏lu|簖duan|簟dian|簦deng|簧huang|簪zan|簸bo|簿bu|籀zhou|籁lai|籍ji|米mi|籴di|类lei|籼xian|籽zi|粉fen|粑ba|粒li|粕po|粗cu|粘zhan|粜tiao|粝li|粞xi|粟su|粢zi|粤yue|粥zhou|粪fen|粮liang|粱liang|粲can|粳jing|粹cui|粼lin|粽zong|精jing|糁san|糅rou|糇hou|糈xu|糊hu|糌zan|糍ci|糕gao|糖tang|糗qiu|糙cao|糜mi|糟zao|糠kang|糨jiang|糯nuo|糸mi|系xi|紊wen|素su|索suo|紧jin|紫zi|累lei|絮xu|絷zhi|綦qi|綮qi|縻mi|繁fan|繇yao|纂zuan|纛dao|纟si|纠jiu|纡yu|红hong|纣zhou|纤xian|纥ge|约yue|级ji|纨wan|纩kuang|纪ji|纫ren|纬wei|纭yun|纯chun|纰pi|纱sha|纲gang|纳na|纵zong|纶lun|纷fen|纸zhi|纹wen|纺fang|纽niu|纾shu|线xian|绀gan|绁xie|绂fu|练lian|组zu|绅shen|细xi|织zhi|终zhong|绉zhou|绊ban|绋fu|绌chu|绍shao|绎yi|经jing|绐dai|绑bang|绒rong|结jie|绔ku|绕rao|绗hang|绘hui|给gei|绚xuan|绛jiang|络luo|绝jue|绞jiao|统tong|绠geng|绡xiao|绢juan|绣xiu|绥sui|绦tao|继ji|绨ti|绩ji|绪xu|绫ling|续xu|绮qi|绯fei|绰chuo|绱shang|绲gun|绳sheng|维wei|绵mian|绶shou|绷beng|绸chou|绺liu|绻quan|综zong|绽zhan|绾wan|绿lv|缀zhui|缁zi|缂ke|缃xiang|缄jian|缅mian|缆lan|缇ti|缈miao|缉ji|缋hui|缌si|缍duo|缎duan|缏bian|缑gou|缒zhui|缓huan|缔di|缕lv|编bian|缗min|缘yuan|缙jin|缚fu|缛ru|缜zhen|缝feng|缟gao|缠chan|缡li|缢yi|缣jian|缤bin|缥piao|缦man|缧lei|缨ying|缩suo|缪mou|缫sao|缬xie|缭liao|缮shan|缯zeng|缰jiang|缱qian|缲qiao|缳huan|缴jiao|缵zuan|缶fou|缸gang|缺que|罂ying|罄qing|罅xia|罐guan|网wang|罔wang|罕han|罗luo|罘fu|罚fa|罟gu|罡gang|罢ba|罨yan|罩zhao|罪zui|置zhi|罱lan|署shu|罴pi|罹li|罾zeng|羁ji|羊yang|羌qiang|美mei|羔gao|羚ling|羝di|羞xiu|羟qiang|羡xian|群qun|羧suo|羯jie|羰tang|羲xi|羸lei|羹geng|羼chan|羽yu|羿yi|翁weng|翅chi|翊yi|翌yi|翎ling|翔xiang|翕xi|翘qiao|翟di|翠cui|翡fei|翥zhu|翦jian|翩pian|翮he|翰han|翱ao|翳yi|翻fan|翼yi|耀yao|老lao|考kao|耄mao|者zhe|耆qi|耋die|而er|耍shua|耐nai|耒lei|耔zi|耕geng|耖chao|耗hao|耘yun|耙ba|耜si|耠huo|耢lao|耥tang|耦ou|耧lou|耨nou|耩jiang|耪pang|耱mo|耳er|耵ding|耶ye|耷da|耸song|耻chi|耽dan|耿geng|聂nie|聃dan|聆ling|聊liao|聋long|职zhi|聍ning|聒gua|联lian|聘pin|聚ju|聩kui|聪cong|聱ao|聿yu|肀yu|肃su|肄yi|肆si|肇zhao|肉rou|肋le|肌ji|肓huang|肖xiao|肘zhou|肚du|肛gang|肜rong|肝gan|肟wo|肠chang|股gu|肢zhi|肤fu|肥fei|肩jian|肪fang|肫zhun|肭na|肮ang|肯ken|肱gong|育yu|肴yao|肷qian|肺fei|肼jing|肽tai|肾shen|肿zhong|胀zhang|胁xie|胂shen|胃wei|胄zhou|胆dan|背bei|胍gua|胎tai|胖pang|胗zhen|胙zuo|胚pei|胛jia|胜sheng|胝zhi|胞bao|胡hu|胤yin|胥xu|胧long|胨dong|胩ka|胪lu|胫jing|胬nu|胭yan|胯kua|胰yi|胱guang|胲hai|胳ge|胴dong|胶jiao|胸xiong|胺an|胼pian|能neng|脂zhi|脆cui|脉mai|脊ji|脍kuai|脎sa|脏zang|脐qi|脑nao|脒mi|脓nong|脔luan|脖bo|脘wan|脚jiao|脞cuo|脬pao|脯pu|脱tuo|脲niao|脶luo|脸lian|脾pi|腆tian|腈jing|腊la|腋ye|腌yan|腐fu|腑fu|腓fei|腔qiang|腕wan|腙zong|腚ding|腠cou|腥xing|腧shu|腩nan|腭e|腮sai|腰yao|腱jian|腴yu|腹fu|腺xian|腻ni|腼mian|腽wa|腾teng|腿tui|膀bang|膂lv|膈ge|膊bo|膏gao|膑bin|膘biao|膛tang|膜mo|膝xi|膣zhi|膦lin|膨peng|膪chuai|膳shan|膺ying|膻shan|臀tun|臁lian|臂bi|臃yong|臆yi|臊sao|臌gu|臣chen|臧zang|自zi|臬nie|臭chou|至zhi|致zhi|臻zhen|臼jiu|臾yu|舀yao|舁yu|舂chong|舄xi|舅jiu|舆yu|舌she|舍she|舐shi|舒shu|舔tian|舛chuan|舜shun|舞wu|舟zhou|舡chuan|舢shan|舣yi|舨ban|航hang|舫fang|般ban|舭bi|舯zhong|舰jian|舱cang|舳zhu|舴ze|舵duo|舶bo|舷xian|舸ge|船chuan|舻lu|舾xi|艄shao|艇ting|艉wei|艋meng|艏shou|艘sou|艚cao|艟chong|艨meng|艮gen|良liang|艰jian|色se|艳yan|艴fu|艹cao|艺yi|艽jiao|艾ai|艿nai|节jie|芄wan|芈mi|芊qian|芋yu|芍shao|芎qiong|芏du|芑qi|芒mang|芗xiang|芘pi|芙fu|芜wu|芝zhi|芟shan|芡qian|芤kou|芥jie|芦lu|芨ji|芩qin|芪qi|芫yan|芬fen|芭ba|芮rui|芯xin|芰ji|花hua|芳fang|芴wu|芷zhi|芸yun|芹qin|芽ya|芾fei|苁cong|苄bian|苇wei|苈li|苊e|苋xian|苌chang|苍cang|苎zhu|苏su|苑yuan|苒ran|苓ling|苔tai|苕shao|苗miao|苘qing|苛ke|苜mu|苞bao|苟gou|苠min|苡yi|苣ju|苤pie|若ruo|苦ku|苫shan|苯ben|英ying|苴ju|苷gan|苹ping|苻fu|茁zhuo|茂mao|范fan|茄jia|茅mao|茆mao|茇ba|茈ci|茉mo|茌chi|茎jing|茏long|茑niao|茔ying|茕qiong|茗ming|茚yin|茛gen|茜qian|茧jian|茨ci|茫mang|茬cha|茭jiao|茯fu|茱zhu|茳jiang|茴hui|茵yin|茶cha|茸rong|茹ru|茺chong|茼tong|荀xun|荃quan|荆jing|荇xing|草cao|荏ren|荐jian|荑ti|荒huang|荔li|荚jia|荛rao|荜bi|荞qiao|荟hui|荠ji|荡dang|荣rong|荤hun|荥xing|荦luo|荧ying|荨xun|荩jin|荪sun|荫yin|荬mai|荭hong|荮zhou|药yao|荷he|荸bi|荻di|荼tu|荽sui|莅li|莆pu|莉li|莎sha|莒ju|莓mei|莘shen|莛ting|莜you|莞guan|莠you|莨lang|莩fu|莪e|莫mo|莰kan|莱lai|莲lian|莳shi|莴wo|莶xian|获huo|莸you|莹ying|莺ying|莼chun|莽mang|菀wan|菁jing|菅jian|菇gu|菊ju|菌jun|菏he|菔fu|菖chang|菘song|菜cai|菝ba|菟tu|菠bo|菡han|菥xi|菩pu|菪dang|菰gu|菱ling|菲fei|菸yan|菹ju|菽shu|萁qi|萃cui|萄tao|萆bi|萋qi|萌meng|萍ping|萎wei|萏dan|萑huan|萘nai|萜tie|萝luo|萤ying|营ying|萦ying|萧xiao|萨sa|萱xuan|萸yu|萼e|落luo|葆bao|葑feng|著zhu|葙xiang|葚ren|葛ge|葜qia|葡pu|董dong|葩pa|葫hu|葬zang|葭jia|葱cong|葳wei|葵kui|葶ting|葸xi|葺qi|蒂di|蒇chan|蒈kai|蒉kui|蒋jiang|蒌lou|蒎pai|蒗lang|蒙meng|蒜suan|蒡bang|蒯kuai|蒲pu|蒴shuo|蒸zheng|蒹jian|蒺ji|蒽en|蒿hao|蓁zhen|蓄xu|蓉rong|蓊weng|蓍shi|蓐ru|蓑suo|蓓bei|蓖bi|蓝lan|蓟ji|蓠li|蓣yu|蓥ying|蓦mo|蓬peng|蓰xi|蓼liao|蓿xu|蔌su|蔑mie|蔓man|蔗zhe|蔚wei|蔟cu|蔡cai|蔫nian|蔬shu|蔷qiang|蔸dou|蔹lian|蔺lin|蔻kou|蔼ai|蔽bi|蕃fan|蕈xun|蕉jiao|蕊rui|蕖qu|蕙hui|蕞zui|蕤rui|蕨jue|蕲qi|蕴yun|蕹weng|蕺ji|蕻hong|蕾lei|薄bao|薅hao|薇wei|薏yi|薛xue|薜bi|薤xie|薨hong|薪xin|薮sou|薯shu|薰xun|薷ru|薹tai|藁gao|藉ji|藏cang|藐miao|藓xian|藕ou|藜li|藤teng|藩fan|藻zao|藿huo|蘅heng|蘑mo|蘖nie|蘧qu|蘩fan|蘸zhan|蘼mi|虍hu|虎hu|虏lu|虐nve|虑lv|虔qian|虚xu|虞yu|虢guo|虫chong|虬qiu|虮ji|虱shi|虹hong|虺hui|虻meng|虼ge|虽sui|虾xia|虿chai|蚀shi|蚁yi|蚂ma|蚊wen|蚋rui|蚌bang|蚍pi|蚓yin|蚕can|蚜ya|蚝hao|蚣gong|蚤zao|蚧jie|蚨fu|蚩chi|蚪dou|蚬xian|蚯qiu|蚰you|蚱zha|蚴you|蚵he|蚶han|蚺ran|蛀zhu|蛄gu|蛆qu|蛇she|蛉ling|蛊gu|蛋dan|蛎li|蛏cheng|蛐qu|蛑mou|蛔hui|蛘yang|蛙wa|蛛zhu|蛞kuo|蛟jiao|蛤ha|蛩qiong|蛭zhi|蛮man|蛰zhe|蛱jia|蛲nao|蛳si|蛴qi|蛸shao|蛹yong|蛾e|蜀shu|蜂feng|蜃shen|蜇zhe|蜈wu|蜉fu|蜊li|蜍chu|蜒yan|蜓ting|蜕tui|蜗wo|蜘zhi|蜚fei|蜜mi|蜞qi|蜡la|蜢meng|蜣qiang|蜥xi|蜩tiao|蜮yu|蜱pi|蜴yi|蜷quan|蜻qing|蜾guo|蜿wan|蝇ying|蝈guo|蝉chan|蝌ke|蝎xie|蝓yu|蝗huang|蝙bian|蝠fu|蝣you|蝤qiu|蝥mao|蝮fu|蝰kui|蝴hu|蝶die|蝻nan|蝼lou|蝽chun|蝾rong|螂lang|螃pang|螅xi|螈yuan|螋sou|融rong|螓qin|螗tang|螟ming|螨man|螫shi|螬cao|螭chi|螯ao|螳tang|螵piao|螺luo|螽zhong|蟀shuai|蟆ma|蟊mao|蟋xi|蟑zhang|蟒mang|蟓xiang|蟛peng|蟠pan|蟥huang|蟪hui|蟮shan|蟹xie|蟾chan|蠃luo|蠊lian|蠓meng|蠕ru|蠖huo|蠛mie|蠡li|蠢chun|蠲juan|蠹du|蠼qu|血xue|衄nv|衅xin|行xing|衍yan|衔xian|街jie|衙ya|衡heng|衢qu|衣yi|衤yi|补bu|表biao|衩cha|衫shan|衬chen|衮gun|衰shuai|衲na|衷zhong|衽ren|衾qin|衿jin|袁yuan|袂mei|袄ao|袅niao|袈jia|袋dai|袍pao|袒tan|袖xiu|袜wa|袢pan|袤mao|被bei|袭xi|袱fu|袷jia|袼ge|裁cai|裂lie|装zhuang|裆dang|裉ken|裎cheng|裒pou|裔yi|裕yu|裘qiu|裙qun|裟sha|裢lian|裣lian|裤ku|裥jian|裨bi|裰duo|裱biao|裳shang|裴pei|裸luo|裹guo|裼ti|裾ju|褂gua|褊bian|褐he|褒bao|褓bao|褙bei|褚chu|褛lv|褡da|褥ru|褪tui|褫chi|褰qian|褴lan|褶zhe|襁qiang|襄xiang|襞bi|襟jin|襦ru|襻pan|西xi|要yao|覃tan|覆fu|见jian|观guan|规gui|觅mi|视shi|觇chan|览lan|觉jue|觊ji|觋xi|觌di|觎yu|觏gou|觐jin|觑qu|角jiao|觖jue|觚gu|觜zi|觞shang|解jie|觥gong|触chu|觫su|觯zhi|觳hu|言yan|訇hong|訾zi|詈li|詹zhan|誉yu|誊teng|誓shi|謇jian|謦qing|警jing|譬pi|讠yan|计ji|订ding|讣fu|认ren|讥ji|讦jie|讧hong|讨tao|让rang|讪shan|讫qi|训xun|议yi|讯xun|记ji|讲jiang|讳hui|讴ou|讵ju|讶ya|讷ne|许xu|讹e|论lun|讼song|讽feng|设she|访fang|诀jue|证zheng|诂gu|诃he|评ping|诅zu|识shi|诈zha|诉su|诊zhen|诋di|诌zhou|词ci|诎qu|诏zhao|译yi|诒yi|诓kuang|诔lei|试shi|诖gua|诗shi|诘ji|诙hui|诚cheng|诛zhu|诜shen|话hua|诞dan|诟gou|诠quan|诡gui|询xun|诣yi|诤zheng|该gai|详xiang|诧cha|诨hun|诩xu|诫jie|诬wu|语yu|诮qiao|误wu|诰gao|诱you|诲hui|诳kuang|说shuo|诵song|诶ei|请qing|诸zhu|诹zou|诺nuo|读du|诼zhuo|诽fei|课ke|诿wei|谀yu|谁shui|谂shen|调diao|谄chan|谅liang|谆zhun|谇sui|谈tan|谊yi|谋mou|谌chen|谍die|谎huang|谏jian|谐xie|谑xue|谒ye|谓wei|谔e|谕yu|谖xuan|谗chan|谘zi|谙an|谚yan|谛di|谜mi|谝pian|谟mo|谠dang|谡su|谢xie|谣yao|谤bang|谥shi|谦qian|谧mi|谨jin|谩man|谪zhe|谫jian|谬miu|谭tan|谮zen|谯qiao|谰lan|谱pu|谲jue|谳yan|谴qian|谵zhan|谶chen|谷gu|豁huo|豆dou|豇jiang|豉shi|豌wan|豕shi|豚tun|象xiang|豢huan|豪hao|豫yu|豳bin|豸zhi|豹bao|豺chai|貂diao|貅xiu|貉hao|貊mo|貌mao|貔pi|貘mo|贝bei|贞zhen|负fu|贡gong|财cai|责ze|贤xian|败bai|账zhang|货huo|质zhi|贩fan|贪tan|贫pin|贬bian|购gou|贮zhu|贯guan|贰er|贱jian|贲ben|贳shi|贴tie|贵gui|贶kuang|贷dai|贸mao|费fei|贺he|贻yi|贼zei|贽zhi|贾jia|贿hui|赀zi|赁lin|赂lu|赃zang|资zi|赅gai|赆jin|赇qiu|赈zhen|赉lai|赊she|赋fu|赌du|赍ji|赎shu|赏shang|赐ci|赓geng|赔pei|赕dan|赖lai|赘zhui|赙fu|赚zhuan|赛sai|赜ze|赝yan|赞zan|赠zeng|赡shan|赢ying|赣gan|赤chi|赦she|赧nan|赫he|赭zhe|走zou|赳jiu|赴fu|赵zhao|赶gan|起qi|趁chen|趄ju|超chao|越yue|趋qu|趑zi|趔lie|趟tang|趣qu|趱zan|足zu|趴pa|趵bao|趸dun|趺fu|趼jian|趾zhi|趿ta|跃yue|跄qiang|跆tai|跋ba|跌die|跎tuo|跏jia|跑pao|跖zhi|跗fu|跚shan|跛bo|距ju|跞li|跟gen|跣xian|跤jiao|跨kua|跪gui|跫qiong|跬kui|路lu|跳tiao|践jian|跷qiao|跸bi|跹xian|跺duo|跻ji|跽ji|踅xue|踉liang|踊yong|踌chou|踏ta|踔chuo|踝huai|踞ju|踟chi|踢ti|踣bo|踩cai|踪zong|踬zhi|踮dian|踯zhi|踱duo|踵zhong|踹chuai|踺jian|踽ju|蹀die|蹁pian|蹂rou|蹄ti|蹇jian|蹈dao|蹉cuo|蹊qi|蹋ta|蹑nie|蹒pan|蹙cu|蹦beng|蹩bie|蹬deng|蹭ceng|蹯fan|蹰chu|蹲dun|蹴cu|蹶jue|蹼pu|蹿cuan|躁zao|躅zhu|躇chu|躏lin|躐lie|躔chan|躜zuan|躞xie|身shen|躬gong|躯qu|躲duo|躺tang|軎wei|车che|轧ya|轨gui|轩xuan|轫ren|转zhuan|轭e|轮lun|软ruan|轰hong|轱gu|轲ke|轳lu|轴zhou|轵zhi|轶yi|轷hu|轸zhen|轹li|轺yao|轻qing|轼shi|载zai|轾zhi|轿jiao|辁quan|辂lu|较jiao|辄zhe|辅fu|辆liang|辇nian|辈bei|辉hui|辊gun|辋wang|辍chuo|辎zi|辏cou|辐fu|辑ji|输shu|辔pei|辕yuan|辖xia|辗nian|辘lu|辙zhe|辚lin|辛xin|辜gu|辞ci|辟pi|辣la|辨bian|辩bian|辫bian|辰chen|辱ru|辶chuo|边bian|辽liao|达da|迁qian|迂yu|迄qi|迅xun|过guo|迈mai|迎ying|运yun|近jin|迓ya|返fan|迕wu|还hai|这zhe|进jin|远yuan|违wei|连lian|迟chi|迢tiao|迤yi|迥jiong|迦jia|迨dai|迩er|迪di|迫po|迭die|迮ze|述shu|迳jing|迷mi|迸beng|迹ji|追zhui|退tui|送song|适shi|逃tao|逄pang|逅hou|逆ni|选xuan|逊xun|逋bu|逍xiao|透tou|逐zhu|逑qiu|递di|途tu|逖ti|逗dou|通tong|逛guang|逝shi|逞cheng|速su|造zao|逡qun|逢feng|逦li|逭huan|逮dai|逯lu|逵kui|逶wei|逸yi|逻luo|逼bi|逾yu|遁dun|遂sui|遄chuan|遇yu|遍bian|遏e|遐xia|遑huang|遒qiu|道dao|遗yi|遘gou|遛liu|遢ta|遣qian|遥yao|遨ao|遭zao|遮zhe|遴lin|遵zun|遽ju|避bi|邀yao|邂xie|邃sui|邈miao|邋la|邑yi|邓deng|邕yong|邗han|邙mang|邛qiong|邝kuang|邡fang|邢xing|那na|邦bang|邪xie|邬wu|邮you|邯han|邰tai|邱qiu|邳pi|邴bing|邵shao|邶bei|邸di|邹zou|邺ye|邻lin|邾zhu|郁yu|郄qie|郅zhi|郇huan|郊jiao|郎lang|郏jia|郐kuai|郑zheng|郓yun|郗xi|郛fu|郜gao|郝hao|郡jun|郢ying|郦li|郧yun|部bu|郫pi|郭guo|郯tan|郴chen|郸dan|都dou|郾yan|鄂e|鄄juan|鄙bi|鄞yin|鄢yan|鄣zhang|鄯shan|鄱po|鄹zou|酃ling|酆feng|酉you|酊ding|酋qiu|酌zhuo|配pei|酎zhou|酏yi|酐gan|酒jiu|酗xu|酚fen|酝yun|酞tai|酡tuo|酢cu|酣han|酤gu|酥su|酩ming|酪lao|酬chou|酮tong|酯zhi|酰xian|酱jiang|酲cheng|酴tu|酵jiao|酶mei|酷ku|酸suan|酹lei|酽yan|酾shai|酿niang|醅pei|醇chun|醉zui|醋cu|醌kun|醍ti|醐hu|醑xu|醒xing|醚mi|醛quan|醢hai|醣tang|醪lao|醭bu|醮jiao|醯xi|醴li|醵ju|醺xun|采cai|釉you|释shi|里li|重zhong|野ye|量liang|金jin|釜fu|鉴jian|銎qiong|銮luan|鋈wu|錾zan|鍪mou|鎏liu|鏊ao|鏖ao|鐾bei|鑫xin|钅jin|钆ga|钇yi|针zhen|钉ding|钊zhao|钋po|钌liao|钍tu|钎qian|钏chuan|钐shan|钒fan|钓diao|钔men|钕nv|钗chai|钙gai|钚bu|钛tai|钜ju|钝dun|钞chao|钟zhong|钠na|钡bei|钢gang|钣ban|钤qian|钥yao|钦qin|钧jun|钨wu|钩gou|钪kang|钫fang|钬huo|钭tou|钮niu|钯ba|钰yu|钱qian|钲zheng|钳qian|钴gu|钵bo|钶ke|钷po|钸bu|钹bo|钺yue|钻zuan|钼mu|钽tan|钾jia|钿dian|铀you|铁tie|铂bo|铃ling|铄shuo|铅qian|铆mao|铈shi|铉xuan|铊ta|铋bi|铌ni|铍pi|铎duo|铐kao|铑lao|铒er|铕you|铖cheng|铗jia|铘ye|铙nao|铛dang|铜tong|铝lv|铞diao|铟yin|铠kai|铡zha|铢zhu|铣xi|铤ding|铥diu|铧hua|铨quan|铩sha|铪ha|铫diao|铬ge|铭ming|铮zheng|铯se|铰jiao|铱yi|铲chan|铳chong|铴tang|铵an|银yin|铷ru|铸zhu|铹lao|铺pu|铼lai|铽te|链lian|铿keng|销xiao|锁suo|锂li|锃zeng|锄chu|锅guo|锆gao|锇e|锈xiu|锉cuo|锊lve|锋feng|锌xin|锍liu|锎kai|锏jian|锐rui|锑ti|锒lang|锓qin|锔ju|锕a|锖qiang|锗zhe|锘nuo|错cuo|锚mao|锛ben|锝de|锞ke|锟kun|锡xi|锢gu|锣luo|锤chui|锥zhui|锦jin|锨xian|锩juan|锪huo|锫pei|锬tan|锭ding|键jian|锯ju|锰meng|锱zi|锲qie|锴kai|锵qiang|锶si|锷e|锸cha|锹qiao|锺zhong|锻duan|锼sou|锾huan|锿ai|镀du|镁mei|镂lou|镄fei|镅mei|镆mo|镇zhen|镉ge|镊nie|镌juan|镍nie|镎na|镏liu|镐gao|镑bang|镒yi|镓jia|镔bin|镖biao|镗tang|镘man|镙luo|镛yong|镜jing|镝di|镞zu|镟xuan|镡chan|镢jue|镣liao|镤pu|镥lu|镦dui|镧lan|镨pu|镩cuan|镪qiang|镫deng|镬huo|镭lei|镯zhuo|镰lian|镱yi|镲cha|镳biao|镶xiang|长zhang|门men|闩shuan|闪shan|闫yan|闭bi|问wen|闯chuang|闰run|闱wei|闲xian|闳hong|间jian|闵min|闶kang|闷men|闸zha|闹nao|闺gui|闻wen|闼ta|闽min|闾lv|阀fa|阁ge|阂he|阃kun|阄jiu|阅yue|阆lang|阈yu|阉yan|阊chang|阋xi|阌wen|阍hun|阎yan|阏e|阐chan|阑lan|阒qu|阔kuo|阕que|阖he|阗tian|阙que|阚han|阜fu|阝fu|队dui|阡qian|阢wu|阪ban|阮ruan|阱jing|防fang|阳yang|阴yin|阵zhen|阶jie|阻zu|阼zuo|阽dian|阿a|陀tuo|陂bei|附fu|际ji|陆lu|陇long|陈chen|陉xing|陋lou|陌mo|降jiang|限xian|陔gai|陕shan|陛bi|陟zhi|陡dou|院yuan|除chu|陧nie|陨yun|险xian|陪pei|陬zou|陲chui|陴pi|陵ling|陶tao|陷xian|隅yu|隆long|隈wei|隋sui|隍huang|随sui|隐yin|隔ge|隗kui|隘ai|隙xi|障zhang|隧sui|隰xi|隳hui|隶li|隹zhui|隼sun|隽juan|难nan|雀que|雁yan|雄xiong|雅ya|集ji|雇gu|雉zhi|雌ci|雍yong|雎ju|雏chu|雒luo|雕diao|雠chou|雨yu|雩yu|雪xue|雯wen|雳li|零ling|雷lei|雹bao|雾wu|需xu|霁ji|霄xiao|霆ting|震zhen|霈pei|霉mei|霍huo|霎sha|霏fei|霓ni|霖lin|霜shuang|霞xia|霪yin|霭ai|霰xian|露lu|霸ba|霹pi|霾mai|青qing|靓jing|靖jing|静jing|靛dian|非fei|靠kao|靡mi|面mian|靥ye|革ge|靳jin|靴xue|靶ba|靼da|鞅yang|鞋xie|鞍an|鞑da|鞒qiao|鞔man|鞘qiao|鞠ju|鞣rou|鞫ju|鞭bian|鞯jian|鞲gou|鞴bei|韦wei|韧ren|韩han|韪wei|韫yun|韬tao|韭jiu|音yin|韵yun|韶shao|页ye|顶ding|顷qing|顸han|项xiang|顺shun|须xu|顼xu|顽wan|顾gu|顿dun|颀qi|颁ban|颂song|颃hang|预yu|颅lu|领ling|颇po|颈jing|颉jie|颊jia|颌he|颍ying|颏ke|颐yi|频pin|颓tui|颔han|颖ying|颗ke|题ti|颚e|颛zhuan|颜yan|额e|颞nie|颟man|颠dian|颡sang|颢hao|颤chan|颥ru|颦pin|颧quan|风feng|飑biao|飒sa|飓ju|飕sou|飘piao|飙biao|飚biao|飞fei|食shi|飧sun|飨xiang|餍yan|餐can|餮tie|饔yong|饕tao|饣shi|饥ji|饧tang|饨tun|饩xi|饪ren|饫yu|饬chi|饭fan|饮yin|饯jian|饰shi|饱bao|饲si|饴yi|饵er|饶rao|饷xiang|饺jiao|饼bing|饽bo|饿e|馀yu|馁nei|馄hun|馅xian|馆guan|馇cha|馈kui|馊sou|馋chan|馍mo|馏liu|馐xiu|馑jin|馒man|馓san|馔zhuan|馕nang|首shou|馗kui|馘guo|香xiang|馥fu|馨xin|马ma|驭yu|驮tuo|驯xun|驰chi|驱qu|驳bo|驴lv|驵zang|驶shi|驷si|驸fu|驹ju|驺zou|驻zhu|驼tuo|驽nu|驾jia|驿yi|骀dai|骁xiao|骂ma|骄jiao|骅hua|骆luo|骇hai|骈pian|骊li|骋cheng|验yan|骏jun|骐qi|骑qi|骒ke|骓zhui|骖can|骗pian|骘zhi|骚sao|骛wu|骜ao|骝liu|骞qian|骟shan|骠biao|骡luo|骢cong|骣chan|骤zhou|骥ji|骧xiang|骨gu|骰tou|骱jie|骶di|骷ku|骸hai|骺hou|骼ge|髀bi|髁ke|髂qia|髅lou|髋kuan|髌bin|髑du|髓sui|高gao|髟biao|髡kun|髦mao|髫tiao|髭zi|髯ran|髹xiu|髻ji|鬃zong|鬈quan|鬏jiu|鬓bin|鬟huan|鬣lie|鬯chang|鬲ge|鬻yu|鬼gui|魁kui|魂hun|魃ba|魄po|魅mei|魇yan|魈xiao|魉liang|魍wang|魏wei|魑chi|魔mo|鱼yu|鱿you|鲁lu|鲂fang|鲅ba|鲆ping|鲇nian|鲈lu|鲋fu|鲍bao|鲎hou|鲐tai|鲑gui|鲒jie|鲔wei|鲕er|鲚ji|鲛jiao|鲜xian|鲞xiang|鲟xun|鲠geng|鲡li|鲢lian|鲣jian|鲤li|鲥shi|鲦tiao|鲧gun|鲨sha|鲩huan|鲫ji|鲭qing|鲮ling|鲰zou|鲱fei|鲲kun|鲳chang|鲴gu|鲵ni|鲶nian|鲷diao|鲸jing|鲺shi|鲻zi|鲼fen|鲽die|鳃sai|鳄e|鳅qiu|鳆fu|鳇huang|鳊bian|鳋sao|鳌ao|鳍qi|鳎ta|鳏guan|鳐yao|鳓le|鳔biao|鳕xue|鳖bie|鳗man|鳘min|鳙yong|鳜gui|鳝shan|鳞lin|鳟zun|鳢li|鸟niao|鸠jiu|鸡ji|鸢yuan|鸣ming|鸥ou|鸦ya|鸨bao|鸩zhen|鸪gu|鸫dong|鸬lu|鸭ya|鸯yang|鸱chi|鸲qu|鸳yuan|鸵tuo|鸶si|鸷zhi|鸸er|鸹gua|鸺xiu|鸽ge|鸾luan|鸿hong|鹁bo|鹂li|鹃juan|鹄gu|鹅e|鹆yu|鹇xian|鹈ti|鹉wu|鹊que|鹋miao|鹌an|鹎bei|鹏peng|鹑chun|鹕hu|鹗e|鹘gu|鹚ci|鹛mei|鹜wu|鹞yao|鹣jian|鹤he|鹦ying|鹧zhe|鹨liu|鹩liao|鹪jiao|鹫jiu|鹬yu|鹭lu|鹰ying|鹱hu|鹳guan|鹾cuo|鹿lu|麂ji|麇jun|麈zhu|麋mi|麒qi|麓lu|麝she|麟lin|麦mai|麴qu|麸fu|麻ma|麽mo|麾hui|黄huang|黉hong|黍shu|黎li|黏nian|黑hei|黔qian|默mo|黛dai|黜chu|黝you|黟yi|黠xia|黢qu|黥qing|黧li|黩du|黪can|黯an|黹zhi|黻fu|黼fu|黾min|鼋yuan|鼍tuo|鼎ding|鼐nai|鼓gu|鼗tao|鼙pi|鼠shu|鼢fen|鼬you|鼯wu|鼷xi|鼹yan|鼻bi|鼽qiu|鼾han|齄zha|齐qi|齑ji|齿chi|龀chen|龃ju|龄ling|龅bao|龆tiao|龇zi|龈ken|龉yu|龊chuo|龋qu|龌wo|龙long|龚gong|龛kan|龟gui|龠yue'
+
+const PINYIN_INDEX = new Map()
+for (const entry of PINYIN_TABLE.split('|')) {
+  if (entry.length > 1) PINYIN_INDEX.set(entry[0], entry.slice(1))
+}
+
+/** Tone-less pinyin of one hanzi, or '' when the character is not in the table. */
+function syllableOf(char) {
+  return PINYIN_INDEX.get(char) || ''
+}
+
+/** Tone-less pinyin of a whole string; null when any character is unknown. */
+function pinyinKey(text) {
+  const out = []
+  for (const char of String(text == null ? '' : text)) {
+    const syllable = PINYIN_INDEX.get(char)
+    if (!syllable) return null
+    out.push(syllable)
+  }
+  return out.join(' ')
+}
+
+// ---- src/client/context.js ----
+/** Turns kept from the conversation; more than this stops being "recent". */
+const CTX_MAX_TURNS = 8
+/** Characters kept per turn before scoring; names live in the first line. */
+const CTX_MAX_TURN_CHARS = 600
+/** Longest CJK term the glossary will consider. */
+const CTX_MAX_TERM_CHARS = 5
+/** A one-off word is too weak to rewrite a sentence; two mentions is evidence. */
+const CTX_MIN_TERM_SCORE = 2
+
+const CTX_FUNCTION_CHARS = new Set('的了和与在是把被给对就都很不我你他她它这那个们上下中里要会能从到为而或但并着过又还也才吗呢吧啊嘛很再最更没别让向往对于')
+
+const CTX_STOP_TERMS = new Set([
+  '我们', '你们', '他们', '她们', '这个', '那个', '这些', '那些', '什么', '怎么', '因为', '所以',
+  '如果', '但是', '然后', '现在', '已经', '可以', '应该', '需要', '这样', '那样', '一个', '一下',
+  '时候', '问题', '方案', '项目', '文档', '内容', '部分', '情况', '时候', '地方', '东西', '方法',
+  '工作', '时间', '今天', '明天', '昨天', '上午', '下午', '晚上', '以及', '就是', '还是', '或者',
+  '不是', '没有', '还有', '只是', '非常', '比较', '一样', '一些', '所有', '主要', '其他', '其中',
+  '然后', '接着', '于是', '关于', '通过', '根据', '按照', '为了', '由于', '虽然', '不过', '而且',
+])
+
+const CTX_STOP_LATIN = new Set([
+  'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'will', 'can', 'not', 'are', 'was',
+  'but', 'you', 'your', 'our', 'its', 'his', 'her', 'they', 'them', 'there', 'here', 'what', 'when',
+  'how', 'why', 'who', 'then', 'than', 'into', 'onto', 'over', 'under', 'about', 'after', 'before',
+  'use', 'used', 'using', 'make', 'made', 'need', 'needs', 'want', 'like', 'just', 'also', 'more',
+  'most', 'some', 'any', 'all', 'one', 'two', 'three', 'new', 'old', 'good', 'bad', 'ok', 'okay',
+  'yes', 'no', 'let', 'get', 'got', 'see', 'say', 'said', 'take', 'put', 'run', 'add', 'set', 'now',
+])
+
+const CTX_CJK_CHAR = /[\u3400-\u4dbf\u4e00-\u9fff]/
+const CTX_CJK_RUN = /[\u3400-\u4dbf\u4e00-\u9fff]+/g
+const CTX_LATIN_TOKEN = /[A-Za-z][A-Za-z0-9]*(?:[.\-_][A-Za-z0-9]+)*/g
+const CTX_LATIN_SPAN = /[A-Za-z][A-Za-z0-9]*(?:[ ._-]{1,2}[A-Za-z0-9]+){0,3}/g
+const CTX_QUOTED = /「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*’|"[^"]*"|'[^']*'|《[^》]*》|`[^`]*`/g
+const CTX_CODE_FENCE = /```[\s\S]*?```/g
+const CTX_URL = /https?:\/\/\S+/g
+// "负责人是何书宇" / "产品叫灵犀" — the speaker is naming something.
+const CTX_NAMING = /(?:叫|叫做|名为|名字是|负责人是|负责人叫|作者是|产品是|产品叫|服务叫|项目叫|团队叫|公司叫|用的是|使用|部署在|运行在)[「“"]?([\u4e00-\u9fffA-Za-z0-9][\u4e00-\u9fffA-Za-z0-9 ._-]{1,15})/g
+
+/** Strip fenced code, URLs and collapses whitespace; names survive, noise goes. */
+function cleanContextText(text, maxChars = CTX_MAX_TURN_CHARS) {
+  let out = String(text == null ? '' : text)
+    .replace(CTX_CODE_FENCE, ' ')
+    .replace(CTX_URL, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (out.length > maxChars) out = out.slice(0, maxChars)
+  return out
+}
+
+/**
+ * Normalize conversation turns into the flat list the glossary reads.
+ * Accepts strings, {role,text} turns, or a mixed array; empty entries drop out.
+ * @param {Array<string|{role?: string, text?: string}>} turns
+ * @param {{maxTurns?: number, maxChars?: number}} [options]
+ * @returns {Array<{role: string, text: string}>}
+ */
+function normalizeTurns(turns, options = {}) {
+  const maxTurns = Number.isInteger(options.maxTurns) ? options.maxTurns : CTX_MAX_TURNS
+  const maxChars = Number.isInteger(options.maxChars) ? options.maxChars : CTX_MAX_TURN_CHARS
+  const list = Array.isArray(turns) ? turns : []
+  const out = []
+  for (const turn of list) {
+    const text = cleanContextText(typeof turn === 'string' ? turn : turn && turn.text, maxChars)
+    if (!text) continue
+    const role = typeof turn === 'object' && turn && typeof turn.role === 'string' ? turn.role : 'user'
+    out.push({ role, text })
+  }
+  return out.slice(-maxTurns)
+}
+
+/**
+ * Score one CJK n-gram. Function-word soup and stop bigrams are worth nothing;
+ * a term that repeats is evidence, and a term the speaker explicitly names is
+ * evidence even once.
+ */
+function cjkWeight(gram, named, quoted) {
+  if (gram.length < 2) return 0
+  if (CTX_STOP_TERMS.has(gram)) return 0
+  let functional = 0
+  for (const char of gram) if (CTX_FUNCTION_CHARS.has(char)) functional += 1
+  if (functional >= gram.length) return 0
+  let weight = 1
+  if (named) weight += 2
+  if (quoted) weight += 3
+  return weight
+}
+
+/** Only a pinyin-complete term can be matched against a homophone span. */
+function termKey(term) {
+  const key = pinyinKey(term)
+  return key || null
+}
+
+/**
+ * Build the correction glossary from recent turns.
+ * @param {Array<string|{role: string, text: string}>} turns
+ * @param {{dictionary?: Array<{from: string, to: string}>, maxTerms?: number}} [options]
+ * @returns {{terms: Map<string, object>, byKey: Map<string, object>, latin: Map<string, object>, count: number}}
+ */
+function buildGlossary(turns, options = {}) {
+  const list = normalizeTurns(turns, options)
+  const scores = new Map() // term -> { score, kind, named, quoted }
+  const bump = (term, kind, amount) => {
+    const current = scores.get(term)
+    if (current) current.score += amount
+    else scores.set(term, { score: amount, kind, named: false, quoted: false })
+  }
+
+  for (const turn of list) {
+    const text = turn.text
+    // Latin tokens (product / tool names). English prose is full of capitalized
+    // sentence starters ("The", "Current"), so a lowercase word earns term
+    // weight only by repeating, and one-off words need a name-shaped signal:
+    // an inner capital (DeepSeek), a digit (GPT4), or a dotted id (dsh.web).
+    for (const raw of text.match(CTX_LATIN_TOKEN) || []) {
+      const token = raw.replace(/[.\-_]+$/, '')
+      const lower = token.toLowerCase()
+      if (lower.length < 3) continue
+      if (CTX_STOP_LATIN.has(lower)) continue
+      if (lower.length < 4 && !/[A-Z0-9]/.test(token)) continue
+      const nameShaped = /[A-Z]/.test(token.slice(1)) || /[0-9]/.test(token) || /\./.test(token)
+      bump(token, 'latin', nameShaped ? 2 : 1)
+    }
+    // Quoted spans are deliberate mentions.
+    for (const quoted of text.match(CTX_QUOTED) || []) {
+      const inner = quoted.slice(1, -1).trim()
+      if (inner && inner.length <= 20) {
+        bump(inner, 'quoted', 2)
+        const entry = scores.get(inner)
+        if (entry) entry.quoted = true
+      }
+    }
+    // Explicit naming: "负责人是何书宇".
+    for (const match of text.matchAll(CTX_NAMING)) {
+      const named = match[1].trim().replace(/[，。！？,.!?].*$/, '')
+      if (named.length < 2) continue
+      for (const piece of named.split(/[\s/、]+/)) {
+        if (piece.length < 2) continue
+        bump(piece, 'named', 3)
+        const entry = scores.get(piece)
+        if (entry) entry.named = true
+      }
+    }
+    // CJK n-grams: repeated terms win, and an n-gram inside a longer term does
+    // not get extra credit on its own (the longer one carries the name).
+    for (const run of text.match(CTX_CJK_RUN) || []) {
+      for (let size = 2; size <= Math.min(CTX_MAX_TERM_CHARS, run.length); size += 1) {
+        for (let start = 0; start + size <= run.length; start += 1) {
+          const gram = run.slice(start, start + size)
+          const weight = cjkWeight(gram, false, false)
+          if (weight === 0) continue
+          const current = scores.get(gram)
+          if (current) current.score += weight
+          else scores.set(gram, { score: weight, kind: 'cjk', named: false, quoted: false })
+        }
+      }
+    }
+  }
+
+  // Dictionary terms are user-authored truth: always correction targets.
+  for (const entry of options.dictionary || []) {
+    if (!entry || typeof entry.to !== 'string' || !entry.to) continue
+    bump(entry.to, 'dictionary', 6)
+  }
+
+  // Keep the strongest terms, then only those with real evidence.
+  const ranked = [...scores.entries()]
+    .filter(([term, entry]) => {
+      if (!term || term.length > 24) return false
+      if (entry.kind === 'cjk' && !CTX_CJK_CHAR.test(term)) return false
+      if (entry.kind === 'cjk' && entry.score < CTX_MIN_TERM_SCORE && !entry.named && !entry.quoted) return false
+      // Latin: one name-shaped mention is enough; plain lowercase prose has to repeat.
+      if (entry.kind === 'latin' && entry.score < 2) return false
+      return entry.score > 0
+    })
+    .sort((a, b) => b[1].score - a[1].score || b[0].length - a[0].length)
+    .slice(0, Number.isInteger(options.maxTerms) ? options.maxTerms : 80)
+
+  // The Latin map is a spelling canonicaliser, not a dictionary: keep the
+  // strongest few so a noisy transcript cannot flood it.
+  const latinCap = 24
+
+  // A three-character name ("何书宇") also produced its two-character slices
+  // ("何书", "书宇") with the same score. Those slices are not independent
+  // evidence; keeping them would let a homophone of half a name rewrite an
+  // unrelated word. Longer terms keep their parts: "飞书" must still correct
+  // "飞输" even when the context also says "飞书文档".
+  const byTerm = new Map(ranked)
+  const kept = ranked.filter(([term, entry]) => {
+    if (term.length !== 2) return true
+    for (const [other, otherEntry] of byTerm) {
+      if (other.length !== 3 || other === term) continue
+      if (!other.includes(term)) continue
+      if (otherEntry.score >= entry.score) return false
+    }
+    return true
+  })
+
+  const terms = new Map()
+  const byKey = new Map()
+  const latin = new Map()
+  for (const [term, entry] of kept) {
+    const record = { term, score: entry.score, kind: entry.kind }
+    terms.set(term, record)
+    if (entry.kind === 'latin') {
+      if (latin.size >= latinCap) continue
+      const normalized = term.toLowerCase().replace(/[ ._-]+/g, '')
+      if (normalized.length >= 3 && !latin.has(normalized)) latin.set(normalized, record)
+      continue
+    }
+    if (!CTX_CJK_CHAR.test(term)) continue
+    const key = termKey(term)
+    if (!key) continue
+    if (!byKey.has(key)) byKey.set(key, [])
+    byKey.get(key).push(record)
+  }
+  return { terms, byKey, latin, count: terms.size }
+}
+
+/** Ranges inside quotes, where the speaker asked for the literal characters. */
+function protectedRanges(text) {
+  const ranges = []
+  for (const match of text.matchAll(CTX_QUOTED)) {
+    ranges.push([match.index, match.index + match[0].length])
+  }
+  return ranges
+}
+
+/**
+ * Rewrite one polished segment against the conversation glossary.
+ *
+ * Only two shapes are touched, both conservative:
+ *   * a CJK span whose tone-less pinyin equals a term the conversation repeats
+ *     or names (同音字 / 人名 / 产品名), and
+ *   * a Latin spelling variant of a known product name (deepsekk → DeepSeek).
+ * Anything the glossary does not contain, and anything in quotes, is left alone.
+ *
+ * @param {string} text polished ASR text.
+ * @param {{byKey: Map<string, object[]>, latin: Map<string, object>, terms: Map<string, object>}|null} glossary
+ * @param {{maxTermChars?: number}} [options]
+ * @returns {{text: string, changes: Array<{from: string, to: string, kind: string, score: number}>}}
+ */
+function correctWithContext(text, glossary, options = {}) {
+  const source = String(text == null ? '' : text)
+  const changes = []
+  if (!source || !glossary || (glossary.byKey.size === 0 && glossary.latin.size === 0)) {
+    return { text: source, changes }
+  }
+  const guarded = protectedRanges(source)
+  const maxTerm = Number.isInteger(options.maxTermChars) ? options.maxTermChars : CTX_MAX_TERM_CHARS
+  /** @type {Array<{start: number, end: number, from: string, to: string, kind: string, score: number}>} */
+  const edits = []
+  const overlaps = (start, end) => edits.some((edit) => start < edit.end && end > edit.start)
+  const isGuarded = (start, end) => guarded.some(([from, to]) => start < to && end > from)
+
+  // Latin product names first: longest span, so "deep seek" beats "deep".
+  const latinSpans = []
+  for (const match of source.matchAll(CTX_LATIN_SPAN)) {
+    const raw = match[0]
+    if (raw.length < 3) continue
+    const normalized = raw.toLowerCase().replace(/[ ._-]+/g, '')
+    const entry = glossary.latin.get(normalized)
+    if (!entry || raw === entry.term) continue
+    // "current" → "Current" is sentence capitalization, not a product name.
+    // Only a canonical form with an inner capital (DeepSeek) may fix case alone.
+    if (raw.toLowerCase() === entry.term.toLowerCase() && !/[A-Z]/.test(entry.term.slice(1))) continue
+    if (isGuarded(match.index, match.index + raw.length)) continue
+    latinSpans.push({ start: match.index, end: match.index + raw.length, raw, entry })
+  }
+  latinSpans.sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start)
+  for (const span of latinSpans) {
+    if (overlaps(span.start, span.end)) continue
+    edits.push({ start: span.start, end: span.end, from: span.raw, to: span.entry.term, kind: 'latin', score: span.entry.score })
+  }
+
+  // CJK homophones: longest term first at each position, never overlapping.
+  let index = 0
+  while (index < source.length) {
+    let replaced = false
+    if (CTX_CJK_CHAR.test(source[index]) && !isGuarded(index, index + 2) && !overlaps(index, index + 2)) {
+      for (let size = Math.min(maxTerm, source.length - index); size >= 2; size -= 1) {
+        const span = source.slice(index, index + size)
+        if (!CTX_CJK_CHAR.test(span[0]) || !CTX_CJK_CHAR.test(span[span.length - 1])) continue
+        if (isGuarded(index, index + size) || overlaps(index, index + size)) continue
+        const key = pinyinKey(span)
+        if (!key) continue
+        const candidates = glossary.byKey.get(key)
+        if (!candidates || candidates.length === 0) continue
+        const current = glossary.terms.get(span)
+        let best = null
+        for (const candidate of candidates) {
+          if (candidate.term === span) continue
+          if (candidate.score < CTX_MIN_TERM_SCORE && candidate.kind !== 'dictionary') continue
+          // Two real words with the same sound: keep the text unless the
+          // glossary term is clearly the stronger one.
+          if (current && current.score >= candidate.score) continue
+          if (!best || candidate.score > best.score) best = candidate
+        }
+        if (!best) continue
+        edits.push({ start: index, end: index + size, from: span, to: best.term, kind: 'homophone', score: best.score })
+        index += size
+        replaced = true
+        break
+      }
+    }
+    if (!replaced) index += 1
+  }
+
+  edits.sort((a, b) => a.start - b.start)
+  let out = ''
+  let cursor = 0
+  for (const edit of edits) {
+    out += source.slice(cursor, edit.start) + edit.to
+    cursor = edit.end
+    changes.push({ from: edit.from, to: edit.to, kind: edit.kind, score: edit.score })
+  }
+  out += source.slice(cursor)
+  return { text: out, changes }
+}
+
+/**
+ * Stateful convenience wrapper for the dictation path: keep the last turns,
+ * rebuild the glossary lazily, correct segments one by one.
+ * @param {{turns?: Array, minChars?: number}} [options]
+ */
+function createContextCorrector(options = {}) {
+  let turns = Array.isArray(options.turns) ? options.turns : []
+  let glossary = null
+  let dirty = true
+  return {
+    setTurns(next) {
+      turns = Array.isArray(next) ? next : []
+      dirty = true
+      glossary = null
+    },
+    getTurns() { return turns.slice() },
+    glossary() {
+      if (dirty) {
+        glossary = buildGlossary(turns, options)
+        dirty = false
+      }
+      return glossary
+    },
+    correct(text) {
+      return correctWithContext(text, this.glossary(), options)
+    },
+  }
+}
+
+/** Human-readable one-line summary for the panel / log: "何书雨→何书宇". */
+function describeChanges(changes) {
+  return (changes || []).map((change) => change.from + '→' + change.to).join('，')
 }
 
 // ---- src/client/polish.js ----
@@ -5287,10 +5810,15 @@ function releaseHandle(handle) {
  * @param {(state: {ready: boolean, pending: string}) => void} [hooks.onStatus]
  * @param {(text: string) => void} [hooks.onSubtitle]  what was recognized (after polish)
  * @param {(text: string) => void} [hooks.onInserted]  what actually landed in the input
+ * @param {(changes: Array<{from: string, to: string}>, text: string) => void} [hooks.onCorrected]
+ *   fired only when the conversation glossary rewrote something
+ * @param {() => object} [hooks.getOptions]  polish options (dictionary, flags)
+ * @param {{correct: (text: string) => {text: string, changes: Array}}} [hooks.corrector]
+ *   context corrector; absent or disabled → local polish only
  * @param {(message: string) => void} [hooks.onError]
  */
 function createDictation(hooks = {}) {
-  const { onStatus, onSubtitle, onInserted, onError } = hooks;
+  const { onStatus, onSubtitle, onInserted, onCorrected, onError, getOptions, corrector } = hooks;
 
   let actions = null;
   let pending = '';
@@ -5299,6 +5827,8 @@ function createDictation(hooks = {}) {
   let installed = false;
   let registration = null;
   let SlotProbe = null;
+  let lastCorrections = [];
+  let lastText = '';
 
   function status() {
     safeCall(onStatus, { ready, pending });
@@ -5397,12 +5927,26 @@ function createDictation(hooks = {}) {
     if (disposed) return false;
     const raw = String(text == null ? '' : text);
     let polished = '';
+    lastCorrections = [];
     try {
-      polished = polishText(raw);
+      const options = safeCall(getOptions) || {};
+      polished = polishText(raw, options);
     } catch (_polishError) {
       polished = raw.trim();
     }
     if (!polished) return false;
+
+    if (corrector && typeof corrector.correct === 'function') {
+      try {
+        const corrected = corrector.correct(polished);
+        if (corrected && typeof corrected.text === 'string' && corrected.text !== polished) {
+          lastCorrections = Array.isArray(corrected.changes) ? corrected.changes : [];
+          polished = corrected.text;
+        }
+      } catch (_correctError) {
+        lastCorrections = [];
+      }
+    }
 
     safeCall(onSubtitle, polished);
 
@@ -5428,7 +5972,9 @@ function createDictation(hooks = {}) {
 
     if (accepted) {
       pending = '';
+      lastText = polished;
       safeCall(onInserted, polished);
+      if (lastCorrections.length > 0) safeCall(onCorrected, lastCorrections, polished);
       status();
       return true;
     }
@@ -5461,6 +6007,10 @@ function createDictation(hooks = {}) {
     dispose,
     get pending() { return pending; },
     get ready() { return ready; },
+    /** Corrections applied to the most recent accepted insertion. */
+    get lastCorrections() { return lastCorrections.slice(); },
+    /** Text that actually landed, before the next insertion replaces it. */
+    get lastText() { return lastText; },
   };
 }
 
@@ -6672,6 +7222,8 @@ const FACE_STORE_KEY = 'dsh.voice-companion.face';
 const MODE_KEY = 'dsh.voice-companion.mode';
 const THEME_ACTIVE_KEY = 'dsh.voice-companion.theme.active';
 const MIC_INTRO_KEY = 'dsh.voice-companion.mic-intro';
+const CONTEXT_KEY = 'dsh.voice-companion.context';
+const CONTEXT_REFRESH_MS = 30000;
 const MIC_DEFAULT_NOTE = '麦克风仅在本机识别，音频不出机器 · Mic audio stays on this device.';
 const FILLERS = ['嗯，我看一下。', '好呀。', '我在呢。'];
 let runtime = null;
@@ -6803,7 +7355,14 @@ function apply(ctx) {
     fillerIndex: 0,
     active: false,
     call: null,
+    turn: null,
     sessionId: undefined,
+    contextEnabled: storedValue(CONTEXT_KEY) !== '0',
+    contextTurns: [],
+    dictatedTurns: [],
+    contextFetchedAt: 0,
+    contextCorrector: null,
+    lastCorrection: null,
     receiptTask: null,
     taskView: null,
     character: resolveCharacter(storedValue(CHARACTER_KEY) || 'core', storedFace()).id,
@@ -6827,10 +7386,12 @@ function apply(ctx) {
     }
   };
 
-  async function speak(text, voiceId) {
+  async function speak(text, voiceId, options) {
     const body = { text, character: runtime.character, voiceMap: runtime.voiceProfile.map };
     if (voiceId) body.voiceId = voiceId;
-    const payload = await requestJson('/speak', { method: 'POST', body }, 30000);
+    const init = { method: 'POST', body };
+    if (options && options.signal) init.signal = options.signal;
+    const payload = await requestJson('/speak', init, 30000);
     return payload;
   }
 
@@ -6852,74 +7413,240 @@ function apply(ctx) {
   }
 
   /**
+   * Pull the last few conversation turns for the dictation corrector.
+   * Failures are logged, never surfaced: without context the pipeline still
+   * polishes and inserts, it just cannot repair names it has not seen.
+   * @param {{force?: boolean}} [options]
+   */
+  async function refreshContext(options = {}) {
+    if (!runtime.contextEnabled) return;
+    const now = Date.now();
+    if (!options.force && runtime.contextFetchedAt && now - runtime.contextFetchedAt < CONTEXT_REFRESH_MS) return;
+    runtime.contextFetchedAt = now;
+    let turns = [];
+    let sessionId;
+    try {
+      const body = await requestJson('/context?turns=6&chars=300', null, 6000);
+      turns = Array.isArray(body.turns) ? body.turns : [];
+      sessionId = body.sessionId;
+    } catch (error) {
+      log('context:unavailable', { kind: error && error.kind });
+      return;
+    }
+    runtime.contextTurns = turns;
+    applyContextTurns();
+    log('context:refresh', { sessionId, turns: turns.length });
+  }
+
+  /** Hand the corrector the conversation turns plus what we already dictated. */
+  function applyContextTurns() {
+    if (!runtime.contextCorrector) return;
+    if (!runtime.contextEnabled) {
+      runtime.contextCorrector.setTurns([]);
+      return;
+    }
+    runtime.contextCorrector.setTurns(runtime.contextTurns.concat(runtime.dictatedTurns));
+  }
+
+  /** Turn context correction on/off at runtime; survives reloads. */
+  function setContextCorrection(next) {
+    runtime.contextEnabled = next !== false;
+    storeValue(CONTEXT_KEY, runtime.contextEnabled ? '1' : '0');
+    applyContextTurns();
+    if (runtime.avatar && typeof runtime.avatar.setContextCorrection === 'function') {
+      runtime.avatar.setContextCorrection(runtime.contextEnabled);
+    }
+    log('context:toggle', { enabled: runtime.contextEnabled });
+    if (runtime.contextEnabled && runtime.active) void refreshContext({ force: true });
+    return runtime.contextEnabled;
+  }
+
+  /**
    * Dictation mode: the same microphone feed, but each recognised sentence lands in
-   * the composer instead of the conversation.
+   * the composer instead of the conversation. Polish and the conversation-aware
+   * correction happen inside dictation.insert, in that order.
    * @param {string} text
    */
   function dictate(text) {
-    const cleaned = typeof polish === 'function' ? polish(text) : text;
-    const inserted = runtime.dictation ? runtime.dictation.insert(cleaned) : false;
+    const inserted = runtime.dictation ? runtime.dictation.insert(text) : false;
     if (inserted) {
-      runtime.avatar && runtime.avatar.setPartial('');
-      runtime.avatar && runtime.avatar.setSubtitle(cleaned, { role: 'user' });
+      const spoken = runtime.dictation && runtime.dictation.lastText;
+      if (spoken) {
+        runtime.dictatedTurns.push({ role: 'user', text: spoken });
+        if (runtime.dictatedTurns.length > 4) runtime.dictatedTurns.shift();
+        applyContextTurns();
+      }
+      void refreshContext();
     }
     return inserted;
   }
 
-  function playFiller() {
-    if (!runtime.fillers.length) return false;
-    const payload = runtime.fillers[runtime.fillerIndex % runtime.fillers.length];
-    runtime.fillerIndex += 1;
-    void runtime.engine.playClip(payload);
-    return true;
-  }
-
+  /**
+   * Realtime turn: POST /turn/stream and speak sentence by sentence as the host
+   * emits them. Barge-in aborts this turn's AbortController, so the model call
+   * and any in-flight TTS are cancelled instead of being spoken after the boss.
+   * @param {string} utterance
+   */
   async function handleTurn(utterance) {
     const call = runtime.call;
     if (!call) return;
+    if (runtime.turn) runtime.turn.abort();
+    const turn = new AbortController();
+    runtime.turn = turn;
+    const signal = AbortSignal.any([call.signal, turn.signal]);
+    const history = runtime.history.slice(-6);
     runtime.avatar && runtime.avatar.setPartial('');
     runtime.avatar && runtime.avatar.setSubtitle(utterance, { role: 'user' });
     runtime.engine.setThinking();
-    playFiller();
-    let reply;
+    runtime.engine.beginStream(signal);
+    if (runtime.fillers.length) {
+      const filler = runtime.fillers[runtime.fillerIndex % runtime.fillers.length];
+      runtime.fillerIndex += 1;
+      runtime.engine.pushStreamItem({ kind: 'clip', payload: filler });
+    }
+    runtime.history.push({ role: 'user', content: utterance });
+    if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
+
+    let replyText = '';
+    let task = null;
+    let sawDone = false;
+    let stalled = false;
+    let idleTimer = null;
+    const armIdle = () => {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        stalled = true;
+        turn.abort();
+      }, 60_000);
+    };
+
+    const handleFrame = (frame) => {
+      const lines = String(frame).split('\n');
+      let event = 'message';
+      const data = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+      }
+      if (data.length === 0) return;
+      let payload;
+      try {
+        payload = JSON.parse(data.join('\n'));
+      } catch (_error) {
+        return;
+      }
+      if (event === 'sentence') {
+        if (typeof payload.text !== 'string' || payload.text.trim() === '') return;
+        replyText += payload.text;
+        runtime.avatar && runtime.avatar.setSubtitle(replyText, { role: 'assistant' });
+        runtime.engine.pushStreamItem({
+          kind: 'sentence',
+          text: payload.text,
+          voiceId: payload.voiceId,
+          rate: runtime.voiceProfile.speed,
+        });
+        return;
+      }
+      if (event === 'task') {
+        task = payload;
+        runtime.receiptTask = payload;
+        if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') runtime.avatar.setReceipt(payload);
+        refreshTaskBadge();
+        return;
+      }
+      if (event === 'done') {
+        sawDone = true;
+        if (typeof payload.reply === 'string' && payload.reply !== '') replyText = payload.reply;
+        if (payload.task) {
+          task = payload.task;
+          runtime.receiptTask = payload.task;
+          if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') runtime.avatar.setReceipt(payload.task);
+          refreshTaskBadge();
+        } else if (runtime.receiptTask) {
+          runtime.receiptTask = null;
+          if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') runtime.avatar.setReceipt(null);
+          refreshTaskBadge();
+        }
+        return;
+      }
+      if (event === 'error') {
+        throw voiceError(payload.code || 'upstream', payload.message || 'turn stream failed');
+      }
+    };
+
     try {
-      reply = await requestJson(
-        '/turn',
-        {
-          method: 'POST',
-          signal: call.signal,
-          body: {
-            utterance,
-            character: runtime.character,
-            history: runtime.history.slice(-6),
-            voiceMap: runtime.voiceProfile.map,
-          },
-        },
-        45000,
-      );
+      armIdle();
+      const response = await fetch(API + '/turn/stream', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          utterance,
+          character: runtime.character,
+          history,
+          voiceMap: runtime.voiceProfile.map,
+        }),
+        signal,
+      });
+      if (!response.ok || !response.body) {
+        let detail = '';
+        try {
+          detail = (await response.text()).slice(0, 120);
+        } catch (_error) {
+          detail = '';
+        }
+        throw voiceError('http', 'turn stream failed (' + response.status + ')' + (detail === '' ? '' : ': ' + detail));
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      const aborted = () => turn.signal.aborted || call.signal.aborted;
+      const stopReading = () => {
+        try {
+          void reader.cancel();
+        } catch (_error) {
+          /* the socket is gone */
+        }
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (aborted()) {
+          stopReading();
+          return;
+        }
+        armIdle();
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+        let cut = buffer.indexOf('\n\n');
+        while (cut !== -1) {
+          if (aborted()) {
+            stopReading();
+            return;
+          }
+          handleFrame(buffer.slice(0, cut));
+          buffer = buffer.slice(cut + 2);
+          cut = buffer.indexOf('\n\n');
+        }
+      }
+      buffer = (buffer + decoder.decode()).replace(/\r\n/g, '\n');
+      if (buffer.trim() !== '') {
+        if (aborted()) return;
+        handleFrame(buffer);
+      }
+      if (!sawDone) throw voiceError('incomplete', 'turn stream ended without done');
+      runtime.engine.endStream(signal);
+      if (replyText !== '') runtime.history.push({ role: 'assistant', content: replyText });
+      if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
     } catch (error) {
-      if (runtime.call !== call) return;
-      log('turn:error', error && error.message);
+      runtime.engine.endStream(signal);
+      if (!stalled && (turn.signal.aborted || call.signal.aborted || runtime.call !== call)) return;
+      log('turn:error', stalled ? 'turn stalled' : error && error.message);
       runtime.avatar && runtime.avatar.setState('error');
       await runtime.engine.speak(['抱歉，我这边出了点问题。']);
-      return;
+    } finally {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      if (runtime.turn === turn) runtime.turn = null;
     }
-    if (runtime.call !== call) return;
-    const say = Array.isArray(reply.say) && reply.say.length ? reply.say : [reply.reply || '我在。'];
-    runtime.history.push({ role: 'user', content: utterance });
-    runtime.history.push({ role: 'assistant', content: say.join('') });
-    if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
-    runtime.avatar && runtime.avatar.setSubtitle(say.join(''), { role: 'assistant' });
-    const task = reply && reply.task ? reply.task : null;
-    runtime.receiptTask = task;
-    if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') {
-      runtime.avatar.setReceipt(task);
-    }
-    if (task) refreshTaskBadge();
-    const voices = Array.isArray(reply.voices) ? reply.voices : [];
-    await runtime.engine.speak(
-      say.map((text, index) => ({ text, voiceId: voices[index], rate: runtime.voiceProfile.speed })),
-    );
   }
 
   async function pollEvents() {
@@ -6995,6 +7722,7 @@ function apply(ctx) {
     runtime.lastMic = runtime.engine.mic;
     startPolling();
     void warmFillers();
+    if (runtime.mode === 'dictation') void refreshContext({ force: true });
     try {
       await runtime.engine.speak(['喂，我在。']);
     } catch (_error) {
@@ -7004,6 +7732,8 @@ function apply(ctx) {
 
   function endCall(deviceLost) {
     runtime.active = false;
+    runtime.turn?.abort();
+    runtime.turn = null;
     runtime.call?.abort();
     runtime.call = null;
     stopPolling();
@@ -7076,6 +7806,7 @@ function apply(ctx) {
   function setMode(next) {
     runtime.mode = next === 'dictation' ? 'dictation' : 'call';
     storeValue(MODE_KEY, runtime.mode);
+    if (runtime.mode === 'dictation' && runtime.contextEnabled) void refreshContext({ force: true });
     if (runtime.avatar) runtime.avatar.setMode(runtime.mode);
     log('mode', { mode: runtime.mode });
     return runtime.mode;
@@ -7150,6 +7881,7 @@ function apply(ctx) {
       mount: host,
       character: runtime.character,
       mode: runtime.mode,
+      contextCorrection: runtime.contextEnabled,
       onAction: (name, value) => {
         if (name === 'start') void startCall();
         if (name === 'end') endCall();
@@ -7157,6 +7889,7 @@ function apply(ctx) {
         if (name === 'hold-end' && runtime.hotkey) runtime.hotkey.release();
         if (name === 'character') setCharacter(value);
         if (name === 'mode') setMode(value);
+        if (name === 'context-correction') setContextCorrection(value);
         if (name === 'face') log('face', value);
         if (name === 'voice') setVoiceProfile(value && typeof value === 'object' && value.profile ? value.profile : value);
         if (name === 'preview') previewVoice(value && typeof value === 'object' ? value.voiceId : value);
@@ -7209,7 +7942,13 @@ function apply(ctx) {
       onPartial: (text) => runtime.avatar && runtime.avatar.setPartial(text),
       onLevel: (level) => runtime.avatar && runtime.avatar.setLevel(level),
       onFinal: (text) => (runtime.mode === 'dictation' ? dictate(text) : handleTurn(text)),
-      speakSentence: (text, voiceId) => speak(text, voiceId),
+      speakSentence: (text, voiceId, options) => speak(text, voiceId, options),
+      onBargeIn: () => {
+        if (runtime.turn) {
+          runtime.turn.abort();
+          runtime.turn = null;
+        }
+      },
       transcribeRemote: runtime.transcribeRemote,
       transcribeHttp: async (audioBase64) => {
         const body = await requestJson('/transcribe', { method: 'POST', body: { audioBase64 } }, 60000);
@@ -7217,11 +7956,25 @@ function apply(ctx) {
       },
     });
 
+    runtime.contextCorrector = createContextCorrector({});
+    applyContextTurns();
     runtime.dictation = createDictation({
       onStatus: (status) => log('dictation:status', status),
       onSubtitle: (text) => runtime.avatar && runtime.avatar.setPartial(text),
-      onInserted: (text) => log('dictation:inserted', { chars: text.length }),
+      onInserted: (text) => {
+        log('dictation:inserted', { chars: text.length });
+        runtime.avatar && runtime.avatar.setPartial('');
+        runtime.avatar && runtime.avatar.setSubtitle(text, { role: 'user' });
+      },
+      onCorrected: (changes, text) => {
+        const summary = describeChanges(changes);
+        log('dictation:corrected', { changes: changes.length, text: summary });
+        runtime.avatar && runtime.avatar.setNotice('已按对话上下文校正：' + summary, 'ok');
+        runtime.lastCorrection = { changes, text };
+      },
       onError: (message) => runtime.avatar && runtime.avatar.setSubtitle(message),
+      getOptions: () => ({}),
+      corrector: runtime.contextCorrector,
     });
     try {
       runtime.dictation.install(ctx, typeof require === 'function' ? require : undefined);
@@ -7284,6 +8037,7 @@ function apply(ctx) {
       say: (text) => runtime.engine.speak([text]),
       character: (id) => (id === undefined ? runtime.character : setCharacter(id)),
       mode: (next) => (next === undefined ? runtime.mode : setMode(next)),
+      contextCorrection: (next) => (next === undefined ? runtime.contextEnabled : setContextCorrection(next)),
       voice: () => runtime.voiceProfile,
       setVoice: (profile) => setVoiceProfile(profile),
       session: (id) => {

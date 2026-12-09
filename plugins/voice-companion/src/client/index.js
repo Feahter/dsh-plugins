@@ -8,6 +8,7 @@
 
 import { clampSpeed, normalizeProfile, readVoiceProfile, writeVoiceProfile } from './voice-profile.js';
 import { getActiveId, listThemes, resolveTheme, saveTheme, setActiveId } from './theme-store.js';
+import { createContextCorrector, describeChanges } from './context.js';
 
 const API = '/api/voice-companion';
 const POLL_MS = 1500;
@@ -18,6 +19,11 @@ const FACE_STORE_KEY = 'dsh.voice-companion.face';
 const MODE_KEY = 'dsh.voice-companion.mode';
 const THEME_ACTIVE_KEY = 'dsh.voice-companion.theme.active';
 const MIC_INTRO_KEY = 'dsh.voice-companion.mic-intro';
+// Conversation-aware correction switch. On by default: it only ever rewrites a
+// word to one the recent turns spell correctly.
+const CONTEXT_KEY = 'dsh.voice-companion.context';
+// How often the glossary is re-read from the Host while dictating.
+const CONTEXT_REFRESH_MS = 30000;
 const MIC_DEFAULT_NOTE = '麦克风仅在本机识别，音频不出机器 · Mic audio stays on this device.';
 // Pre-synthesised so the first 0.9 s after the user stops talking is never dead air:
 // the filler starts playing while the model is still thinking.
@@ -155,7 +161,16 @@ function apply(ctx) {
     fillerIndex: 0,
     active: false,
     call: null,
+    turn: null,
     sessionId: undefined,
+    // Recent conversation turns (from /context) + what this dictation session
+    // already inserted, which is the freshest possible context.
+    contextEnabled: storedValue(CONTEXT_KEY) !== '0',
+    contextTurns: [],
+    dictatedTurns: [],
+    contextFetchedAt: 0,
+    contextCorrector: null,
+    lastCorrection: null,
     receiptTask: null,
     taskView: null,
     character: resolveCharacter(storedValue(CHARACTER_KEY) || 'core', storedFace()).id,
@@ -179,10 +194,12 @@ function apply(ctx) {
     }
   };
 
-  async function speak(text, voiceId) {
+  async function speak(text, voiceId, options) {
     const body = { text, character: runtime.character, voiceMap: runtime.voiceProfile.map };
     if (voiceId) body.voiceId = voiceId;
-    const payload = await requestJson('/speak', { method: 'POST', body }, 30000);
+    const init = { method: 'POST', body };
+    if (options && options.signal) init.signal = options.signal;
+    const payload = await requestJson('/speak', init, 30000);
     return payload;
   }
 
@@ -204,80 +221,255 @@ function apply(ctx) {
   }
 
   /**
+   * Pull the last few conversation turns for the dictation corrector.
+   * Failures are logged, never surfaced: without context the pipeline still
+   * polishes and inserts, it just cannot repair names it has not seen.
+   * @param {{force?: boolean}} [options]
+   */
+  async function refreshContext(options = {}) {
+    if (!runtime.contextEnabled) return;
+    const now = Date.now();
+    if (!options.force && runtime.contextFetchedAt && now - runtime.contextFetchedAt < CONTEXT_REFRESH_MS) return;
+    runtime.contextFetchedAt = now;
+    let turns = [];
+    let sessionId;
+    try {
+      const body = await requestJson('/context?turns=6&chars=300', null, 6000);
+      turns = Array.isArray(body.turns) ? body.turns : [];
+      sessionId = body.sessionId;
+    } catch (error) {
+      log('context:unavailable', { kind: error && error.kind });
+      return;
+    }
+    runtime.contextTurns = turns;
+    applyContextTurns();
+    log('context:refresh', { sessionId, turns: turns.length });
+  }
+
+  /** Hand the corrector the conversation turns plus what we already dictated. */
+  function applyContextTurns() {
+    if (!runtime.contextCorrector) return;
+    if (!runtime.contextEnabled) {
+      runtime.contextCorrector.setTurns([]);
+      return;
+    }
+    runtime.contextCorrector.setTurns(runtime.contextTurns.concat(runtime.dictatedTurns));
+  }
+
+  /** Turn context correction on/off at runtime; survives reloads. */
+  function setContextCorrection(next) {
+    runtime.contextEnabled = next !== false;
+    storeValue(CONTEXT_KEY, runtime.contextEnabled ? '1' : '0');
+    applyContextTurns();
+    if (runtime.avatar && typeof runtime.avatar.setContextCorrection === 'function') {
+      runtime.avatar.setContextCorrection(runtime.contextEnabled);
+    }
+    log('context:toggle', { enabled: runtime.contextEnabled });
+    if (runtime.contextEnabled && runtime.active) void refreshContext({ force: true });
+    return runtime.contextEnabled;
+  }
+
+  /**
    * Dictation mode: the same microphone feed, but each recognised sentence lands in
-   * the composer instead of the conversation.
+   * the composer instead of the conversation. Polish and the conversation-aware
+   * correction happen inside dictation.insert, in that order.
    * @param {string} text
    */
   function dictate(text) {
-    const cleaned = typeof polish === 'function' ? polish(text) : text;
-    const inserted = runtime.dictation ? runtime.dictation.insert(cleaned) : false;
+    const inserted = runtime.dictation ? runtime.dictation.insert(text) : false;
     // dictation.insert already publishes the failure ("输入框不可用，文字已保留")
-    // through onError and keeps the text in `pending`; overwriting the subtitle
-    // with the recognised sentence would hide that the words never landed.
+    // through onError and keeps the text in `pending`; the hooks below only run
+    // once the composer accepted the words.
     if (inserted) {
-      runtime.avatar && runtime.avatar.setPartial('');
-      runtime.avatar && runtime.avatar.setSubtitle(cleaned, { role: 'user' });
+      // What we just typed is the freshest context there is: a name corrected
+      // once should stay corrected for the rest of the call.
+      const spoken = runtime.dictation && runtime.dictation.lastText;
+      if (spoken) {
+        runtime.dictatedTurns.push({ role: 'user', text: spoken });
+        if (runtime.dictatedTurns.length > 4) runtime.dictatedTurns.shift();
+        applyContextTurns();
+      }
+      void refreshContext();
     }
     return inserted;
   }
 
-  function playFiller() {
-    if (!runtime.fillers.length) return false;
-    const payload = runtime.fillers[runtime.fillerIndex % runtime.fillers.length];
-    runtime.fillerIndex += 1;
-    void runtime.engine.playClip(payload);
-    return true;
-  }
-
+  /**
+   * Realtime turn: POST /turn/stream and speak sentence by sentence as the host
+   * emits them. Barge-in aborts this turn's AbortController, so the model call
+   * and any in-flight TTS are cancelled instead of being spoken after the boss.
+   * @param {string} utterance
+   */
   async function handleTurn(utterance) {
     const call = runtime.call;
     if (!call) return;
+    if (runtime.turn) runtime.turn.abort();
+    const turn = new AbortController();
+    runtime.turn = turn;
+    const signal = AbortSignal.any([call.signal, turn.signal]);
+    const history = runtime.history.slice(-6);
     runtime.avatar && runtime.avatar.setPartial('');
     runtime.avatar && runtime.avatar.setSubtitle(utterance, { role: 'user' });
     runtime.engine.setThinking();
-    playFiller();
-    let reply;
+    runtime.engine.beginStream(signal);
+    // A pre-synthesised filler covers the model's first-token latency; it is the
+    // first item in the same playback queue, so the first real sentence follows it.
+    if (runtime.fillers.length) {
+      const filler = runtime.fillers[runtime.fillerIndex % runtime.fillers.length];
+      runtime.fillerIndex += 1;
+      runtime.engine.pushStreamItem({ kind: 'clip', payload: filler });
+    }
+    runtime.history.push({ role: 'user', content: utterance });
+    if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
+
+    let replyText = '';
+    let task = null;
+    let sawDone = false;
+    let stalled = false;
+    let idleTimer = null;
+    // A stalled stream (host died after headers, proxy black hole) must not leave
+    // the call stuck in speaking forever.
+    const armIdle = () => {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        stalled = true;
+        turn.abort();
+      }, 60_000);
+    };
+
+    const handleFrame = (frame) => {
+      const lines = String(frame).split('\n');
+      let event = 'message';
+      const data = [];
+      for (const line of lines) {
+        if (line.startsWith('event:')) event = line.slice(6).trim();
+        else if (line.startsWith('data:')) data.push(line.slice(5).trimStart());
+      }
+      if (data.length === 0) return;
+      let payload;
+      try {
+        payload = JSON.parse(data.join('\n'));
+      } catch (_error) {
+        return;
+      }
+      if (event === 'sentence') {
+        if (typeof payload.text !== 'string' || payload.text.trim() === '') return;
+        replyText += payload.text;
+        runtime.avatar && runtime.avatar.setSubtitle(replyText, { role: 'assistant' });
+        runtime.engine.pushStreamItem({
+          kind: 'sentence',
+          text: payload.text,
+          voiceId: payload.voiceId,
+          rate: runtime.voiceProfile.speed,
+        });
+        return;
+      }
+      if (event === 'task') {
+        task = payload;
+        runtime.receiptTask = payload;
+        if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') runtime.avatar.setReceipt(payload);
+        refreshTaskBadge();
+        return;
+      }
+      if (event === 'done') {
+        sawDone = true;
+        if (typeof payload.reply === 'string' && payload.reply !== '') replyText = payload.reply;
+        if (payload.task) {
+          task = payload.task;
+          runtime.receiptTask = payload.task;
+          if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') runtime.avatar.setReceipt(payload.task);
+          refreshTaskBadge();
+        } else if (runtime.receiptTask) {
+          // A plain answer clears the old dispatch receipt, as /turn did.
+          runtime.receiptTask = null;
+          if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') runtime.avatar.setReceipt(null);
+          refreshTaskBadge();
+        }
+        return;
+      }
+      if (event === 'error') {
+        throw voiceError(payload.code || 'upstream', payload.message || 'turn stream failed');
+      }
+    };
+
     try {
-      reply = await requestJson(
-        '/turn',
-        {
-          method: 'POST',
-          signal: call.signal,
-          body: {
-            utterance,
-            character: runtime.character,
-            history: runtime.history.slice(-6),
-            voiceMap: runtime.voiceProfile.map,
-          },
-        },
-        45000,
-      );
+      armIdle();
+      const response = await fetch(API + '/turn/stream', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
+        body: JSON.stringify({
+          utterance,
+          character: runtime.character,
+          history,
+          voiceMap: runtime.voiceProfile.map,
+        }),
+        signal,
+      });
+      if (!response.ok || !response.body) {
+        let detail = '';
+        try {
+          detail = (await response.text()).slice(0, 120);
+        } catch (_error) {
+          detail = '';
+        }
+        throw voiceError('http', 'turn stream failed (' + response.status + ')' + (detail === '' ? '' : ': ' + detail));
+      }
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      // Abort must be checked before a frame is applied: a chunk can already be
+      // in hand when the caller aborts, and late sentences/receipts must not land.
+      const aborted = () => turn.signal.aborted || call.signal.aborted;
+      const stopReading = () => {
+        try {
+          void reader.cancel();
+        } catch (_error) {
+          /* the socket is gone */
+        }
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (aborted()) {
+          stopReading();
+          return;
+        }
+        armIdle();
+        // Normalise on the accumulated buffer so a CRLF split across two chunks
+        // still becomes one newline.
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+        let cut = buffer.indexOf('\n\n');
+        while (cut !== -1) {
+          if (aborted()) {
+            stopReading();
+            return;
+          }
+          handleFrame(buffer.slice(0, cut));
+          buffer = buffer.slice(cut + 2);
+          cut = buffer.indexOf('\n\n');
+        }
+      }
+      buffer = (buffer + decoder.decode()).replace(/\r\n/g, '\n');
+      if (buffer.trim() !== '') {
+        if (aborted()) return;
+        handleFrame(buffer);
+      }
+      // An early EOF without done is a broken turn, not a finished reply.
+      if (!sawDone) throw voiceError('incomplete', 'turn stream ended without done');
+      runtime.engine.endStream(signal);
+      if (replyText !== '') runtime.history.push({ role: 'assistant', content: replyText });
+      if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
     } catch (error) {
-      if (runtime.call !== call) return;
-      log('turn:error', error && error.message);
+      runtime.engine.endStream(signal);
+      if (!stalled && (turn.signal.aborted || call.signal.aborted || runtime.call !== call)) return;
+      log('turn:error', stalled ? 'turn stalled' : error && error.message);
       runtime.avatar && runtime.avatar.setState('error');
       await runtime.engine.speak(['抱歉，我这边出了点问题。']);
-      return;
+    } finally {
+      if (idleTimer !== null) clearTimeout(idleTimer);
+      if (runtime.turn === turn) runtime.turn = null;
     }
-    if (runtime.call !== call) return;
-    const say = Array.isArray(reply.say) && reply.say.length ? reply.say : [reply.reply || '我在。'];
-    runtime.history.push({ role: 'user', content: utterance });
-    runtime.history.push({ role: 'assistant', content: say.join('') });
-    if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
-    runtime.avatar && runtime.avatar.setSubtitle(say.join(''), { role: 'assistant' });
-    // Only real background dispatches get a receipt; a plain answer clears it.
-    const task = reply && reply.task ? reply.task : null;
-    runtime.receiptTask = task;
-    if (runtime.avatar && typeof runtime.avatar.setReceipt === 'function') {
-      runtime.avatar.setReceipt(task);
-    }
-    if (task) refreshTaskBadge();
-    // The host picks a voice per sentence (character base, bright or soft); keep the
-    // pairing so one reply never changes timbre halfway through.
-    const voices = Array.isArray(reply.voices) ? reply.voices : [];
-    await runtime.engine.speak(
-      say.map((text, index) => ({ text, voiceId: voices[index], rate: runtime.voiceProfile.speed })),
-    );
   }
 
   async function pollEvents() {
@@ -357,6 +549,8 @@ function apply(ctx) {
     runtime.lastMic = runtime.engine.mic;
     startPolling();
     void warmFillers();
+    // Dictation reads the conversation once per start; call mode does not need it.
+    if (runtime.mode === 'dictation') void refreshContext({ force: true });
     try {
       await runtime.engine.speak(['喂，我在。']);
     } catch (_error) {
@@ -366,6 +560,8 @@ function apply(ctx) {
 
   function endCall(deviceLost) {
     runtime.active = false;
+    runtime.turn?.abort();
+    runtime.turn = null;
     runtime.call?.abort();
     runtime.call = null;
     stopPolling();
@@ -438,6 +634,9 @@ function apply(ctx) {
   function setMode(next) {
     runtime.mode = next === 'dictation' ? 'dictation' : 'call';
     storeValue(MODE_KEY, runtime.mode);
+    // Switching into dictation mid-session still gets a glossary for what was
+    // just said, instead of waiting for the next refresh tick.
+    if (runtime.mode === 'dictation' && runtime.contextEnabled) void refreshContext({ force: true });
     if (runtime.avatar) runtime.avatar.setMode(runtime.mode);
     log('mode', { mode: runtime.mode });
     return runtime.mode;
@@ -516,6 +715,7 @@ function apply(ctx) {
       mount: host,
       character: runtime.character,
       mode: runtime.mode,
+      contextCorrection: runtime.contextEnabled,
       onAction: (name, value) => {
         if (name === 'start') void startCall();
         if (name === 'end') endCall();
@@ -523,6 +723,7 @@ function apply(ctx) {
         if (name === 'hold-end' && runtime.hotkey) runtime.hotkey.release();
         if (name === 'character') setCharacter(value);
         if (name === 'mode') setMode(value);
+        if (name === 'context-correction') setContextCorrection(value);
         if (name === 'face') log('face', value);
         if (name === 'voice') setVoiceProfile(value && typeof value === 'object' && value.profile ? value.profile : value);
         if (name === 'preview') previewVoice(value && typeof value === 'object' ? value.voiceId : value);
@@ -579,7 +780,13 @@ function apply(ctx) {
       onPartial: (text) => runtime.avatar && runtime.avatar.setPartial(text),
       onLevel: (level) => runtime.avatar && runtime.avatar.setLevel(level),
       onFinal: (text) => (runtime.mode === 'dictation' ? dictate(text) : handleTurn(text)),
-      speakSentence: (text, voiceId) => speak(text, voiceId),
+      speakSentence: (text, voiceId, options) => speak(text, voiceId, options),
+      onBargeIn: () => {
+        if (runtime.turn) {
+          runtime.turn.abort();
+          runtime.turn = null;
+        }
+      },
       transcribeRemote: runtime.transcribeRemote,
       transcribeHttp: async (audioBase64) => {
         const body = await requestJson('/transcribe', { method: 'POST', body: { audioBase64 } }, 60000);
@@ -589,11 +796,25 @@ function apply(ctx) {
 
     // Dictation: insert polished speech into the DSH composer. The slot registration
     // is best-effort — without React the companion still talks, it just cannot type.
+    runtime.contextCorrector = createContextCorrector({});
+    applyContextTurns();
     runtime.dictation = createDictation({
       onStatus: (status) => log('dictation:status', status),
       onSubtitle: (text) => runtime.avatar && runtime.avatar.setPartial(text),
-      onInserted: (text) => log('dictation:inserted', { chars: text.length }),
+      onInserted: (text) => {
+        log('dictation:inserted', { chars: text.length });
+        runtime.avatar && runtime.avatar.setPartial('');
+        runtime.avatar && runtime.avatar.setSubtitle(text, { role: 'user' });
+      },
+      onCorrected: (changes, text) => {
+        const summary = describeChanges(changes);
+        log('dictation:corrected', { changes: changes.length, text: summary });
+        runtime.avatar && runtime.avatar.setNotice('已按对话上下文校正：' + summary, 'ok');
+        runtime.lastCorrection = { changes, text };
+      },
       onError: (message) => runtime.avatar && runtime.avatar.setSubtitle(message),
+      getOptions: () => ({}),
+      corrector: runtime.contextCorrector,
     });
     try {
       runtime.dictation.install(ctx, typeof require === 'function' ? require : undefined);
@@ -662,6 +883,7 @@ function apply(ctx) {
       say: (text) => runtime.engine.speak([text]),
       character: (id) => (id === undefined ? runtime.character : setCharacter(id)),
       mode: (next) => (next === undefined ? runtime.mode : setMode(next)),
+      contextCorrection: (next) => (next === undefined ? runtime.contextEnabled : setContextCorrection(next)),
       voice: () => runtime.voiceProfile,
       setVoice: (profile) => setVoiceProfile(profile),
       session: (id) => {

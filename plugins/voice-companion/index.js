@@ -15,13 +15,15 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { getRoute, httpError, jsonRoute } from './host/http.js'
+import { classifyError, getRoute, httpError, jsonRoute, streamRoute } from './host/http.js'
 import { createVersionChecker, createVersionRoute } from './version-check.js'
-import { createBrain, splitSentences } from './host/persona.js'
+import { STREAM_SYSTEM_PROMPT, buildMessages, createBrain, splitSentences } from './host/persona.js'
+import { createSentenceStream, sseFrame } from './host/stream.js'
 import { createRateLimiter, designTheme } from './host/theme.js'
 import { createSentenceSpeaker, VOICES } from './host/tts.js'
 import { TASK_PERMISSION_PRESET, TASK_REASONING_EFFORT, createTaskBoard } from './host/tasks.js'
 import { createCommandService } from './host/command.js'
+import { createContextReader } from './host/context.js'
 import {
   CHARACTER_VOICES,
   normalizeVoiceMap,
@@ -33,7 +35,7 @@ import { DEFAULT_CHARACTER, listCharacters, resolveCharacter } from './src/clien
 
 export const name = 'voice-companion'
 export const ROUTE_PREFIX = '/api/voice-companion'
-export const VERSION = '0.7.1'
+export const VERSION = '0.8.0'
 
 const CONFIG_PATH = join(homedir(), '.deepseek', 'config.toml')
 const CONFIG_TTL_MS = 60_000
@@ -176,6 +178,12 @@ export function apply(ctx, options = {}) {
     fetchImpl,
   })
   const board = createTaskBoard({ ctx, now })
+  // Recent-conversation context for dictation correction. The reader throws a
+  // 503-shaped error when the profile has no sessionQuery service, which the
+  // client treats as "no context" and keeps dictating with the local pipeline.
+  const contextReader = createContextReader({
+    getSessionQuery: () => (typeof ctx.get === 'function' ? ctx.get('sessionQuery') : undefined),
+  })
   const commands = createCommandService({ ctx, now })
   const listTitles = createTitleLister(ctx)
   // One bucket per Host instance: 8/min + 60/h, at most 2 model calls at once.
@@ -243,8 +251,8 @@ export function apply(ctx, options = {}) {
     return { body: { ok: true, reply: decision.say, say, voices: planVoices(say, payload), task, kind } }
   }
 
-  /** @param {any} payload */
-  async function handleSpeak(payload) {
+  /** @param {any} payload @param {any} _request @param {AbortSignal} [signal] */
+  async function handleSpeak(payload, _request, signal) {
     const text = typeof payload.text === 'string' ? payload.text.trim() : ''
     if (text === '') throw httpError(400, 'invalid', 'text 不能为空')
     let requestedVoice =
@@ -262,7 +270,7 @@ export function apply(ctx, options = {}) {
         voiceMap: normalizeVoiceMap(payload.voiceMap, VOICES),
       })
     }
-    const result = await speaker.speak(text, { voiceId: requestedVoice })
+    const result = await speaker.speak(text, { voiceId: requestedVoice, signal })
     return {
       body: {
         ok: true,
@@ -272,6 +280,148 @@ export function apply(ctx, options = {}) {
         voiceId: result.voiceId,
         cached: result.cached,
       },
+    }
+  }
+
+  /**
+   * Realtime turn: stream the persona's words as Server-Sent Events so the
+   * client can synthesise and speak sentence 1 while the model writes sentence
+   * 2. A client disconnect aborts the upstream model call (barge-in), and a
+   * sentence that has not been emitted yet is never spoken.
+   * @param {any} payload
+   * @param {any} _request
+   * @param {AbortSignal} signal
+   * @param {any} response
+   */
+  async function handleTurnStream(payload, _request, signal, response) {
+    const utterance = typeof payload.utterance === 'string' ? payload.utterance.trim() : ''
+    if (utterance === '') throw httpError(400, 'invalid', 'utterance 不能为空')
+    if (
+      payload.sessionId !== undefined &&
+      payload.sessionId !== null &&
+      (typeof payload.sessionId !== 'string' || payload.sessionId.trim() === '')
+    ) {
+      throw httpError(400, 'invalid', 'sessionId 必须是非空字符串')
+    }
+    const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.trim() : undefined
+    const history = Array.isArray(payload.history) ? payload.history : []
+    // No session-title lookup on the realtime path: listing sessions costs
+    // hundreds of ms on a cold cache and the phone call must start talking now.
+    signal?.throwIfAborted()
+
+    const stream = createSentenceStream()
+    const explicitVoice =
+      typeof payload.voiceId === 'string' && payload.voiceId.trim() !== '' ? payload.voiceId.trim() : ''
+    const voiceMap = normalizeVoiceMap(payload.voiceMap, VOICES)
+    const say = []
+    const voices = []
+    let index = 0
+    /** @type {{ title: string, text: string } | null} */
+    let task = null
+    let kind = 'chat'
+
+    /**
+     * @param {string} text
+     * @param {number} position
+     */
+    function pickVoice(text, position) {
+      if (explicitVoice !== '') return explicitVoice
+      if (position === 0) {
+        const base = selectVoices({
+          character: payload.character,
+          sentences: [text],
+          mode: payload.voiceMode,
+          available: VOICES,
+          voiceMap,
+        })[0]
+        return base ?? VOICES[0]
+      }
+      return selectVoice({
+        character: payload.character,
+        text,
+        mode: payload.voiceMode,
+        available: VOICES,
+        voiceMap,
+      })
+    }
+
+    function write(event, data) {
+      if (response.writableEnded || response.destroyed) return
+      response.write(sseFrame(event, data))
+    }
+
+    /** @param {string[]} sentences */
+    function emitSentences(sentences) {
+      for (const text of sentences) {
+        if (signal?.aborted) return
+        const voiceId = pickVoice(text, index)
+        write('sentence', { index, text, voiceId })
+        say.push(text)
+        voices.push(voiceId)
+        index += 1
+      }
+    }
+
+    response.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-store',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    })
+    if (typeof response.flushHeaders === 'function') response.flushHeaders()
+
+    try {
+      const reply = await brain.stream(
+        buildMessages({ utterance, history, sessionTitles: [], systemPrompt: STREAM_SYSTEM_PROMPT, fewShot: false }),
+        {
+          signal,
+          onDelta: (delta) => {
+            if (signal?.aborted) return
+            const out = stream.push(delta)
+            emitSentences(out.sentences)
+            if (out.task !== null && task === null) task = out.task
+          },
+        },
+      )
+      signal?.throwIfAborted()
+      const final = stream.flush()
+      emitSentences(final.sentences)
+      if (task === null && final.task !== null) task = final.task
+
+      let dispatched = null
+      if (task !== null) {
+        signal?.throwIfAborted()
+        dispatched = await board.dispatch({
+          text: task.text,
+          sessionId,
+          title: task.title,
+          utterance,
+          signal,
+        })
+        task = {
+          taskId: dispatched.taskId,
+          sessionId: dispatched.sessionId,
+          title: dispatched.title,
+          text: task.text,
+        }
+        kind = 'task'
+        write('task', task)
+      }
+
+      write('done', { reply: final.reply || say.join(''), say, voices, task, kind, model: reply.model })
+    } catch (error) {
+      if (signal?.aborted) {
+        if (!response.writableEnded) response.end()
+        return
+      }
+      if (response.headersSent) {
+        const failure = classifyError(error)
+        write('error', { status: failure.status, code: failure.code, message: failure.message })
+      } else {
+        throw error
+      }
+    } finally {
+      if (!response.writableEnded) response.end()
     }
   }
 
@@ -449,6 +599,30 @@ export function apply(ctx, options = {}) {
     }
   }
 
+  /**
+   * Recent conversation turns for the dictation corrector.
+   * GET /context?sessionId=&turns=&chars= — bounded, read-only, same-origin.
+   * @param {import('node:http').IncomingMessage} request
+   */
+  async function handleContext(request) {
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    const sessionId = (url.searchParams.get('sessionId') ?? '').trim()
+    const turns = Number.parseInt(url.searchParams.get('turns') ?? '', 10)
+    const chars = Number.parseInt(url.searchParams.get('chars') ?? '', 10)
+    const result = await contextReader.read({
+      ...(sessionId === '' ? {} : { sessionId }),
+      ...(Number.isFinite(turns) ? { turns } : {}),
+      ...(Number.isFinite(chars) ? { chars } : {}),
+    })
+    return {
+      body: {
+        ok: true,
+        ...result,
+        count: result.turns.length,
+      },
+    }
+  }
+
   ctx.inject(['webServer'], (serverCtx) => {
     serverCtx.effect(() => {
       const server = serverCtx.webServer
@@ -474,11 +648,13 @@ export function apply(ctx, options = {}) {
         getConnection: () => (typeof ctx.get === 'function' ? ctx.get('connection') : undefined),
       }))
       register('/turn', jsonRoute({ handle: handleTurn, getOrigin: origin, cancelOnDisconnect: true }))
-      register('/speak', jsonRoute({ handle: handleSpeak, getOrigin: origin }))
+      register('/turn/stream', streamRoute({ handle: handleTurnStream, getOrigin: origin }))
+      register('/speak', jsonRoute({ handle: handleSpeak, getOrigin: origin, cancelOnDisconnect: true }))
       register('/dispatch', jsonRoute({ handle: handleDispatch, getOrigin: origin }))
       register('/events', getRoute(handleEvents))
       register('/tasks', getRoute(handleTasks))
       register('/transcribe', jsonRoute({ handle: handleTranscribe, getOrigin: origin }))
+      register('/context', getRoute(handleContext))
       register('/plan', jsonRoute({ handle: handlePlan, getOrigin: origin }))
       register('/send', jsonRoute({ handle: handleSend, getOrigin: origin }))
       register('/characters', getRoute(handleCharacters))

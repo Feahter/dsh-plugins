@@ -1,4 +1,4 @@
-# voice-companion 协议 v0.7
+# voice-companion 协议 v0.8
 
 一个「打电话式」语音管家，外加听写与热键两条单句通道：连续听、边说边识别、拟人回话、能把活派给后台 Session、干完主动汇报。
 
@@ -18,6 +18,7 @@
 | GET | `/health` | — | `{ok, version, character, characters[], tts:{voices,apiKeyConfigured,catalog}, asr:{providers}, tasks:{tracked,defaults:{permission,reasoningEffort}}, commands:{sessions}}` |
 | GET | `/characters` | — | `{ok, defaultCharacter, characters:[{id,name,tagline,voice}], voices:[{id,label,tone}], speed:{min,max}}` |
 | POST | `/turn` | `{utterance, sessionId?, history?, character?, voiceMode?, voiceId?, voiceMap?}` | `{ok, reply, say:[句子], voices:[voiceId], task:{taskId,sessionId,title,text}\|null, kind:'chat'\|'task'\|'cancel'}` |
+| POST | `/turn/stream` | 同 `/turn` | `text/event-stream`：`sentence` / `task` / `done` / `error` 帧，见下 |
 | POST | `/speak` | `{text, character?, voiceMode?, index?, total?, voiceId?, voiceMap?}` | `{ok, audioBase64, mimeType, durationMs, voiceId, cached}` |
 | POST | `/plan` | `{utterance, currentSessionId?, pending?}` | `{ok, plan:{action:'ask'\|'new'\|'resume', sessionId?, candidates?, confidence, reason, text}, confirmation}` |
 | POST | `/send` | `{action:'prompt'\|'new'\|'cancel', sessionId?, text?}` | `{ok, action:'prompt'\|'new'\|'cancel', sessionId?, text?}`，动作非法 400，Session 不存在 404 |
@@ -31,6 +32,30 @@
 错误统一 `{ok:false, code, message}`，HTTP 状态：400 参数、404 不存在、415 音频格式、502 上游、503 本机服务缺失。
 
 `/turn` 的 `say` 是**按句切好**的数组，`voices` 与它等长：客户端逐句 `/speak`（带对应 `voiceId`）并流水播放，第 1 句在说的时候第 2 句已经在合成。
+
+### `/turn/stream`（v0.8）
+
+`/turn` 要等整段回复写完才返回；`/turn/stream` 在模型还在写的时候就把**写完的句子**
+逐条推给客户端，客户端收到一句就 `/speak` 一句。请求体与 `/turn` 一致。
+
+```
+event: sentence
+data: {"index":0,"text":"好，我去办。","voiceId":"tide"}
+
+event: task
+data: {"taskId":"…","sessionId":"…","title":"查资料","text":"…"}
+
+event: done
+data: {"reply":"…","say":["…"],"voices":["tide"],"task":{…}|null,"kind":"chat"|"task","model":"deepseek-flash"}
+
+event: error
+data: {"status":502,"code":"upstream","message":"…"}
+```
+
+- 第一句固定 base 音色（与 `selectVoices` 一致），之后逐句按情绪选。
+- `task` 帧只在派活被 `sessionController.prompt` 接受后发；`done.task` 与它相同。
+- 客户端断开（响应 `close` 且未写完）→ 宿主 abort 上游模型请求；没写出的句子不会补发。
+- 流式路径**不查 session 标题**（冷缓存上要几百毫秒），也不开 thinking——电话场景优先首句延迟。
 
 ## 音色选择（宿主侧，`host/voice.js`）
 
@@ -69,7 +94,7 @@
 
 | 入口 | 端点序列 |
 | --- | --- |
-| 面板通话 | 连续识别 → `/turn` → 逐句 `/speak`；轮询 `/events?since=` 收后台完成播报 |
+| 面板通话 | 连续识别 → `/turn/stream`（SSE）→ 收到一句就 `/speak` 一句；轮询 `/events?since=` 收后台完成播报 |
 | 面板听写 | 整段录音 → `/transcribe` → 本机润色（`polish.js`：去口水话、填词、标点）→ 写进输入框；**不走 LLM、不走网络** |
 | 全局热键 | 按住录音 → `/transcribe` → `/plan` → 按 `plan.action` 分流：`ask` 先说 `confirmation` 等用户补充；`new` → `/send {action:'new', text}`；`resume`/其他 → `/send {action:'prompt', sessionId, text}`。`plan.candidates` 在下一轮 `/plan` 里以 `pending` 回传，30 s 过期 |
 
@@ -108,7 +133,7 @@
 
 `idle → listening → thinking → speaking → idle`：
 - `listening` 时达到断句条件（静音 ≥ 650 ms 且累计 ≥ 400 ms 语音）→ `thinking`
-- `speaking` 时麦克风电平连续 200 ms 超过阈值 → 立刻停播、清队列 → `listening`（打断）
+- `speaking` 时麦克风电平连续 200 ms 超过阈值 → 立刻停播、清队列、abort 本轮 `/turn/stream` 与在飞 TTS → `listening`（打断）；迟到的句子直接丢弃，回放最近 220 ms 语音进 ASR
 - 会话断开 / 出错 → `error`，3 s 后回 `idle`
 
 听写与热键独立于这条状态机：听写只发 `idle ↔ listening`，热键自带 HUD（`.vc-hotkey-*`），不动主面板。
@@ -116,7 +141,7 @@
 ## 人格
 
 - 名字「大肥鱼」，说话短（每句 ≤ 30 字）、口语、有温度，不说「作为 AI」。
-- 聊天走 `deepseek-flash`，system prompt 里带工具协议：需要干活的请求回 `{"say":"...","task":{"title":"...","text":"..."}}`，否则只回 `{"say":"..."}`。
+- 聊天走 `deepseek-flash`。非流式 `/turn` 的 system prompt 里带 JSON 工具协议：需要干活的请求回 `{"say":"...","task":{"title":"...","text":"..."}}`，否则只回 `{"say":"..."}`。流式 `/turn/stream` 用另一份 prompt：一行一句、任务行写成 `[TASK] {"title":"…","text":"…"}`，并明确「先说对老板说的那句话」。
 - 派活时对用户说的是一句「好，我去办，办完叫你」，不要让用户等。
 
 ## 面板行为

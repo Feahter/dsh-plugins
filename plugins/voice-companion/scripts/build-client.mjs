@@ -14,6 +14,8 @@ const PARTS = [
   'avatar.js',
   'taskview.js',
   'audio.js',
+  'pinyin.js',
+  'context.js',
   'polish.js',
   'dictation.js',
   'hotkey.js',

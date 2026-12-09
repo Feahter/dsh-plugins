@@ -287,6 +287,17 @@ function createAudioEngine(deps) {
   let prefetched = new Map();
   let bargeFrames = [];
 
+  // streaming speech (realtime turn): sentences arrive while the model writes
+  let streamQueue = [];
+  let streamPending = new Map();
+  let streamDone = true;
+  let streamWake = null;
+  let streamAbort = null;
+  let streamSignal = null;
+  let streamBatch = -1;
+  let streamSeq = 0;
+  let streamPumping = false;
+
   function emit() {
     deps.onState && deps.onState({ ...state });
   }
@@ -437,6 +448,19 @@ function createAudioEngine(deps) {
     bargeFrames = [];
     playQueue = [];
     prefetched.clear();
+    if (streamAbort) {
+      try {
+        streamAbort.abort();
+      } catch (_error) {
+        /* already aborted */
+      }
+      streamAbort = null;
+    }
+    streamQueue = [];
+    streamPending.clear();
+    streamDone = true;
+    streamBatch = -1;
+    wakeStream();
     if (currentSource) {
       try {
         currentSource.stop();
@@ -511,6 +535,104 @@ function createAudioEngine(deps) {
     if (batch === playGeneration) finishPlayback();
   }
 
+  // ------------------------------------------------------- streaming speech
+  // The realtime turn pushes sentences as the model writes them: playback starts
+  // on the first sentence and never waits for the full reply. A barge-in clears
+  // this queue, aborts the TTS fetches and (via onBargeIn) the model stream.
+
+  function wakeStream() {
+    const wake = streamWake;
+    streamWake = null;
+    if (typeof wake === 'function') wake();
+  }
+
+  /** @param {AbortSignal} [signal] */
+  function beginStream(signal) {
+    interrupt();
+    streamBatch = playGeneration;
+    streamQueue = [];
+    streamPending.clear();
+    streamDone = false;
+    streamSignal = signal || null;
+    streamAbort = new AbortController();
+  }
+
+  /** Start TTS for one queued sentence, at most two synthesis requests ahead. */
+  function ensureSpeech(entry) {
+    if (!entry || entry.kind !== 'sentence') return;
+    if (typeof entry.text !== 'string' || entry.text.trim() === '') return;
+    if (streamPending.has(entry.id)) return;
+    const signals = [];
+    if (streamSignal) signals.push(streamSignal);
+    if (streamAbort) signals.push(streamAbort.signal);
+    const signal = signals.length === 0 ? undefined : signals.length === 1 ? signals[0] : AbortSignal.any(signals);
+    streamPending.set(
+      entry.id,
+      Promise.resolve(deps.speakSentence(entry.text, entry.voiceId, { signal })).catch((error) => ({ error })),
+    );
+  }
+
+  /** @param {{ kind: 'clip' | 'sentence', text?: string, voiceId?: string, rate?: number, payload?: any }} item */
+  function pushStreamItem(item) {
+    if (disposed || !item || typeof item !== 'object') return;
+    if (streamBatch !== playGeneration || streamDone) return;
+    const entry = Object.assign({}, item, { id: (streamSeq += 1) });
+    streamQueue.push(entry);
+    if (state.phase !== 'speaking') setPhase('speaking');
+    wakeStream();
+    void pumpStream();
+  }
+
+  /** @param {AbortSignal} [signal] the turn that owned this stream */
+  function endStream(signal) {
+    // A stale turn's abort handler can run after the next turn has already
+    // begun; without this check it would mark the new stream done and mute it.
+    if (signal && streamSignal && signal !== streamSignal) return;
+    if (streamBatch !== playGeneration) return;
+    streamDone = true;
+    wakeStream();
+    void pumpStream();
+  }
+
+  async function pumpStream() {
+    if (streamPumping) return;
+    streamPumping = true;
+    const batch = streamBatch;
+    try {
+      while (batch === playGeneration) {
+        if (streamQueue.length === 0) {
+          if (streamDone) break;
+          await new Promise((resolve) => {
+            streamWake = resolve;
+          });
+          continue;
+        }
+        // Bounded fan-out: synthesise the sentence about to play and the one
+        // after it, never the whole burst at once.
+        ensureSpeech(streamQueue[0]);
+        ensureSpeech(streamQueue[1]);
+        const item = streamQueue.shift();
+        const payload = item.kind === 'clip' ? item.payload : await streamPending.get(item.id);
+        if (batch !== playGeneration) return;
+        if (item.kind !== 'clip') streamPending.delete(item.id);
+        if (!payload || payload.error || !payload.audioBase64) continue;
+        try {
+          await playOne(base64ToBytes(payload.audioBase64), item.rate, batch);
+        } catch (_error) {
+          /* decode failure: skip */
+        }
+      }
+      if (batch === playGeneration) finishPlayback();
+    } finally {
+      streamPumping = false;
+      // A new stream can begin while this pump is still awaiting an old TTS
+      // response (its batch check then drops the old item). Its first pushes
+      // returned early because streamPumping was true, so restart here or the
+      // new turn would stall until the next sentence arrives.
+      if (streamBatch === playGeneration && streamQueue.length > 0) void pumpStream();
+    }
+  }
+
   // ------------------------------------------------------------- lifecycle
   function onFrame(frame) {
     if (!vad) return;
@@ -523,6 +645,9 @@ function createAudioEngine(deps) {
       if (bargeFrames.length >= BARGE_FRAMES) {
         const replay = bargeFrames;
         interrupt();
+        // The caller aborts the in-flight turn here so the model never speaks
+        // over the boss (the reply is dropped, not queued).
+        if (typeof deps.onBargeIn === 'function') deps.onBargeIn();
         // These frames already passed the stronger barge-in threshold. A fresh
         // calibration would absorb the short utterance as background noise.
         vad.reset({ calibrated: true });
@@ -715,6 +840,9 @@ function createAudioEngine(deps) {
     stop,
     dispose,
     speak: playSentences,
+    beginStream,
+    pushStreamItem,
+    endStream,
     playClip,
     interrupt,
     setThinking: () => setPhase('thinking'),

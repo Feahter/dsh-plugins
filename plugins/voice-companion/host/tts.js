@@ -23,6 +23,12 @@ const TTS_TIMEOUT_MS = 30_000
  * @param {string} code
  * @param {string} message
  */
+function abortedError() {
+  const error = new Error('aborted')
+  error.name = 'AbortError'
+  return error
+}
+
 function ttsError(status, code, message) {
   return Object.assign(new Error(message), { status, code })
 }
@@ -85,7 +91,7 @@ export function createSentenceSpeaker({
     return typeof value === 'string' ? value.trim() : ''
   }
 
-  async function synthesize(text, voice) {
+  async function synthesize(text, voice, signal) {
     const key = await readKey()
     if (key === '') throw ttsError(503, 'service-missing', '没有配置 DeepSeek API key')
 
@@ -99,9 +105,10 @@ export function createSentenceSpeaker({
           authorization: `Bearer ${key}`,
         },
         body: JSON.stringify({ text, voice_id: voice, format: 'wav' }),
-        signal: AbortSignal.timeout(TTS_TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(TTS_TIMEOUT_MS)]) : AbortSignal.timeout(TTS_TIMEOUT_MS),
       })
     } catch (error) {
+      if (error && error.name === 'AbortError') throw ttsError(499, 'aborted', '合成已取消')
       const detail = error instanceof Error ? error.message : String(error)
       throw ttsError(502, 'upstream', `连不上语音服务：${detail}`)
     }
@@ -145,7 +152,7 @@ export function createSentenceSpeaker({
 
     /**
      * @param {unknown} text
-     * @param {{ voiceId?: string }} [options]
+     * @param {{ voiceId?: string, signal?: AbortSignal }} [options]
      * @returns {Promise<{ wav: Buffer, durationMs: number, cached: boolean, voiceId: string }>}
      */
     async speak(text, options = {}) {
@@ -165,25 +172,54 @@ export function createSentenceSpeaker({
         return { wav: hit.wav, durationMs: hit.durationMs, cached: true, voiceId: hit.voiceId }
       }
 
-      const pending = inflight.get(key)
-      if (pending !== undefined) {
-        const result = await pending
-        return { wav: result.wav, durationMs: result.durationMs, cached: true, voiceId: result.voiceId }
+      // Share one upstream synthesis between concurrent callers. Each caller's
+      // wait follows its own signal, and the shared fetch is only aborted when the
+      // last waiter leaves: a barge-in must not cancel a sentence another turn is
+      // waiting for.
+      let entry = inflight.get(key)
+      const creator = entry === undefined
+      if (creator) {
+        const controller = new AbortController()
+        const promise = synthesize(sentence, voice, controller.signal)
+        entry = { promise, controller, waiters: 0 }
+        inflight.set(key, entry)
+        const settle = () => {
+          if (inflight.get(key) === entry) inflight.delete(key)
+        }
+        promise.then(settle, settle)
       }
-
-      const promise = synthesize(sentence, voice)
-      inflight.set(key, promise)
+      entry.waiters += 1
+      const mine = new AbortController()
+      const onAbort = () => mine.abort()
+      if (options.signal && options.signal.aborted) mine.abort()
+      else if (options.signal) options.signal.addEventListener('abort', onAbort, { once: true })
+      const ownAbort = new Promise((_resolve, reject) => {
+        if (mine.signal.aborted) reject(abortedError())
+        else mine.signal.addEventListener('abort', () => reject(abortedError()), { once: true })
+      })
       try {
-        const result = await promise
+        const result = await Promise.race([entry.promise, ownAbort])
         cache.set(key, result)
         while (cache.size > cacheLimit) {
           const oldest = cache.keys().next().value
           if (oldest === undefined) break
           cache.delete(oldest)
         }
-        return { wav: result.wav, durationMs: result.durationMs, cached: false, voiceId: result.voiceId }
+        return { wav: result.wav, durationMs: result.durationMs, cached: !creator, voiceId: result.voiceId }
+      } catch (error) {
+        if (mine.signal.aborted) throw ttsError(499, 'aborted', '合成已取消')
+        throw error
       } finally {
-        inflight.delete(key)
+        if (options.signal) options.signal.removeEventListener('abort', onAbort)
+        entry.waiters -= 1
+        if (entry.waiters === 0 && inflight.get(key) === entry) {
+          inflight.delete(key)
+          try {
+            entry.controller.abort()
+          } catch {
+            /* already aborted */
+          }
+        }
       }
     },
   }

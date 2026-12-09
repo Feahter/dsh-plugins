@@ -223,3 +223,72 @@ export function getRoute(handle) {
     }
   }
 }
+
+/**
+ * Same request contract as jsonRoute, but the handler owns the response and may
+ * write a stream (Server-Sent Events). The signal aborts when the caller goes
+ * away, which is how a barge-in cancels the upstream model call.
+ * @param {object} options
+ * @param {(payload: any, request: import('node:http').IncomingMessage, signal: AbortSignal, response: import('node:http').ServerResponse) => Promise<void>} options.handle
+ * @param {() => string | undefined} [options.getOrigin]
+ * @param {string} [options.method]
+ */
+export function streamRoute({ handle, getOrigin = () => undefined, method = 'POST' }) {
+  return async function route(request, response) {
+    let onClose
+    try {
+      if (request.method !== method) {
+        if (!response.writableEnded) response.writeHead(405, { allow: method }).end()
+        return
+      }
+      if (!originAllowed(request, getOrigin)) {
+        sendFailure(response, 403, 'forbidden', 'cross-origin request rejected')
+        return
+      }
+      const raw = await readBody(request)
+      if (!raw.ok) {
+        if (raw.code === 'cancelled') return
+        sendFailure(response, raw.status, raw.code, raw.message)
+        return
+      }
+      let payload = {}
+      const text = raw.body.toString('utf8').trim()
+      if (text !== '') {
+        try {
+          payload = JSON.parse(text)
+        } catch {
+          sendFailure(response, 400, 'invalid', '请求体不是合法的 JSON')
+          return
+        }
+      }
+      if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) {
+        sendFailure(response, 400, 'invalid', '请求体必须是一个 JSON 对象')
+        return
+      }
+
+      const cancellation = new AbortController()
+      onClose = () => {
+        if (!response.writableFinished) cancellation.abort()
+      }
+      response.once('close', onClose)
+      if (response.destroyed) onClose()
+      if (cancellation.signal.aborted) return
+
+      await handle(payload, request, cancellation.signal, response)
+    } catch (error) {
+      if (response.headersSent) {
+        try {
+          if (!response.writableEnded) response.end()
+        } catch {
+          /* the socket is gone */
+        }
+        return
+      }
+      const failure = classifyError(error)
+      sendFailure(response, failure.status, failure.code, failure.message)
+    } finally {
+      if (onClose) response.off('close', onClose)
+    }
+  }
+}
+
