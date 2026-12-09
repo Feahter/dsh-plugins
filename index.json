@@ -179,8 +179,8 @@
         "zh": "语音看板娘"
       },
       "description": {
-        "zh": "语音看板娘 0.7：设置面板收成「语音管家设置」一页，形象、声音、主题分组可改；挂断会中止本次通话的 /turn 请求，人声打断后把触发停播的那 220 毫秒语音交给识别，麦克风意外断开时结束当前通话并提示重连。形象仍是自研的 3D 发光核（单文件 WebGL，不依赖 three.js、不加载贴图），五套状态调色板、87 个样式 token 可改，跟模型说一句就能换主题并存成自己的。面板只做两件事：语音输入（通话逐句朗读、输入框听写、按住热键说话）与派活给 DSH。 任务视图（0.7 新增）：面板右上 ▦ 打开全屏画布，把一次语音派活画成节点链（听到 → 派活(权限/推理/会话) → 每一步工具与回复 → 交付），运行中每 1.6 秒刷新并高亮当前节点，任务结束后节点链冻结成快照、不受会话日志裁剪影响；左栏切历史任务，点节点看全文，画布可拖动缩放。新增 GET /tasks 读任务列表与节点链。",
-        "en": "Voice companion 0.7: the settings panel is one sheet with grouped appearance, voice and theme sections. Hanging up aborts the call in-flight /turn request, a spoken interruption hands the 220 ms that stopped playback to recognition, and an unexpected microphone disconnect ends the call with a reconnect hint. The mascot is still an original 3D surface (one WebGL file, no three.js, no textures) with five state palettes and 87 style tokens; say one sentence to restyle it and save your own theme. The panel keeps two jobs: voice input (call-mode speech, composer dictation, hold-to-talk) and handing work to DSH. The task view added in 0.7: the ▦ button opens a full-screen canvas that draws one spoken task as a node chain (heard → dispatched with permissions, reasoning and session setup → each tool call and reply → delivered), refreshing every 1.6 s and highlighting the running node; when a task ends the chain freezes into a snapshot that survives session-log trimming. A left rail switches between past tasks, clicking a node shows its full text, and the canvas pans and zooms. A new GET /tasks serves the task list and node chains."
+        "zh": "语音看板娘 0.8：面板通话改成真·流式——模型边写、宿主边切句、客户端收一句合成一句，播着上一句时下一句已在合成；人声打断会同时中止模型请求与在飞的 TTS，迟到的句子直接丢弃；首句实测 0.4–1.1 秒到达。听写加入上下文纠错：从最近几轮会话里取同音词表，把「何书雨→何书宇」这类同音错字改回来，只在同音且对话里更常出现时替换，可用 ?sessionId= 指定会话。原有能力不变：设置面板一页改形象、声音、主题（87 个样式 token，跟模型说一句就能换主题并存成自己的），自研 3D 发光核不依赖 three.js、不加载贴图；面板只做语音输入与派活给 DSH，任务视图把一次语音派活画成节点链并在结束后冻结成快照。",
+        "en": "Voice companion 0.8: call mode is now truly streaming — the model writes, the host splits sentences, and the client synthesizes each sentence as it arrives, so the next line is already being synthesized while the previous one plays; a spoken interruption aborts both the model request and in-flight TTS, and late sentences are dropped. First sentence measured at 0.4–1.1 s. Dictation gains context correction: a homophone glossary built from the last few conversation turns fixes errors like 何书雨 → 何书宇, replacing only when the sound matches and the word is more frequent in the conversation, with ?sessionId= to pick a session. Everything from 0.7 remains: one settings sheet for appearance, voice and theme (87 style tokens; say one sentence to restyle and save your own theme), an original 3D glowing core with no three.js and no textures, a panel that only does input and handing work to DSH, and a task view that draws a spoken task as a node chain and freezes it into a snapshot when it ends."
       },
       "icon": "plugins/voice-companion/icon.svg",
       "author": "Feahter",
@@ -206,10 +206,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1796821520
         }
       },
       "versions": [
+        {
+          "version": "0.8.0",
+          "publishTimestamp": 1796821520,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "eaca15b851bf4d893494e000658abb4fd0bb9e03",
+            "path": "plugins/voice-companion"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.7.1",
           "publishTimestamp": 1796638958,
@@ -1573,8 +1587,8 @@
         "zh": "接管浏览器"
       },
       "description": {
-        "en": "Lets the agent drive the Chrome you are already signed into, without a debug port or a second profile. A local Native Messaging host plus an MV3 extension give four tools: browser_status (stage, ownership, workspace), browser_run (one JavaScript batch against the page), browser_handoff (lock control to you for a login or CAPTCHA), and browser_setup (four-step wiring guide). Windows stay in the background and opened tabs are cleaned up when the task ends. Requires macOS and a one-time Load unpacked step in chrome://extensions; runtime state lives in ~/.dsh/browser-takeover.",
-        "zh": "让 agent 直接操作你正在用的那个 Chrome：不打开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具：browser_status（阶段、归属、工作区）、browser_run（对页面跑一段 JavaScript 批量脚本）、browser_handoff（登录或验证码时把控制权锁给你）、browser_setup（四步串联引导）。窗口在后台无焦点运行，任务结束自动关掉它开的标签。需要 macOS，并在 chrome://extensions 里手动「加载已解压的扩展程序」一次；运行状态落在 ~/.dsh/browser-takeover。"
+        "en": "Lets the agent drive the Chrome you are already signed into, without a debug port or a second profile. A local Native Messaging host plus an MV3 extension give four tools: browser_status (stage, ownership, workspace), browser_run (one JavaScript batch against the page), browser_handoff (lock control to you for a login or CAPTCHA), and browser_setup (four-step wiring guide). Windows stay in the background and opened tabs are cleaned up when the task ends. Requires macOS and a one-time Load unpacked step in chrome://extensions; runtime state lives in ~/.dsh/browser-takeover. The page-side engine derives from ChromeHelm (MIT, by Bohan), and the DSH integration and tool interface are this project's adaptations.",
+        "zh": "让 agent 直接操作你正在用的那个 Chrome：不打开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具：browser_status（阶段、归属、工作区）、browser_run（对页面跑一段 JavaScript 批量脚本）、browser_handoff（登录或验证码时把控制权锁给你）、browser_setup（四步串联引导）。窗口在后台无焦点运行，任务结束自动关掉它开的标签。需要 macOS，并在 chrome://extensions 里手动「加载已解压的扩展程序」一次；运行状态落在 ~/.dsh/browser-takeover。页面引擎衍生自 Bohan 的 ChromeHelm（MIT），DSH 集成与工具接口由本项目改造。"
       },
       "icon": "plugins/browser-takeover/icon.svg",
       "author": "Feahter",
@@ -1597,17 +1611,17 @@
           "beta"
         ],
         "sortKeys": {
-          "updated": 1796713139
+          "updated": 1796821520
         }
       },
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796713139,
+          "publishTimestamp": 1796821520,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "eea5644bee3544739bdc8d76d031e05543e73874",
+            "commit": "83d602e301e3848c8ee97ade5a0cf1a479251772",
             "path": "plugins/browser-takeover"
           },
           "engines": {

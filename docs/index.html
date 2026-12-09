@@ -201,8 +201,8 @@
       <h2>Install</h2>
       <p class="note">Add this index URL in DSH under <b>Plugins → Discover</b>, then search for a plugin by its market title:</p>
       <pre><code>https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json</code></pre>
-      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.7.0):</p>
-      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#27d741d61fa63a072159de9049e411fc3696da80&amp;path:/plugins/voice-companion"</code></pre>
+      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.8.0):</p>
+      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#eaca15b851bf4d893494e000658abb4fd0bb9e03&amp;path:/plugins/voice-companion"</code></pre>
       <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. Every plugin requires DSH <code>&gt;=0.2.1-rc.4 &lt;0.3.0-0</code> — the exact range each package declares in its <code>engines</code> field.</p>
     </div>
   </div>
@@ -251,14 +251,15 @@
     <p class="def">Voice companion puts call mode, composer dictation and a hold-to-talk hotkey in one floating panel, and reads task progress back out loud.</p>
     <p class="def-zh" lang="zh-CN">一个面板覆盖整套语音面：通话模式逐句朗读、输入框听写、按住 Ctrl+Shift+Space 说话，再配一个可换形象与音色的看板娘。</p>
     <ul>
-      <li>Call mode runs energy VAD with sentence splitting, speaks each reply sentence by sentence, and reads task progress back.</li>
+      <li>Call mode streams: the model writes, the host splits sentences, and each sentence is synthesized as it arrives, so the next line is already in flight while the previous one plays; a spoken interruption aborts the model request and in-flight TTS. First sentence measured at 0.4–1.1 s.</li>
+      <li>Dictation corrects homophones from the last few conversation turns (何书雨 → 何书宇), replacing only when the sound matches and the word is more frequent in the conversation.</li>
       <li>A global <code>Ctrl+Shift+Space</code> hold-to-talk hotkey works while the DSH window has focus; if the combination is rejected it tries modifier-added candidates and falls back to an on-panel button.</li>
       <li>The panel drags anywhere, remembers its position, and folds into a pill when it is in the way.</li>
       <li>The stage defaults to a self-drawn 3D core (SDF ray-marched WebGL2, GLSL, no three.js, no textures, no network), with two original inline-SVG mascots (whale, chibi) still switchable; you can also use your own image as the avatar (resized to 512 px, stored in the browser) with one of three voice slots.</li>
       <li>A task view draws one spoken task as a node chain — heard, dispatched, every tool call and reply, delivered — refreshing every 1.6 s and freezing into a snapshot when the task ends.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.7.1</code></span>
+      <span><b>Version</b> <code>0.8.0</code></span>
       <span><b>Data</b> browser <code>localStorage</code> (<code>dsh.voice-companion.themes</code>, <code>.face</code>, <code>.pos</code>, <code>.hotkey</code>); task records live in Host memory and clear on restart</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/voice-companion">plugins/voice-companion</a></span>
     </p>
