@@ -130,17 +130,20 @@ assert.equal(verified.ok, false);
 assert.equal(verified.checks.some((check) => check.id === 'live' && check.ok === false), true);
 
 // 2. Installed but wrong token: unreachable, still no throw.
-writeFileSync(bridgeFile, JSON.stringify({ port, token: 'b'.repeat(64), pid: process.pid }));
+const bridgeInfo = { host: '127.0.0.1', port, token, bridgeVersion: '0.1.0', pid: process.pid };
+writeFileSync(bridgeFile, JSON.stringify({ ...bridgeInfo, token: 'b'.repeat(64) }));
 const unauthenticated = await call('browser_status', {});
 assert.equal(unauthenticated.installed, true);
 assert.equal(unauthenticated.reachable, false);
 
 // 3. Healthy.
-writeFileSync(bridgeFile, JSON.stringify({ port, token, pid: process.pid }));
+writeFileSync(bridgeFile, JSON.stringify(bridgeInfo));
 const healthy = await call('browser_status', {});
 assert.equal(healthy.reachable, true);
 assert.equal(healthy.ownership, 'agent');
 assert.equal(healthy.setup.ready, true);
+assert.equal(healthy.hint, null);
+assert.deepEqual(JSON.parse(JSON.stringify(healthy)), healthy);
 const connected = await call('browser_setup', {});
 assert.equal(connected.stage, 'connected');
 assert.equal(connected.ready, true);
@@ -191,6 +194,9 @@ assert.ok(Date.now() - started < 8000, 'timeout must fire promptly');
 // 7. Handoff locks to the user and reports it.
 const handoff = await call('browser_handoff', {});
 assert.equal(handoff.ownership, 'user');
+const takenOver = await call('browser_status', {});
+assert.equal(takenOver.ownership, 'user');
+assert.deepEqual(JSON.parse(JSON.stringify(takenOver)), takenOver);
 
 // 8. Audit trail exists, records runs, and never contains the token or script text.
 assert.ok(existsSync(auditFile), 'audit.jsonl missing');

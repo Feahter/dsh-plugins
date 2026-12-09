@@ -1,6 +1,6 @@
 # Browser Takeover — 落地方案（M0）
 
-> 状态：计划已落盘，代码未开工。上级需求：把 ChromeHelm（github.com/Bohanfree/chrome-helm，MIT，2026-12-07 首发）改造为 DSH 原生插件，落在本仓库 `plugins/browser-takeover`。
+> 状态：M1a/M1b 已实现，M2 打包完成，尚未发布。细节见 [HANDOFF.md](HANDOFF.md)。上级需求：把 ChromeHelm（github.com/Bohanfree/chrome-helm，MIT，2026-12-07 首发）改造为 DSH 原生插件，落在本仓库 `plugins/browser-takeover`。
 > 本文档自身不参与插件计数（`scripts/check-manifest.mjs`、`docs/verify-readme.mjs` 只统计含 `package.json` 的目录），因此可以在代码前先提交。
 
 ---
@@ -85,7 +85,7 @@
 | `browser_run` | `{ script, timeoutMs?=60000, workspace? }` | 在预置 helper 的 `AsyncFunction` 里跑一段 JS；返回 `{ ok, result, logs, truncated, elapsedMs }` |
 | `browser_handoff` | `{}` | 把控制权锁给用户（对应 `ownership.set user`）。**只能锁、不能解** |
 
-**为什么不是 20 个工具**：DSH 的 `run_code` 已经证明「一次调用跑一段程序」比逐步工具调用省 token 和往返；把 helper 摊成工具会复刻 MCP 的 token 税。脚本里可用约 35 个 helper（`enterWorkspace / openTab / viewportSnapshot / click / fill / scroll / waitFor / screenshot / listTabs / closeTab / unloadTabs` 等），去掉 Zen 别名与 folder 系列（Chrome 没有嵌套分组，留着只会误导）。
+**为什么不是 20 个工具**：DSH 的 `run_code` 已经证明「一次调用跑一段程序」比逐步工具调用省 token 和往返；把 helper 摊成工具会复刻 MCP 的 token 税。省 token 的依据是上游 benchmark，本插件尚未进行对照测量。脚本里可用约 35 个 helper（`enterWorkspace / openTab / viewportSnapshot / click / fill / scroll / waitFor / screenshot / listTabs / closeTab / unloadTabs` 等），去掉 Zen 别名与 folder 系列（Chrome 没有嵌套分组，留着只会误导）。
 
 ### 3.2 明确不做
 

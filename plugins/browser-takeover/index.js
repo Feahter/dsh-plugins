@@ -44,7 +44,7 @@ const HELPERS = 'enterWorkspace, switchWorkspace, keepWorkspace, complete, listW
 async function setupSummary(ready) {
   try {
     const setup = await detectSetup({ probe: false });
-    return { stage: ready ? 'connected' : setup.stage, ready: Boolean(ready), next: ready ? null : setup.next };
+    return { stage: ready ? 'connected' : setup.stage, ready: Boolean(ready), next: ready ? null : (setup.next ?? null) };
   } catch {
     return { stage: ready ? 'connected' : 'unknown', ready: Boolean(ready), next: ready ? null : '运行 browser_setup({action:"guide"})' };
   }
@@ -65,7 +65,7 @@ async function statusReport() {
       setup: await setupSummary(false),
     };
   }
-  const info = { port: bridge.port, pid: bridge.pid, bridgeVersion: bridge.version, credentialModeInsecure: bridge.insecure };
+  const info = { port: bridge.port, pid: bridge.pid, bridgeVersion: bridge.version ?? null, credentialModeInsecure: bridge.insecure === true };
   try {
     const probe = await health(bridge, 2500);
     const status = await rpc(bridge, 'status', {}, 5000);
@@ -77,10 +77,10 @@ async function statusReport() {
       ...base,
       installed: true,
       reachable: true,
-      bridge: { ...info, bridgeVersion: probe.bridgeVersion },
-      ownership: status.ownership,
-      workspaces: workspaces.map((item) => ({ name: item.name, mode: item.mode, tabIds: item.tabIds })).slice(0, 20),
-      hint: status.ownership === 'user' ? '用户正在接管：写操作被拒绝，只能只读；等用户点「交还 Agent」。' : undefined,
+      bridge: { ...info, bridgeVersion: probe.bridgeVersion ?? info.bridgeVersion },
+      ownership: status.ownership ?? null,
+      workspaces: workspaces.map((item) => ({ name: item.name, mode: item.mode ?? null, tabIds: item.tabIds ?? [] })).slice(0, 20),
+      hint: status.ownership === 'user' ? '用户正在接管：写操作被拒绝，只能只读；等用户点「交还 Agent」。' : null,
       setup: await setupSummary(true),
     };
   } catch (error) {

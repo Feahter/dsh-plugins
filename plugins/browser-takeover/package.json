@@ -42,8 +42,8 @@
       "zh": "接管浏览器"
     },
     "description": {
-      "en": "Lets the agent drive the Chrome you are already signed into, without a debug port or a second profile. A local Native Messaging host plus an MV3 extension give four tools: browser_status (stage, ownership, workspace), browser_run (one JavaScript batch against the page), browser_handoff (lock control to you for a login or CAPTCHA), and browser_setup (four-step wiring guide). Windows stay in the background and opened tabs are cleaned up when the task ends. Requires macOS and a one-time Load unpacked step in chrome://extensions; runtime state lives in ~/.dsh/browser-takeover.",
-      "zh": "让 agent 直接操作你正在用的那个 Chrome：不打开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具：browser_status（阶段、归属、工作区）、browser_run（对页面跑一段 JavaScript 批量脚本）、browser_handoff（登录或验证码时把控制权锁给你）、browser_setup（四步串联引导）。窗口在后台无焦点运行，任务结束自动关掉它开的标签。需要 macOS，并在 chrome://extensions 里手动「加载已解压的扩展程序」一次；运行状态落在 ~/.dsh/browser-takeover。"
+      "en": "Lets the agent drive the Chrome you are already signed into, without a debug port or a second profile. A local Native Messaging host plus an MV3 extension give four tools: browser_status (stage, ownership, workspace), browser_run (one JavaScript batch against the page), browser_handoff (lock control to you for a login or CAPTCHA), and browser_setup (four-step wiring guide). Windows stay in the background and opened tabs are cleaned up when the task ends. Requires macOS and a one-time Load unpacked step in chrome://extensions; runtime state lives in ~/.dsh/browser-takeover. The page-side engine derives from ChromeHelm (MIT, by Bohan), and the DSH integration and tool interface are this project's adaptations.",
+      "zh": "让 agent 直接操作你正在用的那个 Chrome：不打开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具：browser_status（阶段、归属、工作区）、browser_run（对页面跑一段 JavaScript 批量脚本）、browser_handoff（登录或验证码时把控制权锁给你）、browser_setup（四步串联引导）。窗口在后台无焦点运行，任务结束自动关掉它开的标签。需要 macOS，并在 chrome://extensions 里手动「加载已解压的扩展程序」一次；运行状态落在 ~/.dsh/browser-takeover。页面引擎衍生自 Bohan 的 ChromeHelm（MIT），DSH 集成与工具接口由本项目改造。"
     },
     "category": "developer-tools",
     "keywords": [
