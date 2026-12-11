@@ -400,6 +400,24 @@
     </p>
   </section>
 
+  <section id="qqmail" class="plugin" aria-labelledby="qqmail-h">
+    <h2 id="qqmail-h">QQ Mail Assistant <span class="cn" lang="zh-CN">QQ 邮箱管家</span></h2>
+    <p class="def">Turns an unmanaged QQ Mail inbox into one short daily brief: triage first, read second, and only then — with an explicit confirmation — archive or mark read.</p>
+    <p class="def-zh" lang="zh-CN">把没人打理的 QQ 邮箱变成每天一页摘要：先分级、再读，最后才在明确确认下归档或标已读。</p>
+    <ul>
+      <li>Six tools: <code>qqmail_status</code>, <code>qqmail_list</code>, <code>qqmail_read</code>, <code>qqmail_triage</code>, <code>qqmail_digest</code> and <code>qqmail_apply</code>.</li>
+      <li>Unseen mail is bucketed into actionable, newsletter-noise and verification-code, with the loudest senders counted instead of re-listed.</li>
+      <li>Read-only by default: <code>qqmail_apply</code> requires <code>confirm: true</code> and never deletes, never sends.</li>
+      <li><code>qqmail_digest</code> writes a Markdown brief under <code>~/.dsh/qqmail/digests/</code>; the triggers, gates and judgement rules live in <code>docs/WORKFLOW.md</code>.</li>
+      <li>The QQ Mail authorization code is read by the bundled IMAP engine; the agent only ever sees a masked address.</li>
+    </ul>
+    <p class="meta">
+      <span><b>Version</b> <code>0.1.0</code></span>
+      <span><b>Data</b> <code>~/.dsh/qqmail/</code> (credentials.json, optional rules.json, digests/)</span>
+      <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/qqmail">plugins/qqmail</a></span>
+    </p>
+  </section>
+
   <section id="update-check" class="plugin" aria-labelledby="update-check-h">
     <h2 id="update-check-h">Version update check <span class="cn" lang="zh-CN">版本更新检查</span></h2>
     <p class="def">Version update check reads the installed DSH version from the app bundle and the newest version from your update feed, then hands an available upgrade to the in-app updater.</p>
@@ -592,8 +610,8 @@
   "@context": "https://schema.org",
   "@type": "ItemList",
   "name": "dsh-plugins plugin catalog",
-  "description": "The thirteen plugins in dsh-plugins.",
-  "numberOfItems": 12,
+  "description": "The fourteen plugins in dsh-plugins.",
+  "numberOfItems": 14,
   "itemListOrder": "https://schema.org/ItemListOrderAscending",
   "itemListElement": [
     {"@type": "ListItem", "position": 1, "name": "Realtime voice input", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/realtime-voice", "description": "Superseded by Voice companion 0.4.0, which absorbed its dictation; kept for existing installs."},
@@ -608,7 +626,8 @@
     {"@type": "ListItem", "position": 10, "name": "Version update check", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/update-check"},
     {"@type": "ListItem", "position": 11, "name": "Sidebar entries", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/sidebar-entries"},
     {"@type": "ListItem", "position": 12, "name": "Ink Furnace — novel forge", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/novel-forge"},
-    {"@type": "ListItem", "position": 13, "name": "Browser Takeover", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/browser-takeover"}
+    {"@type": "ListItem", "position": 13, "name": "Browser Takeover", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/browser-takeover"},
+    {"@type": "ListItem", "position": 14, "name": "QQ Mail Assistant", "url": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/qqmail", "description": "Triages unseen QQ Mail into actionable, noise and verification-code buckets, writes a daily brief, and archives or marks read only after an explicit confirmation."}
   ]
 }
 </script>

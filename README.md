@@ -2,16 +2,16 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
-[![Plugins](https://img.shields.io/badge/plugins-13-7048e8.svg)](#plugin-catalog)
+[![Plugins](https://img.shields.io/badge/plugins-14-7048e8.svg)](#plugin-catalog)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
 **English** · [简体中文](README.zh-CN.md)
 
-**dsh-plugins is a collection of thirteen open-source plugins for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) — the open-source agent harness built on the everything-is-a-plugin [Cordis](https://github.com/cordiverse/cordis) architecture — plus the self-hosted, machine-readable plugin market index that installs them.**
+**dsh-plugins is a collection of fourteen open-source plugins for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) — the open-source agent harness built on the everything-is-a-plugin [Cordis](https://github.com/cordiverse/cordis) architecture — plus the self-hosted, machine-readable plugin market index that installs them.**
 
 The plugins cover voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skills and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks, and a full novel-writing pipeline. Each one is a standard DSH bundle: a Host half, an optional Web client half, and a `cordis.patch.yml` that wires it into the app.
 
-- **One index URL, no build step.** Add the index in DSH's plugin market and install any of the thirteen.
+- **One index URL, no build step.** Add the index in DSH's plugin market and install any of the fourteen.
 - **Local first.** Recognition, scanning, scoring and ledger data stay on the machine; the few features that call out are listed under [Privacy and data](#privacy-and-data).
 - **MIT licensed.** Every plugin, including the index format, is in this repository.
 
@@ -68,7 +68,7 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 ### Requirements at a glance
 
 - DSH **`>=0.2.1-rc.4 <0.3.0-0`** — every plugin declares that exact range in `engines.dsh` (developer preview; breaking changes can happen between releases).
-- Node **22.15** or newer — declared by all thirteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
+- Node **22.15** or newer — declared by all fourteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
 - macOS for the `context-lib` document previews (`textutil`, `qlmanage`) and for `browser-takeover`'s Native Messaging host; the rest of both plugins is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
 - A configured model for `novel-forge` and for `mind-canvas`'s **AI branch**.
@@ -76,7 +76,7 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 
 ## Plugin catalog
 
-Thirteen plugins, grouped by what they are for. Eleven are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
+Fourteen plugins, grouped by what they are for. Twelve are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
 
 | Plugin | Category | What it does |
 | --- | --- | --- |
@@ -90,6 +90,7 @@ Thirteen plugins, grouped by what they are for. Eleven are actively maintained; 
 | [Mind canvas](./plugins/mind-canvas) | Creative | An infinite-canvas mind map in the sidebar: `Tab` to branch, tidy into a tree, AI-expand a node, export Markdown/OPML/FreeMind/JSON/PNG. |
 | [Context library](./plugins/context-lib) | Context engineering | Indexes documents, code, images and session logs already on the machine into one searchable library with nine `context_lib_*` tools. |
 | [Task ledger](./plugins/task-ledger) | Context engineering | Moves goals, decisions and evidence out of the transcript into an external ledger, so a task resumes after any session ends. |
+| [QQ Mail Assistant](./plugins/qqmail) | Productivity | Triages unseen QQ Mail into actionable / newsletter-noise / verification-code buckets, writes one daily brief, and archives or marks read only after an explicit confirmation. |
 | [Version update check](./plugins/update-check) | Developer tools | Shows the installed DSH version, the newest version on your update feed, and hands the upgrade to the in-app updater. |
 | [Sidebar entries](./plugins/sidebar-entries) | Developer tools | Adds an Entry settings row to the sidebar: reorder entries and hide the ones you rarely open, both persisted across reloads and restarts. |
 | [Ink Furnace — novel forge](./plugins/novel-forge) | Creative | Premise to finished novel: world bible, characters, outline, beats, prose, continuity review, revision, Markdown/EPUB export. |
@@ -185,6 +186,17 @@ State that outlives the session. Goals, decisions, evidence and next actions are
 
 *Requirements:* DSH ≥ 0.2.1-rc.4. A failed ledger write is reported in the run report, never silently swallowed.
 
+### [QQ Mail Assistant](./plugins/qqmail)
+
+A neglected inbox becomes one short brief. Six tools wrap a bundled IMAP engine: `qqmail_status`, `qqmail_list`, `qqmail_read`, `qqmail_triage`, `qqmail_digest` and `qqmail_apply`.
+
+- **Triage instead of scroll.** Unseen mail in a window is split into actionable, newsletter-noise and verification-code buckets, with the loudest senders counted — so a 2,000-unread inbox becomes "these four need you".
+- **Read-only by default.** Only `qqmail_apply` changes mailbox state, and only with `confirm: true`: mark read, or copy to an archive folder. It never deletes and never sends.
+- **One fixed daily brief.** `qqmail_digest` writes `~/.dsh/qqmail/digests/YYYY-MM-DD-HHmm.md`; the process around it (triggers, gates, judgement rules) is specified in `plugins/qqmail/docs/WORKFLOW.md`.
+- **Credentials stay local.** A QQ Mail authorization code is read by the engine from `~/.dsh/qqmail/credentials.json`; the agent only sees a masked address.
+
+*Requirements:* DSH ≥ 0.2.1-rc.4 and `python3` on `PATH` (standard library only). Data: `~/.dsh/qqmail/` (credentials, optional `rules.json`, `digests/`). Classification is data, not code: override domains and subject patterns in `~/.dsh/qqmail/rules.json`.
+
 ### [Version update check](./plugins/update-check)
 
 A sidebar panel that answers "what am I running, and is there anything newer?"
@@ -229,6 +241,7 @@ An **Entry settings** row below *More* in the sidebar: reorder the left-hand ent
 | Make the files already on disk searchable for the agent | [Context library](./plugins/context-lib) |
 | Keep the sidebar short, and in my own order | [Sidebar entries](./plugins/sidebar-entries) |
 | Keep a long task alive across sessions and models | [Task ledger](./plugins/task-ledger) |
+| Know what in a 2,000-unread inbox actually needs me | [QQ Mail Assistant](./plugins/qqmail) |
 | Know whether your DSH install is current | [Version update check](./plugins/update-check) |
 | Write a long novel with continuity checks | [Ink Furnace — novel forge](./plugins/novel-forge) |
 
@@ -246,6 +259,7 @@ Everything that can run locally does. This table is the complete list of excepti
 | Mind canvas | Nothing, except the prompt sent to your default model when you use **AI branch**. |
 | Context library | Nothing. Index, notes and thumbnails live under `~/.dsh/context-lib/`. |
 | Task ledger | Nothing. The ledger is a directory on disk. |
+| QQ Mail Assistant | Nothing but IMAP traffic to `imap.qq.com:993`. |
 | Version update check | Reads your configured update feed to compare versions. |
 | Ink Furnace — novel forge | Prompts and prose go to your configured model provider. |
 
@@ -253,7 +267,7 @@ Original session files and scanned documents are never modified, moved or delete
 
 ## Compatibility
 
-- **DSH version.** All thirteen plugins require DSH `>=0.2.1-rc.4 <0.3.0-0`; a newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
+- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4 <0.3.0-0`; a newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
 - **Platform.** macOS is required for `context-lib` previews and `browser-takeover`'s Native Messaging host; the other eleven plugins make no platform-specific calls.
 - **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively.

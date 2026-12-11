@@ -206,17 +206,17 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796821520
+          "updated": 1796973008
         }
       },
       "versions": [
         {
           "version": "0.8.0",
-          "publishTimestamp": 1796821520,
+          "publishTimestamp": 1796973008,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "eaca15b851bf4d893494e000658abb4fd0bb9e03",
+            "commit": "18e80ebc79004b14e2447e6ff6fd8a8381931e29",
             "path": "plugins/voice-companion"
           },
           "engines": {
@@ -1623,6 +1623,58 @@
             "url": "https://github.com/Feahter/dsh-plugins",
             "commit": "83d602e301e3848c8ee97ade5a0cf1a479251772",
             "path": "plugins/browser-takeover"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+            "node": ">=22.15"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dsh-qqmail",
+      "title": {
+        "en": "QQ Mail Assistant",
+        "zh": "QQ 邮箱管家"
+      },
+      "description": {
+        "en": "Turns a neglected QQ Mail inbox into a short daily brief. Six tools: qqmail_status (connectivity, folders, counters), qqmail_list and qqmail_read (headers and bodies, bounded), qqmail_triage (splits unseen mail into actionable / newsletter-noise / verification-code buckets and counts the noise per sender), qqmail_digest (writes the Markdown brief under ~/.dsh/qqmail/digests) and qqmail_apply (mark read or archive, only with confirm: true; it never deletes and never sends). Credentials stay in a local file read by a bundled IMAP engine — they are not returned to the agent. Scanning is windowed (days and a scan cap) so one call cannot freeze a session.",
+        "zh": "把一个没人打理的 QQ 邮箱变成每天一页摘要。六个工具：qqmail_status（连通性、文件夹、计数）、qqmail_list 与 qqmail_read（带上限的信头与正文）、qqmail_triage（把未读分成「要处理 / 订阅噪音 / 验证码」三类并按发件人统计噪音）、qqmail_digest（把日报写到 ~/.dsh/qqmail/digests）、qqmail_apply（标已读或归档，必须显式 confirm: true；永不删信、永不发信）。授权码只落在本机文件里，由内置 IMAP 引擎读取，不回传给模型。扫描带时间窗与条数上限，单次调用不会把会话卡死。"
+      },
+      "icon": "plugins/qqmail/icon.svg",
+      "author": "Feahter",
+      "homepage": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/qqmail",
+      "repository": {
+        "url": "https://github.com/Feahter/dsh-plugins",
+        "directory": "plugins/qqmail"
+      },
+      "metadata": {
+        "category": "productivity",
+        "keywords": [
+          "email",
+          "qqmail",
+          "imap",
+          "triage",
+          "inbox",
+          "digest",
+          "邮箱"
+        ],
+        "labels": [
+          "beta"
+        ],
+        "sortKeys": {
+          "updated": 1796973515
+        }
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1796973515,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "cadcfbcf121ec77004b3fe3dd13f316ec45dca98",
+            "path": "plugins/qqmail"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.4 <0.3.0-0",

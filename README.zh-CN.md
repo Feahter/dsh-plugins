@@ -2,14 +2,14 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
-[![Plugins](https://img.shields.io/badge/plugins-13-7048e8.svg)](#插件目录)
+[![Plugins](https://img.shields.io/badge/plugins-14-7048e8.svg)](#插件目录)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
 [English](README.md) · **简体中文**
 
 **dsh-plugins 是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（简称 DSH）的开源插件合集，收录十三个插件，并自带一份可自托管、机器可读的插件市场索引。** DSH 是 DeepSeek AI 开源、以「一切皆插件」的 [Cordis](https://github.com/cordiverse/cordis) 架构搭建的 agent 运行框架。
 
-十三个插件覆盖：实时语音输入与语音播报、GitHub 项目管理、会话归档与 PDCA 自我改进、技能与说明书体检、脑图创意画布、本机上下文资源库、外置任务账本、版本更新检查、长篇小说流水线、按会话路由的语音控制。每个插件都是标准 DSH bundle：一个 Host 半边、一个可选的 Web client 半边，以及把它们接入应用的 `cordis.patch.yml`。
+十四个插件覆盖：实时语音输入与语音播报、GitHub 项目管理、会话归档与 PDCA 自我改进、技能与说明书体检、脑图创意画布、本机上下文资源库、外置任务账本、版本更新检查、长篇小说流水线、按会话路由的语音控制。每个插件都是标准 DSH bundle：一个 Host 半边、一个可选的 Web client 半边，以及把它们接入应用的 `cordis.patch.yml`。
 
 - **一个索引地址，无需构建。** 在 DSH 插件市场里添加下面的索引，十三个插件都能装。
 - **本地优先。** 识别、扫描、评分、账本都在本机完成；少数必须外发的功能全部列在「隐私与数据」一节。
@@ -90,6 +90,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | [脑图创意画布](./plugins/mind-canvas) | 创意 | 侧栏里的无限画布脑图：`Tab` 长出分支、一键整理成树、AI 扩写节点、导出 Markdown/OPML/FreeMind/JSON/PNG。 |
 | [上下文资源库](./plugins/context-lib) | 上下文工程 | 把本机已有的文档、代码、图片、会话日志索引成一个可检索的库，配九个 `context_lib_*` 工具。 |
 | [任务账本](./plugins/task-ledger) | 上下文工程 | 把目标、决策、证据从对话里搬到外置账本，任务跨会话、跨模型都能接着做。 |
+| [QQ 邮箱管家](./plugins/qqmail) | 效率 | 把未读邮件分成「要处理 / 订阅噪音 / 验证码」三类并给出每日摘要；归档与标已读必须显式确认，永不删信、永不发信。 |
 | [版本更新检查](./plugins/update-check) | 开发者工具 | 显示已装 DSH 版本、更新源上的最新版本，并把升级交给应用内更新器。 |
 | [侧边栏入口设置](./plugins/sidebar-entries) | 开发者工具 | 给左侧入口列表加一行「入口设置」：调整顺序、隐藏不常用入口，刷新与重启都保留。 |
 | [墨炉 · 小说炼炉](./plugins/novel-forge) | 创意 | 从设定到成书：世界观、人物、大纲、节拍、正文、连贯性审校、修订、导出 Markdown/EPUB。 |
@@ -185,6 +186,17 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 *要求：* DSH ≥ 0.2.1-rc.4。账本写入失败会在运行报告里说明，绝不静默吞掉。
 
+### [QQ 邮箱管家](./plugins/qqmail)
+
+把一个没人打理的收件箱变成一页摘要。六个工具包住内置的 IMAP 引擎：`qqmail_status`、`qqmail_list`、`qqmail_read`、`qqmail_triage`、`qqmail_digest`、`qqmail_apply`。
+
+- **先分级，再决定看不看。** 时间窗内的未读被拆成「要处理 / 订阅噪音 / 验证码」，并统计最吵的发件人——两千封未读因此变成「这四封需要你」。
+- **默认只读。** 只有 `qqmail_apply` 会改邮箱状态，且必须传 `confirm: true`：标已读，或复制到归档文件夹。不删信、不发信。
+- **一份固定的日报。** `qqmail_digest` 写到 `~/.dsh/qqmail/digests/YYYY-MM-DD-HHmm.md`；围绕它的触发、门禁与判读口径写在 `plugins/qqmail/docs/WORKFLOW.md`。
+- **授权码留在本机。** 引擎从 `~/.dsh/qqmail/credentials.json` 读取 QQ 邮箱授权码，模型只看得到打码后的地址。
+
+*要求：* DSH ≥ 0.2.1-rc.4，且 `PATH` 里有 `python3`（只用标准库）。数据在 `~/.dsh/qqmail/`。分类是数据不是代码：改 `~/.dsh/qqmail/rules.json` 里的域名与主题规则。
+
 ### [版本更新检查](./plugins/update-check)
 
 一个回答「我现在跑的是哪版、有没有更新的」的侧栏面板。
@@ -229,6 +241,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 让磁盘上已有的文件能被 agent 检索 | [上下文资源库](./plugins/context-lib) |
 | 让一个长任务跨会话、跨模型活下去 | [任务账本](./plugins/task-ledger) |
 | 把侧边栏收短，并按自己的顺序排 | [侧边栏入口设置](./plugins/sidebar-entries) |
+| 让两千封未读里真正需要我的那几封浮出来 | [QQ 邮箱管家](./plugins/qqmail) |
 | 知道自己的 DSH 是不是最新版 | [版本更新检查](./plugins/update-check) |
 | 写长篇并做连贯性审校 | [墨炉 · 小说炼炉](./plugins/novel-forge) |
 
@@ -246,6 +259,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 脑图创意画布 | 无——除非你在用 **AI 分支**，那时提示词会发给你的默认模型。 |
 | 上下文资源库 | 无。索引、笔记、缩略图都在 `~/.dsh/context-lib/` 下。 |
 | 任务账本 | 无。账本就是一个本地目录。 |
+| QQ 邮箱管家 | 无。只有到 `imap.qq.com:993` 的 IMAP 流量。 |
 | 版本更新检查 | 读取你配置的更新源来比较版本。 |
 | 墨炉 · 小说炼炉 | 提示词与正文发往你配置的模型服务。 |
 
