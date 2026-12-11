@@ -8048,11 +8048,12 @@ function apply(ctx) {
       openTasks: () => openTaskView(),
       taskView: () => runtime.taskView,
     };
+    return host;
   }
 
   if (voiceCompanion && voiceCompanion.__test) voiceCompanion.__test.pollEvents = pollEvents;
 
-  mount();
+  const ownHost = mount();
 
   return () => {
     endCall();
@@ -8069,7 +8070,7 @@ function apply(ctx) {
     runtime.engine && runtime.engine.dispose();
     runtime.taskView && runtime.taskView.dispose();
     runtime.avatar && runtime.avatar.dispose();
-    if (runtime.host && runtime.host.remove) runtime.host.remove();
+    if (ownHost && ownHost.remove) ownHost.remove();
     delete window.__dshVoiceCompanion;
   };
 }

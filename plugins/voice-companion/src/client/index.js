@@ -894,13 +894,16 @@ function apply(ctx) {
       openTasks: () => openTaskView(),
       taskView: () => runtime.taskView,
     };
+    return host;
   }
 
   // Test seam: lets the client harness drive the single-flight guard directly
   // instead of waiting for the 1.5 s interval.
   if (voiceCompanion && voiceCompanion.__test) voiceCompanion.__test.pollEvents = pollEvents;
 
-  mount();
+  // Each apply() gets its own root; `runtime` is a module singleton, so a later
+  // apply would overwrite runtime.host and leave an earlier root mounted.
+  const ownHost = mount();
 
   return () => {
     endCall();
@@ -917,7 +920,7 @@ function apply(ctx) {
     runtime.engine && runtime.engine.dispose();
     runtime.taskView && runtime.taskView.dispose();
     runtime.avatar && runtime.avatar.dispose();
-    if (runtime.host && runtime.host.remove) runtime.host.remove();
+    if (ownHost && ownHost.remove) ownHost.remove();
     delete window.__dshVoiceCompanion;
   };
 }
