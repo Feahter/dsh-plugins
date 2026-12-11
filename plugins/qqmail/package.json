@@ -1,0 +1,78 @@
+{
+  "name": "dsh-qqmail",
+  "version": "0.1.0",
+  "description": "QQ Mail assistant for the DeepSeek Harness: triage unseen mail into actionable / noise / verification buckets, read messages, and archive or mark read only after an explicit confirmation.",
+  "license": "MIT",
+  "author": "Feahter",
+  "homepage": "https://github.com/Feahter/dsh-plugins/tree/main/plugins/qqmail",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Feahter/dsh-plugins.git",
+    "directory": "plugins/qqmail"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "dsh-bundle",
+    "email",
+    "qqmail",
+    "imap",
+    "triage",
+    "inbox",
+    "digest"
+  ],
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js",
+    "./mailbox": "./scripts/mailbox.py",
+    "./rules": "./rules.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "scripts/mailbox.py",
+    "rules.json",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "docs",
+    ".verify-host.mjs",
+    "test"
+  ],
+  "scripts": {
+    "test": "node .verify-host.mjs && node --test test/*.test.mjs",
+    "verify": "node .verify-host.mjs"
+  },
+  "engines": {
+    "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+    "node": ">=22.15"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "market": {
+    "title": {
+      "en": "QQ Mail Assistant",
+      "zh": "QQ 邮箱管家"
+    },
+    "description": {
+      "en": "Turns a neglected QQ Mail inbox into a short daily brief. Six tools: qqmail_status (connectivity, folders, counters), qqmail_list and qqmail_read (headers and bodies, bounded), qqmail_triage (splits unseen mail into actionable / newsletter-noise / verification-code buckets and counts the noise per sender), qqmail_digest (writes the Markdown brief under ~/.dsh/qqmail/digests) and qqmail_apply (mark read or archive, only with confirm: true). Archive moves mail to a target folder and removes exactly those UIDs; without server UIDPLUS support it refuses instead of running a mailbox-wide EXPUNGE, and it never sends mail. Credentials stay in a local file read by a bundled IMAP engine and are masked in tool results. Scanning is windowed (days and a scan cap) so one call cannot freeze a session.",
+      "zh": "把一个没人打理的 QQ 邮箱变成每天一页摘要。六个工具：qqmail_status（连通性、文件夹、计数）、qqmail_list 与 qqmail_read（带上限的信头与正文）、qqmail_triage（把未读分成「要处理 / 订阅噪音 / 验证码」三类并按发件人统计噪音）、qqmail_digest（把日报写到 ~/.dsh/qqmail/digests）、qqmail_apply（标已读或归档，必须显式 confirm: true）。归档是复制到目标文件夹后精确移除这几个 UID；服务器不支持 UIDPLUS 时直接拒绝，不做整箱 EXPUNGE；永不发信。授权码只落在本机文件里，由内置 IMAP 引擎读取，工具结果里打码。扫描带时间窗与条数上限，单次调用不会把会话卡死。"
+    },
+    "category": "productivity",
+    "keywords": [
+      "email",
+      "qqmail",
+      "imap",
+      "triage",
+      "inbox",
+      "digest",
+      "邮箱"
+    ],
+    "labels": [
+      "beta"
+    ]
+  }
+}
