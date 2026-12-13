@@ -125,6 +125,8 @@ export function isDead(canon, name)                            // 死亡判定�
 
 `queryCanon` 排序规则（确定性，同分按 id 升序）：
 
+> 人物档案初始身份与别名可保留；若实体 `lastSeen` 晚于 `atChapter`，查询切片会清除该未来快照中的 `state/location/knows/relations/lastSeen`，静态身份仍可用于识别人物。生死事实按章节时间点审计，未知章号的单章检查继续采用全书终态语义。
+
 1. 实体 `state/location` 与本章出场者相关：+10；`lastSeen` 在最近 20 章内：+6。
 2. 事实/线索的 `tags` 命中本章 cast 或 keywords：+8；`chapter` 距 `atChapter` ≤ 20：+4。
 3. `threads` 未回收：+5，且 `opened` 距今越远越靠前（避免"长期未回收线索"被淹没）。
@@ -166,6 +168,8 @@ export function isDead(canon, name)                            // 死亡判定�
 提交正文时只为 cast 或 beats 点名且在正文中命中的人物记录 `appearances`，按追加顺序去重，并从记录更新 `firstSeen` 与 `lastSeen`。再登场取早于本章的最近一次核验出场，章号差达到 6 时，提示用旧标签或旧事帮助读者认回。`characters.md` 合并档案和正典人物，按核心、阶段、登记三节展示。
 
 ## 5. 预算与上下文包
+
+- `dueThreads` 是独立必需分片，cap 600，priority 2；预算紧时可裁剪普通可选分片以保留到期待收线索，整体仍服从 packet budget。
 
 ### 5.1 `src/forge/budget.js`（通用，零小说词汇）
 

@@ -1,6 +1,7 @@
 // 集成测试：真引擎 + 真小说配方 + 假提示词 + 假模型，落临时目录跑完整流水线。
 // 证明"引擎 ↔ 配方 ↔ 存储 ↔ 导出"四层接得上，且不依赖网络/模型。
 
+import './helpers/git-env.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -170,7 +171,8 @@ function fakeLlm() {
   }
 }
 
-async function waitFor(fn, { timeout = 20_000, interval = 20 } = {}) {
+// 20s 在开发机负载高时会把「假模型流水线」误判成卡死；60s 只影响失败判定，不改变等待条件。
+async function waitFor(fn, { timeout = 60_000, interval = 20 } = {}) {
   const started = Date.now()
   for (;;) {
     const value = await fn()

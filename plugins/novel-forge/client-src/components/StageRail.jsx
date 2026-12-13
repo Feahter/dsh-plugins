@@ -87,8 +87,9 @@ export function StageRail({ project, selected, onSelect, onOverview, hasCanon = 
       'data-next': isNext ? 'true' : undefined,
     },
     React.createElement(Dot, { status }),
+    React.createElement('span', { className: 'nf-rail-index', 'aria-hidden': true }, String(index + 1).padStart(2, '0')),
     React.createElement('span', { className: 'nf-rail-title nf-truncate' },
-      React.createElement('span', null, `${String(index + 1).padStart(2, '0')} ${stage.title}`),
+      React.createElement('span', null, stage.title),
       React.createElement('small', null, awaiting ? `${statusText} · 待放行` : isNext ? `${statusText} · 下一步` : statusText),
     ),
     stage.each
@@ -120,6 +121,7 @@ export function StageRail({ project, selected, onSelect, onOverview, hasCanon = 
       title: hasCanon ? '正典 · 连续性' : hasLedger ? 'v1 项目没有 canon（用账本）' : '正典还没建',
     },
     React.createElement(Dot, { status: hasCanon ? 'done' : 'idle' }),
+    React.createElement('span', { className: 'nf-rail-index', 'aria-hidden': true }, '—'),
     React.createElement('span', { className: 'nf-rail-title nf-truncate' },
       React.createElement('span', null, '正典 · 连续性'),
       React.createElement('small', null, hasCanon ? '事实 · 线索 · 人物' : hasLedger ? 'v1 用账本' : '尚未建立'),

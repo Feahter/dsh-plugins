@@ -502,6 +502,23 @@ test('canon：maxChars=300 极小额度不崩且硬性不超长', () => {
 
 // ---------------------------------------------------------------- 时间切片（防剧透）
 
+test('queryCanon：人物 lastSeen 晚于查询章时只保留静态身份信息', () => {
+  const canon = emptyCanon()
+  canon.entities['林砚'] = {
+    role: '主角', gender: '男', aliases: ['阿砚'], lastSeen: 'ch0020',
+    state: '已知王五作案', location: '密室', knows: ['王五是凶手'],
+    relations: [{ to: '王五', kind: '仇敌' }],
+  }
+  const before = queryCanon(canon, { atChapter: 'ch0005' }).entities[0]
+  assert.equal(before.name, '林砚')
+  assert.equal(before.role, '主角')
+  assert.equal(before.state, '')
+  assert.deepEqual(before.knows, [])
+  assert.equal(before.location, '')
+  assert.deepEqual(before.relations, [])
+  assert.equal(queryCanon(canon, { atChapter: 'ch0020' }).entities[0].state, '已知王五作案')
+})
+
 test('queryCanon：atChapter 之前看不到后面才确立的事实 / 线索 / 时间线', () => {
   const canon = mergeCanon(emptyCanon(), {
     facts: [

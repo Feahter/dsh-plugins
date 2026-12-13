@@ -31,6 +31,23 @@ function chaptersTo(count) {
 
 // 1. dead-character ---------------------------------------------------------
 
+test('dead-character：逐章按截至该章的生死事实判断', () => {
+  const canon = baseCanon({
+    entities: { 陈婆: { kind: 'character' } },
+    facts: [
+      { s: '陈婆', p: '状态', o: '死亡', chapter: 'ch0010', status: 'canon' },
+      { s: '陈婆', p: '状态', o: '复活', chapter: 'ch0015', status: 'canon' },
+    ],
+  })
+  const body = '陈婆推门进来。陈婆坐下。'
+  const findings = audit({ chapters: [
+    { id: 'ch0005', text: body, cast: ['陈婆'] },
+    { id: 'ch0012', text: body, cast: ['陈婆'] },
+    { id: 'ch0016', text: body, cast: ['陈婆'] },
+  ], canon })
+  assert.deepEqual(ofKind(findings, 'dead-character').map(({ where }) => where), ['ch0012'])
+})
+
 test('dead-character：死亡人物在 cast 且正文出现 3 次 → 有且仅有一条 block', () => {
   const canon = baseCanon({
     entities: { 陈婆: { kind: 'character', aliases: ['陈阿婆'] } },

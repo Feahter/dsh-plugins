@@ -2,8 +2,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chapterMeta, volumeRows } from '../client-src/outline.js'
+import { visibleChapters } from '../client-src/chapter-window.js'
 
 const chapter = (id, title) => ({ id, title, goal: `${title}目标` })
+
+test('visibleChapters：3000 章只展示窗口并保留当前章与指定章', () => {
+  const chapters = Array.from({ length: 3000 }, (_, index) => ({ id: `ch${index + 1}` }))
+  const visible = visibleChapters(chapters, { selectedId: 'ch2500', currentId: 'ch1800' })
+  assert.ok(visible.length <= 82)
+  assert.ok(visible.some(item => item.id === 'ch2500'))
+  assert.ok(visible.some(item => item.id === 'ch1800'))
+  assert.deepEqual(visible.slice(0, 80), chapters.slice(0, 80))
+})
 
 test('v1：章挂在 volume.chapters 下，按卷顺序摊平', () => {
   const outline = {

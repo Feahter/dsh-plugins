@@ -120,6 +120,26 @@ test('buildPacket：预算紧张时到期线索仍先于正典保留', () => {
   assert.ok(packet.text.indexOf(DUE_SECTION) < packet.text.indexOf('## 正典'))
 })
 
+test('buildPacket：4000 字符紧预算下到期线索必进且总长受限', () => {
+  const dueThreads = `- 到期线索：${'必须回应。'.repeat(30)}\n${HINT}`
+  const packet = buildPacket({
+    params: { contextBudget: 4000, wordsPerChapter: 3000, pov: '第三人称限知' },
+    chapter: { id: 'ch0042', title: '香灰', goal: '目标'.repeat(100) },
+    beats: { goal: '细纲'.repeat(1500), scenes: [{ goal: '场景'.repeat(1000) }] },
+    previous: '前情'.repeat(1000),
+    recentSummaries: ['摘要'.repeat(1000), '摘要'.repeat(1000)],
+    volumeDigest: '卷摘要'.repeat(1000),
+    canonText: '正典'.repeat(2000),
+    dueThreads,
+    mode: 'draft',
+  })
+  const dueRow = packet.report.slices.find(({ name }) => name === 'dueThreads')
+  assert.ok(dueRow && !dueRow.dropped)
+  assert.ok(packet.sections.dueThreads?.includes('到期线索'))
+  assert.ok(packet.text.includes('到期线索'))
+  assert.ok(packet.text.length <= 4000, `packet 超预算：${packet.text.length}`)
+})
+
 test('buildPacket：没有 dueThreads 时不产生空分片', () => {
   const packet = buildPacket({
     params: { contextBudget: 6000 },

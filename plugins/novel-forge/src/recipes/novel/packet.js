@@ -64,7 +64,7 @@ const REVISION_SPEC = { name: 'revision', title: '需修正', cap: 1500, priorit
 // v0.4：到期线索独立成片（priority 2 排在 canon 的 3 之前）。与 revision 一样
 // 不写进 SLICE_SPEC：那份数组是 §5.2 的固定契约，追加会改变它的严格快照。
 // 文本由 chapter.js 从 canon.threads 筛好后传入，packet 不反解析 canonText。
-export const DUE_THREADS_SPEC = { name: 'dueThreads', title: '到期待收线索', cap: 600, priority: 2, required: false }
+export const DUE_THREADS_SPEC = { name: 'dueThreads', title: '到期待收线索', cap: 600, priority: 2, required: true }
 
 export const LORE_SPEC = { name: 'lore', title: '世界书', cap: 600, priority: 2, required: false }
 export const MATERIALS_SPEC = { name: 'materials', title: '素材', cap: 600, priority: 2, required: false }
@@ -362,8 +362,12 @@ export function buildPacket(input = {}) {
   const loreSize = loreText ? Math.min(LORE_SPEC.cap, render({ ...LORE_SPEC, text: loreText }).length) : 0
   // 满额写作要求与世界书加分隔符共 1502 字。紧预算时让出至多两字。
   const brief = sliceOf('brief')
+  const dueThreadsText = textOf(source.dueThreads)
+  const dueThreadsSize = dueThreadsText
+    ? render({ ...DUE_THREADS_SPEC, text: truncate(dueThreadsText, DUE_THREADS_SPEC.cap) }).length + 2
+    : 0
   const briefCap = budget >= 1500 && mode === 'draft' && loreSize
-    ? Math.min(brief.cap, Math.floor(budget) - loreSize - 2)
+    ? Math.min(brief.cap, Math.floor(budget) - loreSize - dueThreadsSize - 2)
     : brief.cap
   push({ ...brief, cap: briefCap }, renderBrief({ params, chapter, volume, mode }))
   if (mode === 'revise') {

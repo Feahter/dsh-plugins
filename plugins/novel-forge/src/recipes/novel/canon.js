@@ -575,15 +575,19 @@ export function queryCanon(canon, { cast, keywords, location, atChapter, limit }
   const entities = []
   for (const [name, entity] of Object.entries(safe.entities ?? {})) {
     if (!entity || typeof entity !== 'object') continue
-    const aliases = Array.isArray(entity.aliases) ? entity.aliases.map(norm) : []
+    const futureLastSeen = beyond(entity.lastSeen)
+    const visibleEntity = futureLastSeen
+      ? { ...entity, lastSeen: '', location: '', state: '', knows: [], relations: [] }
+      : entity
+    const aliases = Array.isArray(visibleEntity.aliases) ? visibleEntity.aliases.map(norm) : []
     const castHit = castTerms.some((term) => term === name || aliases.includes(term))
     const placeHit =
       Boolean(locationText) &&
-      (norm(entity.location) === locationText || norm(entity.state).includes(locationText))
-    const stateHit = textHit(`${norm(entity.state)} ${norm(entity.location)}`, castTerms)
+      (norm(visibleEntity.location) === locationText || norm(visibleEntity.state).includes(locationText))
+    const stateHit = textHit(`${norm(visibleEntity.state)} ${norm(visibleEntity.location)}`, castTerms)
     let score = castHit || placeHit || stateHit ? 10 : 0
-    if (isRecent(entity.lastSeen, atChapter)) score += 6
-    entities.push({ score, name, entity })
+    if (isRecent(visibleEntity.lastSeen, atChapter)) score += 6
+    entities.push({ score, name, entity: visibleEntity })
   }
   entities.sort((a, b) => b.score - a.score || cmpStr(a.name, b.name))
 

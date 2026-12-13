@@ -287,11 +287,13 @@ function createCanonIndex(canon) {
   })
 
   const dead = new Map()
+  const deathEvents = new Map()
   for (const [name, list] of events) {
     const ordered = list.slice().sort((a, b) => {
       if (a.num != null && b.num != null && a.num !== b.num) return a.num - b.num
       return a.index - b.index
     })
+    deathEvents.set(name, ordered)
     const last = ordered[ordered.length - 1]
     if (last?.kind === 'death') dead.set(name, { name, variants: variants.get(name) ?? [name] })
   }
@@ -317,13 +319,31 @@ function createCanonIndex(canon) {
     blockedFragments,
     knownWords,
     dead,
+    deathEvents,
     retracted,
   }
 }
 
-function deadFindings(index, body, castNames, where) {
+function deadAtChapter(index, chapter) {
+  const at = chapterNumber(chapter?.id ?? chapter?.chapter)
+  if (at == null) return index.dead
+  const dead = new Map()
+  for (const [name, events] of index.deathEvents) {
+    const current = events.filter((event) => event.num != null && event.num <= at).at(-1)
+    if (current?.kind === 'death') {
+      dead.set(name, index.dead.get(name) ?? { name, variants: [name] })
+    }
+  }
+  // 档案状态没有事实时间戳，只在没有生死事实时沿用原有终态语义。
+  for (const [name, entry] of index.dead) {
+    if (!index.deathEvents.has(name)) dead.set(name, entry)
+  }
+  return dead
+}
+
+function deadFindings(index, body, castNames, where, chapter) {
   const findings = []
-  for (const entry of index.dead.values()) {
+  for (const entry of deadAtChapter(index, chapter).values()) {
     const variants = entry.variants?.length ? entry.variants : [entry.name]
     const inCast = castNames.some(
       (name) => variants.includes(name) || canonicalName(index.alias, name) === entry.name,
@@ -488,7 +508,7 @@ function chapterFindings(index, { text, chapter, previousChapter, beats, cast })
   const outlineCast = outlineCastNames({ chapter, beats })
   const allCast = chapterCastNames({ chapter, beats, cast })
   return sortFindings([
-    ...deadFindings(index, body, allCast, where),
+    ...deadFindings(index, body, allCast, where, chapter),
     ...timelineFindings(chapter, previousChapter, where),
     ...castMissingFindings(body, outlineCast, where),
     ...nameDriftFindings(body, index, allCast, where),

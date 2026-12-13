@@ -4,6 +4,7 @@ import React from 'react'
 import { useProject } from '../data/use-project.js'
 import { STAGES, STAGE_BY_ID, STATUS_LABEL, STAGE_ARTIFACT } from '../strings.js'
 import { chapterMeta } from '../outline.js'
+import { CHAPTER_WINDOW_SIZE, visibleChapters } from '../chapter-window.js'
 import { nextStep, primaryLabel, stageOrdinal } from '../next-step.js'
 import { readView, writeView } from '../nav-memory.js'
 import {
@@ -30,8 +31,11 @@ function costLine(stats) {
 
 // ------------------------------------------------------------------ 总览
 function Overview({ project, brief, outline, next, onOpenStage, onOpenChapter, book }) {
+  const [chapterLimit, setChapterLimit] = React.useState(CHAPTER_WINDOW_SIZE)
   const params = project?.params ?? {}
   const chapters = chapterMeta(outline)
+  const currentChapterId = chapters.find(chapter => project?.stages?.draft?.items?.[chapter.id] !== 'done')?.id
+  const shownChapters = visibleChapters(chapters, { limit: chapterLimit, currentId: currentChapterId })
   const total = params.chapters ?? chapters.length ?? 0
   const drafted = project?.stats?.drafted ?? 0
   const words = project?.stats?.words ?? 0
@@ -130,8 +134,9 @@ function Overview({ project, brief, outline, next, onOpenStage, onOpenChapter, b
       ),
       chapters.length
         ? React.createElement('div', { className: 'nf-chapter-list' },
-          chapters.map((chapter, index) => {
-            const id = chapter.id || `ch${String(index + 1).padStart(2, '0')}`
+          shownChapters.map((chapter) => {
+            const ordinal = chapters.indexOf(chapter) + 1
+            const id = chapter.id || `ch${String(ordinal).padStart(2, '0')}`
             const draft = project?.stages?.draft?.items?.[id]
             return React.createElement('button', {
               type: 'button', className: 'nf-chapter-row nf-grid nf-grid-cols-[42px_minmax(0,1fr)_auto] nf-items-center nf-gap-[10px] nf-w-full nf-text-left nf-p-[11px_4px]', key: id,
@@ -139,11 +144,14 @@ function Overview({ project, brief, outline, next, onOpenStage, onOpenChapter, b
               onClick: () => onOpenChapter(id, draft === 'done' ? 'draft' : 'beats'),
             },
               React.createElement('span', { className: 'nf-chapter-id' }, id),
-              React.createElement('span', { className: 'nf-chapter-title' }, chapter.title || `第 ${index + 1} 章`),
+              React.createElement('span', { className: 'nf-chapter-title' }, chapter.title || `第 ${ordinal} 章`),
               React.createElement('span', { className: `nf-badge ${draft === 'done' ? 'nf-badge-ok' : 'nf-badge-muted'}` },
                 draft === 'done' ? '已写' : (STATUS_LABEL[draft] ?? '未写')),
             )
-          }))
+          }),
+          shownChapters.length < chapters.length ? React.createElement(Button, {
+            size: 'sm', variant: 'quiet', onClick: () => setChapterLimit(value => value + CHAPTER_WINDOW_SIZE),
+          }, `展开更多章节（${chapters.length - shownChapters.length}）`) : null)
         : React.createElement('p', { className: 'nf-muted' }, '还没有大纲。点右上角「继续」，先炼故事核与大纲。'),
     ),
   )
@@ -151,14 +159,19 @@ function Overview({ project, brief, outline, next, onOpenStage, onOpenChapter, b
 
 // ------------------------------------------------------------------ 单阶段
 function ChapterStageList({ project, outline, stage, onOpen }) {
+  const [chapterLimit, setChapterLimit] = React.useState(CHAPTER_WINDOW_SIZE)
   const chapters = chapterMeta(outline)
+  const items = project?.stages?.[stage.id]?.items ?? {}
+  const currentChapterId = chapters.find(chapter => items[chapter.id] !== 'done')?.id
+  const shownChapters = visibleChapters(chapters, { limit: chapterLimit, currentId: currentChapterId })
   if (!chapters.length) {
     return React.createElement(Empty, { title: '还没有章节' }, '大纲完成后，这一阶段会按章逐个推进。')
   }
-  const items = project?.stages?.[stage.id]?.items ?? {}
-  return React.createElement('div', { className: 'nf-chapter-list' },
-    chapters.map((chapter, index) => {
-      const id = chapter.id || `ch${String(index + 1).padStart(2, '0')}`
+  return React.createElement(React.Fragment, null,
+    React.createElement('div', { className: 'nf-chapter-list' },
+    shownChapters.map((chapter) => {
+      const ordinal = chapters.indexOf(chapter) + 1
+      const id = chapter.id || `ch${String(ordinal).padStart(2, '0')}`
       const status = items[id] ?? 'pending'
       // 细纲已并入 draft 工作单元，不再是独立 stage；写作阶段里没写的章先给人看细纲。
       const tab = stage.id === 'review'
@@ -169,7 +182,7 @@ function ChapterStageList({ project, outline, stage, onOpen }) {
       },
       React.createElement('span', { className: 'nf-chapter-id' }, id),
       React.createElement('span', { className: 'nf-chapter-title' },
-        chapter.title || `第 ${index + 1} 章`,
+        chapter.title || `第 ${ordinal} 章`,
         React.createElement('small', null, [chapter.goal, chapter.hook].filter(Boolean).join(' · ')),
       ),
       React.createElement('span', { className: 'nf-chapter-tail' },
@@ -178,6 +191,10 @@ function ChapterStageList({ project, outline, stage, onOpen }) {
       ),
       )
     }),
+    ),
+    shownChapters.length < chapters.length ? React.createElement(Button, {
+      size: 'sm', variant: 'quiet', onClick: () => setChapterLimit(value => value + CHAPTER_WINDOW_SIZE),
+    }, `展开更多章节（${chapters.length - shownChapters.length}）`) : null,
   )
 }
 
