@@ -10,6 +10,20 @@ import { clampSpeed, normalizeProfile, readVoiceProfile, writeVoiceProfile } fro
 import { getActiveId, listThemes, resolveTheme, saveTheme, setActiveId } from './theme-store.js';
 import { createContextCorrector, describeChanges } from './context.js';
 
+export function buildTurnTiming(timeline = {}) {
+  const at = (name) => Number.isFinite(timeline[name]) && timeline[name] > 0 ? timeline[name] : 0
+  const startedAt = at('startedAt')
+  const firstSentenceAt = at('firstSentenceAt')
+  const playAt = at('playAt')
+  const elapsed = (start, end) => start && end && end >= start ? end - start : -1
+  return {
+    firstSentenceMs: elapsed(startedAt, firstSentenceAt),
+    ttsMs: elapsed(firstSentenceAt, playAt),
+    playMs: elapsed(startedAt, playAt),
+    ok: timeline.ok === true,
+  }
+}
+
 const API = '/api/voice-companion';
 const POLL_MS = 1500;
 const CHARACTER_KEY = 'dsh.voice-companion.character';
@@ -157,6 +171,7 @@ function apply(ctx) {
     cursor: 0,
     poller: null,
     polling: false,
+    droppedNoticeCursor: null,
     fillers: [],
     fillerIndex: 0,
     active: false,
@@ -323,6 +338,9 @@ function apply(ctx) {
     if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
 
     let replyText = '';
+    let turnFailed = false;
+    const timing = { startedAt: Date.now(), firstSentenceAt: 0, playAt: 0 };
+    runtime.turnTiming = timing;
     let task = null;
     let sawDone = false;
     let stalled = false;
@@ -356,6 +374,7 @@ function apply(ctx) {
         if (typeof payload.text !== 'string' || payload.text.trim() === '') return;
         replyText += payload.text;
         runtime.avatar && runtime.avatar.setSubtitle(replyText, { role: 'assistant' });
+        timing.firstSentenceAt ||= Date.now();
         runtime.engine.pushStreamItem({
           kind: 'sentence',
           text: payload.text,
@@ -461,12 +480,14 @@ function apply(ctx) {
       if (replyText !== '') runtime.history.push({ role: 'assistant', content: replyText });
       if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
     } catch (error) {
+      turnFailed = true;
       runtime.engine.endStream(signal);
       if (!stalled && (turn.signal.aborted || call.signal.aborted || runtime.call !== call)) return;
       log('turn:error', stalled ? 'turn stalled' : error && error.message);
       runtime.avatar && runtime.avatar.setState('error');
       await runtime.engine.speak(['抱歉，我这边出了点问题。']);
     } finally {
+      log('turn:timing', { ...buildTurnTiming({ ...timing, ok: sawDone && !turnFailed }) });
       if (idleTimer !== null) clearTimeout(idleTimer);
       if (runtime.turn === turn) runtime.turn = null;
     }
@@ -482,6 +503,12 @@ function apply(ctx) {
       const body = await requestJson('/events?since=' + runtime.cursor, null, 10000);
       if (!runtime.active) return;
       runtime.cursor = typeof body.cursor === 'number' ? body.cursor : runtime.cursor;
+      if (body?.dropped > 0 && runtime.droppedNoticeCursor !== runtime.cursor) {
+        runtime.droppedNoticeCursor = runtime.cursor
+        const notice = '部分任务通知已错过'
+        log('events:dropped', { dropped: body.dropped })
+        runtime.avatar && runtime.avatar.setSubtitle(notice, { role: 'assistant' })
+      }
       for (const event of body.events || []) {
         if (!runtime.active) return;
         log('event', { id: event.id, type: event.type });
@@ -779,6 +806,9 @@ function apply(ctx) {
       onDeviceLost: endCall,
       onPartial: (text) => runtime.avatar && runtime.avatar.setPartial(text),
       onLevel: (level) => runtime.avatar && runtime.avatar.setLevel(level),
+      onPlaybackStart: () => {
+        if (runtime.turnTiming) runtime.turnTiming.playAt ||= Date.now();
+      },
       onFinal: (text) => (runtime.mode === 'dictation' ? dictate(text) : handleTurn(text)),
       speakSentence: (text, voiceId, options) => speak(text, voiceId, options),
       onBargeIn: () => {

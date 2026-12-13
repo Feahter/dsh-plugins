@@ -361,6 +361,7 @@ export function createTaskBoard({ ctx, now = () => Date.now() } = {}) {
   const history = []
   /** @type {Map<string, { taskId: string, sessionId: string, title: string, text: string, utterance: string, dispatchedAt: number, status: 'running' | 'done' | 'failed', settledAt: number | null, summary: string, nodes: any[] | null }>} */
   const tracked = new Map()
+  let dropped = 0
   let watching = false
   /** @type {Array<() => void>} */
   let unwatch = []
@@ -612,7 +613,10 @@ export function createTaskBoard({ ctx, now = () => Date.now() } = {}) {
       title: entry.title,
       at: now(),
     })
-    while (queue.length > QUEUE_LIMIT) queue.shift()
+    while (queue.length > QUEUE_LIMIT) {
+      queue.shift()
+      dropped += 1
+    }
   }
 
   /**
@@ -821,7 +825,9 @@ export function createTaskBoard({ ctx, now = () => Date.now() } = {}) {
       const from = Number.isSafeInteger(since) && since >= 0 ? since : 0
       const events = queue.filter((event) => event.id > from)
       const cursor = events.length === 0 ? from : events[events.length - 1].id
-      return { events, cursor }
+      const result = { events, cursor, dropped }
+      dropped = 0
+      return result
     },
 
     /** Number of Sessions currently being watched. */

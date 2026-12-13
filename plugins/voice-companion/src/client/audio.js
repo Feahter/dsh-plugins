@@ -426,6 +426,7 @@ function createAudioEngine(deps) {
       src.onended = () => resolve();
     });
     src.start();
+    deps.onPlaybackStart && deps.onPlaybackStart();
     const tick = () => {
       if (batch !== playGeneration || currentSource !== src) return;
       analyser.getFloatTimeDomainData(data);

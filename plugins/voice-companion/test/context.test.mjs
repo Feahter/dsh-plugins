@@ -125,3 +125,32 @@ test('a stateful corrector rebuilds its glossary when turns change', () => {
   corrector.setTurns([{ role: 'user', text: '林舟负责这个模块。' }, { role: 'user', text: '林舟明天到。' }]);
   assert.equal(corrector.correct('林州来了。').text, '林舟来了。');
 });
+
+test('a one-mention candidate is suggested but not applied', () => {
+  const glossary = buildGlossary([{ role: 'user', text: '何书宇今天来。' }])
+  const result = correctWithContext('何书雨来了。', glossary)
+  assert.equal(result.text, '何书雨来了。')
+  assert.deepEqual(result.changes, [])
+  assert.ok(result.suggestions.some((item) => item.to === '何书宇' && item.applied === false))
+})
+
+test('a repeated whole candidate is applied and records its range values', () => {
+  const glossary = buildGlossary([{ role: 'user', text: '何书宇来了。' }, { role: 'user', text: '再找何书宇。' }])
+  const result = correctWithContext('请叫何书雨来。', glossary)
+  assert.equal(result.text, '请叫何书宇来。')
+  assert.deepEqual(result.changes[0].from, '何书雨')
+  assert.deepEqual(result.changes[0].to, '何书宇')
+})
+
+test('below-threshold homophones remain text and expose an unapplied suggestion', () => {
+  const glossary = buildGlossary([{ role: 'user', text: '灵犀。' }])
+  const result = correctWithContext('灵西来了。', glossary)
+  assert.equal(result.text, '灵西来了。')
+  assert.equal(result.changes.length, 0)
+  assert.ok(result.suggestions.some((item) => item.from === '灵西' && item.applied === false))
+})
+
+test('correction result remains backward-compatible for text and changes', () => {
+  const result = correctWithContext('没有上下文。', buildGlossary([]))
+  assert.deepEqual(Object.keys(result).sort(), ['changes', 'suggestions', 'text'])
+})

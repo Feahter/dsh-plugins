@@ -35,7 +35,7 @@ import { DEFAULT_CHARACTER, listCharacters, resolveCharacter } from './src/clien
 
 export const name = 'voice-companion'
 export const ROUTE_PREFIX = '/api/voice-companion'
-export const VERSION = '0.8.0'
+export const VERSION = '0.9.0'
 
 const CONFIG_PATH = join(homedir(), '.deepseek', 'config.toml')
 const CONFIG_TTL_MS = 60_000
@@ -503,7 +503,7 @@ export function apply(ctx, options = {}) {
       since = Number(raw)
       if (!Number.isSafeInteger(since)) throw httpError(400, 'invalid', 'since 超出范围')
     }
-    const { events, cursor } = board.poll(since)
+    const { events, cursor, dropped } = board.poll(since)
     return {
       body: {
         ok: true,
@@ -516,6 +516,7 @@ export function apply(ctx, options = {}) {
           title: event.title,
         })),
         cursor,
+        ...(dropped > 0 ? { dropped } : {}),
       },
     }
   }

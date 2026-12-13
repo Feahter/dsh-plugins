@@ -482,11 +482,21 @@ function findAll(node, predicate) {
 }
 const hasClass = (n, name) => typeof n.attributes?.class === 'string' && n.attributes.class.split(/\s+/).includes(name);
 const stub = { getAttribute: () => null, dispatch() {}, textContent: '' };
+const byClass = (name) => findAll(body, (n) => hasClass(n, name))[0] || stub;
 const avatarRoot = () => findAll(body, (n) => n.attributes && 'data-vc-avatar' in n.attributes)[0] || stub;
 const chips = () => findAll(body, (n) => hasClass(n, 'vc-chip'));
 const chipAt = (index) => chips()[index] || stub;
 const modeButton = () => findAll(body, (n) => hasClass(n, 'vc-mode'))[0] || stub;
 const labelNode = () => findAll(body, (n) => hasClass(n, 'vc-label'))[0] || stub;
+
+eventPlan = { events: [{ id: 10, type: 'task-done', text: '事件文本', summary: 'ok' }], cursor: 10, dropped: 2 };
+await plugin.__test.pollEvents();
+const eventBubble = byClass('vc-bubble');
+const eventText = eventBubble?.textContent;
+await plugin.__test.pollEvents();
+check('dropped notice is followed by the event text and does not repeat', eventText === '事件文本' && eventBubble?.textContent === '事件文本');
+eventPlan = { events: [], cursor: 10 };
+
 
 group('character picker (看板娘切换)');
 const characterChip = (id) => chips().find((c) => c.getAttribute('data-character') === id) || stub;
@@ -533,7 +543,6 @@ modeButton().dispatch('click');
 check('clicking again returns to 对话', modeButton().textContent === '对话');
 
 group('voice settings drawer (built bundle)');
-const byClass = (name) => findAll(body, (n) => hasClass(n, name))[0] || stub;
 const gear = byClass('vc-gear');
 const sheet = byClass('vc-sheet');
 check('gear button exists', gear !== stub);

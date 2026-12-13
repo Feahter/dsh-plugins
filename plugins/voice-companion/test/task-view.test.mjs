@@ -144,11 +144,12 @@ test('shortSession keeps ids readable', () => {
 
 // ------------------------------------------------------------------- board
 
-function createHarness({ events = [] } = {}) {
+function createHarness({ events = [], uniqueSessions = false } = {}) {
   const listeners = new Map()
   const prompts = []
+  let created = 0
   const controller = {
-    create: async () => ({ sessionId: 's1' }),
+    create: async () => ({ sessionId: uniqueSessions ? `s${++created}` : 's1' }),
     prompt: async (request) => {
       prompts.push(request)
       return { accepted: true }
@@ -182,6 +183,25 @@ function createHarness({ events = [] } = {}) {
   const board = createTaskBoard({ ctx, now: () => 1_000 })
   return { board, ctx, prompts }
 }
+
+test('poll reports overflow once while preserving cursor and event order', async () => {
+  const { board, ctx } = createHarness({ uniqueSessions: true })
+  board.watch()
+  for (let index = 0; index < 51; index += 1) {
+    const dispatched = await board.dispatch({ text: `第${index}件`, title: `任务${index}` })
+    ctx.emit('agent/status', { agent: { id: dispatched.sessionId }, status: 'idle' })
+  }
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  const first = board.poll(0)
+  assert.equal(first.events.length, 50)
+  assert.equal(first.dropped, 1)
+  assert.equal(first.events[0].id, 2)
+  assert.equal(first.events.at(-1).id, 51)
+  assert.equal(first.cursor, 51)
+  const second = board.poll(first.cursor)
+  assert.equal(second.events.length, 0)
+  assert.equal(second.dropped, 0)
+})
 
 test('board list is newest-first and detail serves a live chain while running', async () => {
   const { board } = createHarness({

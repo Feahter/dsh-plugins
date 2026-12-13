@@ -117,6 +117,7 @@ function termKey(term) {
 export function buildGlossary(turns, options = {}) {
   const list = normalizeTurns(turns, options)
   const scores = new Map() // term -> { score, kind, named, quoted }
+  const occurrences = new Map()
   const bump = (term, kind, amount) => {
     const current = scores.get(term)
     if (current) current.score += amount
@@ -172,12 +173,17 @@ export function buildGlossary(turns, options = {}) {
         }
       }
     }
+    for (const term of scores.keys()) {
+      const count = text.split(term).length - 1
+      if (count > 0) occurrences.set(term, (occurrences.get(term) || 0) + count)
+    }
   }
 
   // Dictionary terms are user-authored truth: always correction targets.
   for (const entry of options.dictionary || []) {
     if (!entry || typeof entry.to !== 'string' || !entry.to) continue
     bump(entry.to, 'dictionary', 6)
+    occurrences.set(entry.to, Math.max(2, occurrences.get(entry.to) || 0))
   }
 
   // Keep the strongest terms, then only those with real evidence.
@@ -185,7 +191,8 @@ export function buildGlossary(turns, options = {}) {
     .filter(([term, entry]) => {
       if (!term || term.length > 24) return false
       if (entry.kind === 'cjk' && !CTX_CJK_CHAR.test(term)) return false
-      if (entry.kind === 'cjk' && entry.score < CTX_MIN_TERM_SCORE && !entry.named && !entry.quoted) return false
+      // Application still requires two occurrences; keep one-off CJK terms so
+      // the caller can surface an unapplied homophone suggestion.
       // Latin: one name-shaped mention is enough; plain lowercase prose has to repeat.
       if (entry.kind === 'latin' && entry.score < 2) return false
       return entry.score > 0
@@ -217,7 +224,7 @@ export function buildGlossary(turns, options = {}) {
   const byKey = new Map()
   const latin = new Map()
   for (const [term, entry] of kept) {
-    const record = { term, score: entry.score, kind: entry.kind }
+    const record = { term, score: entry.score, kind: entry.kind, occurrences: occurrences.get(term) || 0 }
     terms.set(term, record)
     if (entry.kind === 'latin') {
       if (latin.size >= latinCap) continue
@@ -260,8 +267,12 @@ function protectedRanges(text) {
 export function correctWithContext(text, glossary, options = {}) {
   const source = String(text == null ? '' : text)
   const changes = []
+  const suggestions = []
+  const addSuggestion = (from, to, kind, score) => {
+    if (!suggestions.some((item) => item.from === from && item.to === to)) suggestions.push({ from, to, kind, score, applied: false })
+  }
   if (!source || !glossary || (glossary.byKey.size === 0 && glossary.latin.size === 0)) {
-    return { text: source, changes }
+    return { text: source, changes: [], suggestions }
   }
   const guarded = protectedRanges(source)
   const maxTerm = Number.isInteger(options.maxTermChars) ? options.maxTermChars : CTX_MAX_TERM_CHARS
@@ -307,14 +318,25 @@ export function correctWithContext(text, glossary, options = {}) {
         let best = null
         for (const candidate of candidates) {
           if (candidate.term === span) continue
-          if (candidate.score < CTX_MIN_TERM_SCORE && candidate.kind !== 'dictionary') continue
+          const trusted = candidate.kind === 'dictionary' || candidate.kind === 'named' || candidate.kind === 'quoted'
+          const count = (candidate.occurrences || 0) + (source.split(candidate.term).length - 1)
+          if (!trusted && count < 2) {
+            addSuggestion(span, candidate.term, 'homophone', candidate.score)
+            continue
+          }
+          if (candidate.score < CTX_MIN_TERM_SCORE && !trusted) continue
           // Two real words with the same sound: keep the text unless the
           // glossary term is clearly the stronger one.
           if (current && current.score >= candidate.score) continue
           if (!best || candidate.score > best.score) best = candidate
         }
-        if (!best) continue
-        edits.push({ start: index, end: index + size, from: span, to: best.term, kind: 'homophone', score: best.score })
+          if (!best) {
+            for (const candidate of candidates) {
+              if (candidate.term !== span) addSuggestion(span, candidate.term, 'homophone', candidate.score)
+            }
+            continue
+          }
+          edits.push({ start: index, end: index + size, from: span, to: best.term, kind: 'homophone', score: best.score })
         index += size
         replaced = true
         break
@@ -332,7 +354,7 @@ export function correctWithContext(text, glossary, options = {}) {
     changes.push({ from: edit.from, to: edit.to, kind: edit.kind, score: edit.score })
   }
   out += source.slice(cursor)
-  return { text: out, changes }
+  return { text: out, changes, suggestions }
 }
 
 /**

@@ -331,3 +331,80 @@ test('ingest marks nothing active if the chain is finished', async (t) => {
   assert.equal(view.data.selectedNodeId, 'b', 'finished chains select the delivery node')
   view.dispose()
 })
+
+test('detail retry after failure succeeds on the next detail tick', async (t) => {
+  const doc = createDoc()
+  const ticks = []
+  let detailCalls = 0
+  const view = createTaskView({
+    doc, mount: doc.body,
+    setInterval(fn) { ticks.push(fn); return ticks.length },
+    requestJson: async (path) => path === '/tasks'
+      ? { tasks: [{ taskId: 'retry', title: '重试', status: 'running' }] }
+      : (++detailCalls === 1 ? Promise.reject(new Error('暂时失败')) : { task: { taskId: 'retry', title: '重试', status: 'running' }, nodes: [{ id: 'n', title: '成功', content: 'ok', status: 'done' }] }),
+  })
+  t.after(() => view.dispose())
+  view.open()
+  await settle()
+  assert.equal(detailCalls, 1)
+  ticks[1]()
+  await settle()
+  assert.equal(detailCalls, 2)
+  assert.equal(view.data.nodes[0].id, 'n')
+})
+
+test('overlapping detail ticks share one in-flight request', async (t) => {
+  const doc = createDoc()
+  const ticks = []
+  let release
+  let detailCalls = 0
+  const pending = new Promise((resolve) => { release = resolve })
+  const view = createTaskView({
+    doc, mount: doc.body,
+    setInterval(fn) { ticks.push(fn); return ticks.length },
+    requestJson: async (path) => path === '/tasks'
+      ? { tasks: [{ taskId: 'slow', title: '慢', status: 'running' }] }
+      : (++detailCalls, pending),
+  })
+  t.after(() => view.dispose())
+  view.open()
+  await settle()
+  ticks[1](); ticks[1]()
+  assert.equal(detailCalls, 1)
+  release({ task: { taskId: 'slow', title: '慢', status: 'running' }, nodes: [] })
+  await settle()
+})
+
+test('list transition from done to running reloads detail', async (t) => {
+  const doc = createDoc()
+  const ticks = []
+  let listCalls = 0
+  let detailCalls = 0
+  const view = createTaskView({
+    doc, mount: doc.body,
+    setInterval(fn) { ticks.push(fn); return ticks.length },
+    requestJson: async (path) => path === '/tasks'
+      ? (++listCalls === 1 ? { tasks: [{ taskId: 'flip', title: '翻转', status: 'done' }] } : { tasks: [{ taskId: 'flip', title: '翻转', status: 'running' }] })
+      : (++detailCalls, { task: { taskId: 'flip', title: '翻转', status: detailCalls > 1 ? 'running' : 'done' }, nodes: [] }),
+  })
+  t.after(() => view.dispose())
+  view.open()
+  await settle()
+  const before = detailCalls
+  ticks[0]()
+  await settle()
+  assert.equal(detailCalls, before + 1)
+})
+
+test('identical snapshots do not create nodes, but displayed fields do', () => {
+  const { doc, view } = fixture()
+  const task = { taskId: 'same', title: '标题', summary: '摘要', status: 'running' }
+  const nodes = [{ id: 'n', kind: 'tool', title: '节点', text: '文本', detail: '细节', status: 'done', at: 1 }]
+  view.ingest({ task, nodes })
+  const count = doc.elements.filter((node) => node.getAttribute('class') === 'vc-tv-node').length
+  view.ingest({ task, nodes })
+  assert.equal(doc.elements.filter((node) => node.getAttribute('class') === 'vc-tv-node').length, count)
+  view.ingest({ task: { ...task, summary: '新摘要' }, nodes })
+  assert.ok(doc.elements.filter((node) => node.getAttribute('class') === 'vc-tv-node').length > count)
+  view.dispose()
+})

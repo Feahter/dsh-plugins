@@ -3798,6 +3798,10 @@ function createTaskView(options = {}) {
     ty: 0,
     autoFollow: true,
     lastCenterKey: '',
+    renderKey: '',
+    detailInFlight: false,
+    detailFailed: false,
+    lastDetailStatus: '',
     busy: false,
     listTimer: null,
     detailTimer: null,
@@ -4058,7 +4062,20 @@ function createTaskView(options = {}) {
     nodesLayer.setAttribute('data-empty', hasNodes ? '0' : '1')
   }
 
+  function snapshotKey() {
+    return JSON.stringify({
+      taskId: state.selectedTaskId,
+      task: state.task ? [state.task.title || '', state.task.summary || '', state.task.status || ''] : null,
+      tasks: state.tasks.map((task) => [task.taskId, task.status]),
+      nodes: state.nodes.map((node) => [node.id, node.status, node.title || '', node.text ?? node.content ?? '', node.detail || '', node.at ?? '']),
+      selectedNodeId: state.selectedNodeId,
+    })
+  }
+
   function renderAll({ preserveView = false } = {}) {
+    const renderSignature = snapshotKey()
+    if (renderSignature === state.renderKey) return false
+    state.renderKey = renderSignature
     renderRail()
     renderSummary()
     renderCanvas()
@@ -4104,8 +4121,10 @@ function createTaskView(options = {}) {
       }
       const current = state.tasks.find((task) => task.taskId === state.selectedTaskId)
       if (current && state.task) {
+        const wasRunning = state.task.status === 'running'
         state.task = { ...state.task, status: current.status, summary: current.summary, settledAt: current.settledAt }
         renderSummary()
+        if (!wasRunning && current.status === 'running') void loadDetail()
       }
       renderRail()
     } catch (error) {
@@ -4114,7 +4133,8 @@ function createTaskView(options = {}) {
   }
 
   async function loadDetail() {
-    if (state.disposed || !state.selectedTaskId) return
+    if (state.disposed || !state.selectedTaskId || state.detailInFlight) return
+    state.detailInFlight = true
     try {
       const body = await requestJson(`/tasks?taskId=${encodeURIComponent(state.selectedTaskId)}&live=1`, null, 8000)
       if (state.disposed) return
@@ -4124,24 +4144,45 @@ function createTaskView(options = {}) {
       if (!state.selectedNodeId || nodeIndexById(state.selectedNodeId) < 0) {
         state.selectedNodeId = pickDefaultNode()
       }
+      state.detailFailed = false
+      state.lastDetailStatus = state.task?.status || ''
       renderAll({ preserveView: state.lastCenterKey !== '' })
     } catch (error) {
+      state.detailFailed = true
       showError('任务详情拉取失败：' + ((error && error.message) || '网络错误'))
+    } finally {
+      state.detailInFlight = false
     }
+  }
+
+  function detailNeedsRefresh() {
+    if (!state.selectedTaskId || state.detailFailed || !state.task) return true
+    const listed = state.tasks.find((task) => task.taskId === state.selectedTaskId)
+    return Boolean(listed && (listed.status === 'running' || listed.status !== state.task.status))
   }
 
   function startTimers() {
     stopTimers()
-    state.listTimer = setInterval(() => {
-      if (!state.open || state.disposed) return
-      void loadList()
-    }, TV_LIST_MS)
-    state.detailTimer = setInterval(() => {
-      if (!state.open || state.disposed) return
-      if (state.task && state.task.status !== 'running') return
-      if (!state.selectedTaskId) return
-      void loadDetail()
-    }, TV_DETAIL_MS)
+    state.listTimer = options.setInterval
+      ? options.setInterval(() => {
+        if (!state.open || state.disposed) return
+        void loadList()
+      }, TV_LIST_MS)
+      : setInterval(() => {
+        if (!state.open || state.disposed) return
+        void loadList()
+      }, TV_LIST_MS)
+    state.detailTimer = options.setInterval
+      ? options.setInterval(() => {
+        if (!state.open || state.disposed) return
+        if (!state.selectedTaskId) return
+        if (detailNeedsRefresh()) void loadDetail()
+      }, TV_DETAIL_MS)
+      : setInterval(() => {
+        if (!state.open || state.disposed) return
+        if (!state.selectedTaskId) return
+        if (detailNeedsRefresh()) void loadDetail()
+      }, TV_DETAIL_MS)
   }
 
   function stopTimers() {
@@ -4715,6 +4756,7 @@ function createAudioEngine(deps) {
       src.onended = () => resolve();
     });
     src.start();
+    deps.onPlaybackStart && deps.onPlaybackStart();
     const tick = () => {
       if (batch !== playGeneration || currentSource !== src) return;
       analyser.getFloatTimeDomainData(data);
@@ -5245,6 +5287,7 @@ function termKey(term) {
 function buildGlossary(turns, options = {}) {
   const list = normalizeTurns(turns, options)
   const scores = new Map() // term -> { score, kind, named, quoted }
+  const occurrences = new Map()
   const bump = (term, kind, amount) => {
     const current = scores.get(term)
     if (current) current.score += amount
@@ -5300,12 +5343,17 @@ function buildGlossary(turns, options = {}) {
         }
       }
     }
+    for (const term of scores.keys()) {
+      const count = text.split(term).length - 1
+      if (count > 0) occurrences.set(term, (occurrences.get(term) || 0) + count)
+    }
   }
 
   // Dictionary terms are user-authored truth: always correction targets.
   for (const entry of options.dictionary || []) {
     if (!entry || typeof entry.to !== 'string' || !entry.to) continue
     bump(entry.to, 'dictionary', 6)
+    occurrences.set(entry.to, Math.max(2, occurrences.get(entry.to) || 0))
   }
 
   // Keep the strongest terms, then only those with real evidence.
@@ -5313,7 +5361,8 @@ function buildGlossary(turns, options = {}) {
     .filter(([term, entry]) => {
       if (!term || term.length > 24) return false
       if (entry.kind === 'cjk' && !CTX_CJK_CHAR.test(term)) return false
-      if (entry.kind === 'cjk' && entry.score < CTX_MIN_TERM_SCORE && !entry.named && !entry.quoted) return false
+      // Application still requires two occurrences; keep one-off CJK terms so
+      // the caller can surface an unapplied homophone suggestion.
       // Latin: one name-shaped mention is enough; plain lowercase prose has to repeat.
       if (entry.kind === 'latin' && entry.score < 2) return false
       return entry.score > 0
@@ -5345,7 +5394,7 @@ function buildGlossary(turns, options = {}) {
   const byKey = new Map()
   const latin = new Map()
   for (const [term, entry] of kept) {
-    const record = { term, score: entry.score, kind: entry.kind }
+    const record = { term, score: entry.score, kind: entry.kind, occurrences: occurrences.get(term) || 0 }
     terms.set(term, record)
     if (entry.kind === 'latin') {
       if (latin.size >= latinCap) continue
@@ -5388,8 +5437,12 @@ function protectedRanges(text) {
 function correctWithContext(text, glossary, options = {}) {
   const source = String(text == null ? '' : text)
   const changes = []
+  const suggestions = []
+  const addSuggestion = (from, to, kind, score) => {
+    if (!suggestions.some((item) => item.from === from && item.to === to)) suggestions.push({ from, to, kind, score, applied: false })
+  }
   if (!source || !glossary || (glossary.byKey.size === 0 && glossary.latin.size === 0)) {
-    return { text: source, changes }
+    return { text: source, changes: [], suggestions }
   }
   const guarded = protectedRanges(source)
   const maxTerm = Number.isInteger(options.maxTermChars) ? options.maxTermChars : CTX_MAX_TERM_CHARS
@@ -5435,14 +5488,25 @@ function correctWithContext(text, glossary, options = {}) {
         let best = null
         for (const candidate of candidates) {
           if (candidate.term === span) continue
-          if (candidate.score < CTX_MIN_TERM_SCORE && candidate.kind !== 'dictionary') continue
+          const trusted = candidate.kind === 'dictionary' || candidate.kind === 'named' || candidate.kind === 'quoted'
+          const count = (candidate.occurrences || 0) + (source.split(candidate.term).length - 1)
+          if (!trusted && count < 2) {
+            addSuggestion(span, candidate.term, 'homophone', candidate.score)
+            continue
+          }
+          if (candidate.score < CTX_MIN_TERM_SCORE && !trusted) continue
           // Two real words with the same sound: keep the text unless the
           // glossary term is clearly the stronger one.
           if (current && current.score >= candidate.score) continue
           if (!best || candidate.score > best.score) best = candidate
         }
-        if (!best) continue
-        edits.push({ start: index, end: index + size, from: span, to: best.term, kind: 'homophone', score: best.score })
+          if (!best) {
+            for (const candidate of candidates) {
+              if (candidate.term !== span) addSuggestion(span, candidate.term, 'homophone', candidate.score)
+            }
+            continue
+          }
+          edits.push({ start: index, end: index + size, from: span, to: best.term, kind: 'homophone', score: best.score })
         index += size
         replaced = true
         break
@@ -5460,7 +5524,7 @@ function correctWithContext(text, glossary, options = {}) {
     changes.push({ from: edit.from, to: edit.to, kind: edit.kind, score: edit.score })
   }
   out += source.slice(cursor)
-  return { text: out, changes }
+  return { text: out, changes, suggestions }
 }
 
 /**
@@ -7215,6 +7279,20 @@ const __hotkeyTest = {
 };
 
 // ---- src/client/index.js ----
+function buildTurnTiming(timeline = {}) {
+  const at = (name) => Number.isFinite(timeline[name]) && timeline[name] > 0 ? timeline[name] : 0
+  const startedAt = at('startedAt')
+  const firstSentenceAt = at('firstSentenceAt')
+  const playAt = at('playAt')
+  const elapsed = (start, end) => start && end && end >= start ? end - start : -1
+  return {
+    firstSentenceMs: elapsed(startedAt, firstSentenceAt),
+    ttsMs: elapsed(firstSentenceAt, playAt),
+    playMs: elapsed(startedAt, playAt),
+    ok: timeline.ok === true,
+  }
+}
+
 const API = '/api/voice-companion';
 const POLL_MS = 1500;
 const CHARACTER_KEY = 'dsh.voice-companion.character';
@@ -7351,6 +7429,7 @@ function apply(ctx) {
     cursor: 0,
     poller: null,
     polling: false,
+    droppedNoticeCursor: null,
     fillers: [],
     fillerIndex: 0,
     active: false,
@@ -7508,6 +7587,9 @@ function apply(ctx) {
     if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
 
     let replyText = '';
+    let turnFailed = false;
+    const timing = { startedAt: Date.now(), firstSentenceAt: 0, playAt: 0 };
+    runtime.turnTiming = timing;
     let task = null;
     let sawDone = false;
     let stalled = false;
@@ -7539,6 +7621,7 @@ function apply(ctx) {
         if (typeof payload.text !== 'string' || payload.text.trim() === '') return;
         replyText += payload.text;
         runtime.avatar && runtime.avatar.setSubtitle(replyText, { role: 'assistant' });
+        timing.firstSentenceAt ||= Date.now();
         runtime.engine.pushStreamItem({
           kind: 'sentence',
           text: payload.text,
@@ -7638,12 +7721,14 @@ function apply(ctx) {
       if (replyText !== '') runtime.history.push({ role: 'assistant', content: replyText });
       if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
     } catch (error) {
+      turnFailed = true;
       runtime.engine.endStream(signal);
       if (!stalled && (turn.signal.aborted || call.signal.aborted || runtime.call !== call)) return;
       log('turn:error', stalled ? 'turn stalled' : error && error.message);
       runtime.avatar && runtime.avatar.setState('error');
       await runtime.engine.speak(['抱歉，我这边出了点问题。']);
     } finally {
+      log('turn:timing', { ...buildTurnTiming({ ...timing, ok: sawDone && !turnFailed }) });
       if (idleTimer !== null) clearTimeout(idleTimer);
       if (runtime.turn === turn) runtime.turn = null;
     }
@@ -7656,6 +7741,12 @@ function apply(ctx) {
       const body = await requestJson('/events?since=' + runtime.cursor, null, 10000);
       if (!runtime.active) return;
       runtime.cursor = typeof body.cursor === 'number' ? body.cursor : runtime.cursor;
+      if (body?.dropped > 0 && runtime.droppedNoticeCursor !== runtime.cursor) {
+        runtime.droppedNoticeCursor = runtime.cursor
+        const notice = '部分任务通知已错过'
+        log('events:dropped', { dropped: body.dropped })
+        runtime.avatar && runtime.avatar.setSubtitle(notice, { role: 'assistant' })
+      }
       for (const event of body.events || []) {
         if (!runtime.active) return;
         log('event', { id: event.id, type: event.type });
@@ -7941,6 +8032,9 @@ function apply(ctx) {
       onDeviceLost: endCall,
       onPartial: (text) => runtime.avatar && runtime.avatar.setPartial(text),
       onLevel: (level) => runtime.avatar && runtime.avatar.setLevel(level),
+      onPlaybackStart: () => {
+        if (runtime.turnTiming) runtime.turnTiming.playAt ||= Date.now();
+      },
       onFinal: (text) => (runtime.mode === 'dictation' ? dictate(text) : handleTurn(text)),
       speakSentence: (text, voiceId, options) => speak(text, voiceId, options),
       onBargeIn: () => {

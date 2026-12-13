@@ -254,6 +254,10 @@ export function createTaskView(options = {}) {
     ty: 0,
     autoFollow: true,
     lastCenterKey: '',
+    renderKey: '',
+    detailInFlight: false,
+    detailFailed: false,
+    lastDetailStatus: '',
     busy: false,
     listTimer: null,
     detailTimer: null,
@@ -521,7 +525,20 @@ export function createTaskView(options = {}) {
     nodesLayer.setAttribute('data-empty', hasNodes ? '0' : '1')
   }
 
+  function snapshotKey() {
+    return JSON.stringify({
+      taskId: state.selectedTaskId,
+      task: state.task ? [state.task.title || '', state.task.summary || '', state.task.status || ''] : null,
+      tasks: state.tasks.map((task) => [task.taskId, task.status]),
+      nodes: state.nodes.map((node) => [node.id, node.status, node.title || '', node.text ?? node.content ?? '', node.detail || '', node.at ?? '']),
+      selectedNodeId: state.selectedNodeId,
+    })
+  }
+
   function renderAll({ preserveView = false } = {}) {
+    const renderSignature = snapshotKey()
+    if (renderSignature === state.renderKey) return false
+    state.renderKey = renderSignature
     renderRail()
     renderSummary()
     renderCanvas()
@@ -568,8 +585,10 @@ export function createTaskView(options = {}) {
       }
       const current = state.tasks.find((task) => task.taskId === state.selectedTaskId)
       if (current && state.task) {
+        const wasRunning = state.task.status === 'running'
         state.task = { ...state.task, status: current.status, summary: current.summary, settledAt: current.settledAt }
         renderSummary()
+        if (!wasRunning && current.status === 'running') void loadDetail()
       }
       renderRail()
     } catch (error) {
@@ -578,7 +597,8 @@ export function createTaskView(options = {}) {
   }
 
   async function loadDetail() {
-    if (state.disposed || !state.selectedTaskId) return
+    if (state.disposed || !state.selectedTaskId || state.detailInFlight) return
+    state.detailInFlight = true
     try {
       const body = await requestJson(`/tasks?taskId=${encodeURIComponent(state.selectedTaskId)}&live=1`, null, 8000)
       if (state.disposed) return
@@ -588,24 +608,45 @@ export function createTaskView(options = {}) {
       if (!state.selectedNodeId || nodeIndexById(state.selectedNodeId) < 0) {
         state.selectedNodeId = pickDefaultNode()
       }
+      state.detailFailed = false
+      state.lastDetailStatus = state.task?.status || ''
       renderAll({ preserveView: state.lastCenterKey !== '' })
     } catch (error) {
+      state.detailFailed = true
       showError('任务详情拉取失败：' + ((error && error.message) || '网络错误'))
+    } finally {
+      state.detailInFlight = false
     }
+  }
+
+  function detailNeedsRefresh() {
+    if (!state.selectedTaskId || state.detailFailed || !state.task) return true
+    const listed = state.tasks.find((task) => task.taskId === state.selectedTaskId)
+    return Boolean(listed && (listed.status === 'running' || listed.status !== state.task.status))
   }
 
   function startTimers() {
     stopTimers()
-    state.listTimer = setInterval(() => {
-      if (!state.open || state.disposed) return
-      void loadList()
-    }, TV_LIST_MS)
-    state.detailTimer = setInterval(() => {
-      if (!state.open || state.disposed) return
-      if (state.task && state.task.status !== 'running') return
-      if (!state.selectedTaskId) return
-      void loadDetail()
-    }, TV_DETAIL_MS)
+    state.listTimer = options.setInterval
+      ? options.setInterval(() => {
+        if (!state.open || state.disposed) return
+        void loadList()
+      }, TV_LIST_MS)
+      : setInterval(() => {
+        if (!state.open || state.disposed) return
+        void loadList()
+      }, TV_LIST_MS)
+    state.detailTimer = options.setInterval
+      ? options.setInterval(() => {
+        if (!state.open || state.disposed) return
+        if (!state.selectedTaskId) return
+        if (detailNeedsRefresh()) void loadDetail()
+      }, TV_DETAIL_MS)
+      : setInterval(() => {
+        if (!state.open || state.disposed) return
+        if (!state.selectedTaskId) return
+        if (detailNeedsRefresh()) void loadDetail()
+      }, TV_DETAIL_MS)
   }
 
   function stopTimers() {
