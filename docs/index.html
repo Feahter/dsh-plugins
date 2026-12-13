@@ -201,8 +201,8 @@
       <h2>Install</h2>
       <p class="note">Add this index URL in DSH under <b>Plugins → Discover</b>, then search for a plugin by its market title:</p>
       <pre><code>https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json</code></pre>
-      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.8.0):</p>
-      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#eaca15b851bf4d893494e000658abb4fd0bb9e03&amp;path:/plugins/voice-companion"</code></pre>
+      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.9.0):</p>
+      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#cc841cfdc9fa11a56705b856dcb331514761303f&amp;path:/plugins/voice-companion"</code></pre>
       <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. Every plugin requires DSH <code>&gt;=0.2.1-rc.4 &lt;0.3.0-0</code> — the exact range each package declares in its <code>engines</code> field.</p>
     </div>
   </div>
@@ -259,7 +259,7 @@
       <li>A task view draws one spoken task as a node chain — heard, dispatched, every tool call and reply, delivered — refreshing every 1.6 s and freezing into a snapshot when the task ends.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.8.0</code></span>
+      <span><b>Version</b> <code>0.9.0</code></span>
       <span><b>Data</b> browser <code>localStorage</code> (<code>dsh.voice-companion.themes</code>, <code>.face</code>, <code>.pos</code>, <code>.hotkey</code>); task records live in Host memory and clear on restart</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/voice-companion">plugins/voice-companion</a></span>
     </p>
@@ -467,7 +467,7 @@
       <li><code>novel_*</code> tools activate per session, so a session that is not writing a novel carries zero resident tokens.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.9.1</code></span>
+      <span><b>Version</b> <code>0.10.0</code></span>
       <span><b>Data</b> <code>~/.dsh/novel-forge/</code>; projects export to Markdown or EPUB</span>
       <span><b>Requires</b> a configured model</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/novel-forge">plugins/novel-forge</a></span>
