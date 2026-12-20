@@ -17,6 +17,7 @@ const PARTS = [
   'pinyin.js',
   'context.js',
   'polish.js',
+  'instant.js',
   'dictation.js',
   'hotkey.js',
   'index.js',

@@ -30,8 +30,8 @@
 <main>
   <header>
     <div>
-      <h1>大肥鱼 <span>· 看板娘</span> 形象自查</h1>
-      <p class="sub">同一份 characters.js 渲染：五状态 + 两个形象 + 切换 / 对话·听写开关。改完 art 直接刷新这页。</p>
+      <h1>领航员 <span>· 看板娘</span> 形象自查</h1>
+      <p class="sub">同一份 characters.js 渲染：五状态 + 四个内置形象（默认领航员）+ 切换 / 对话·听写开关。改完 art 直接刷新这页。</p>
     </div>
   </header>
 
@@ -41,7 +41,7 @@
     <div id="live"></div>
     <div class="note">
       <p><b>怎么验</b></p>
-      <p>1. 右上两个圆点切看板娘：<code>大</code> 胖鲸鱼 / <code>小</code> 二次元看板娘；切换后面板底色、字幕、音色都跟着换（音色由宿主侧 <code>host/voice.js</code> 决定）。</p>
+      <p>1. 右上形象 chip 切换：默认 <code>领航员</code>（三视图裁切），另有 <code>大</code> 胖鲸鱼、<code>小</code> 二次元看板娘；切换后面板字幕、音色都跟着换（音色由宿主侧 <code>host/voice.js</code> 决定）。</p>
       <p>2. 右上「对话 / 听写」按钮切换麦克风去向：对话=回话，听写=写进输入框。</p>
       <p>3. 下面一排是 <code>data-state</code> 五个状态的静态定格（真实动效由 CSS 关键帧驱动，这里为了并排展示被冻住）。</p>
       <p>4. 按住面板顶部那条可以拖着走（松手记住位置）；右上「−」把它折成一颗胶囊，点胶囊又能展开。</p>
@@ -70,7 +70,7 @@
   plugin.apply(ctx);
   const live = document.querySelector('#dsh-voice-companion-root [data-vc-avatar]');
   const wanted = new URLSearchParams(location.search).get('character');
-  if (wanted && wanted !== 'whale') {
+  if (wanted && wanted !== live.getAttribute('data-character')) {
     const chip = live.querySelector('.vc-chip[data-character="' + wanted + '"]');
     if (chip) chip.click();
   }
@@ -80,11 +80,11 @@
   document.getElementById('live').appendChild(live);
 
   const STATES = [
-    ['idle', '待命', '呼吸 + 眨眼，喷水孔偶尔冒泡'],
-    ['listening', '在听', '光晕 + 外圈波纹扩散'],
-    ['thinking', '在想', '眼睛上翻 + 三点跳'],
-    ['speaking', '在说', '嘴随音量开合，身体轻摆'],
-    ['error', '出错', '耷拉、字幕变灰'],
+    ['idle', '待命', '轻浮动 / 呼吸，SVG 形象眨眼冒泡'],
+    ['listening', '在听', '声波外圈随麦克风电平扩散'],
+    ['thinking', '在想', '提亮摇摆 + 三点跳'],
+    ['speaking', '在说', '随音量发光轻摆，SVG 形象张嘴'],
+    ['error', '出错', '灰化、抖一下'],
   ];
   const rack = document.getElementById('rack');
   for (const [state, title, hint] of STATES) {

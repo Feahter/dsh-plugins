@@ -147,10 +147,20 @@ color:var(--vc-btn-color, #eef3ff);background:var(--vc-btn-bg, rgba(255,255,255,
 [data-vc-avatar] .vc-hold{flex:none}
 [data-vc-avatar] .vc-hold-hint{font-size:10px;color:var(--vc-text-muted, #9fb0d6);opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 [data-vc-avatar] .vc-stage{position:relative;flex:1 1 auto;min-height:var(--vc-stage-height, 152px);display:grid;place-items:center;overflow:hidden;background:var(--vc-stage-bg, transparent);border-radius:var(--vc-stage-radius, 14px)}
-[data-vc-avatar] .vc-fish{position:relative;display:grid;place-items:center;filter:drop-shadow(0 10px 18px rgba(0,0,0,.35));transition:filter .3s ease,transform .3s ease}
+/* Freefall-style companion feedback: the stage halo follows microphone level. */
+[data-vc-avatar] .vc-stage::before{content:"";position:absolute;left:50%;top:50%;width:var(--vc-halo-size, 178px);height:var(--vc-halo-size, 178px);margin:-89px 0 0 -89px;border-radius:50%;background:radial-gradient(circle, rgba(107,133,255,.30) 0%, rgba(107,133,255,.10) 42%, rgba(107,133,255,0) 70%);opacity:0;transform:scale(calc(.82 + var(--vc-level, 0) * .38));transition:opacity .08s linear,transform .08s linear;pointer-events:none;z-index:0}
+[data-vc-avatar][data-state="listening"] .vc-stage::before,[data-vc-avatar][data-state="speaking"] .vc-stage::before{opacity:calc(.16 + var(--vc-level, 0) * .74)}
+[data-vc-avatar][data-state="thinking"] .vc-stage::before{opacity:.28;transform:scale(1);animation:vc-think-halo 1.8s ease-in-out infinite}
+/* Working indicator, landed pulse and error shake (companion states). */
+[data-vc-avatar] .vc-stage::after{content:"";position:absolute;left:50%;top:50%;width:var(--vc-work-ring, 154px);height:var(--vc-work-ring, 154px);margin:-77px 0 0 -77px;border-radius:50%;border:1px solid transparent;border-top-color:rgba(125,149,255,.58);border-right-color:rgba(125,149,255,.18);opacity:0;pointer-events:none;transition:opacity .2s ease;z-index:0}
+[data-vc-avatar][data-working="1"]:not([data-state="error"]) .vc-stage::after{opacity:.9;animation:vc-work-spin 2.4s linear infinite}
+[data-vc-avatar][data-landed="1"] .vc-stage{animation:vc-landed .68s ease-out 1}
+[data-vc-avatar] .vc-receipt[data-state="done"]{animation:vc-receipt-pop .45s ease-out 1}
+[data-vc-avatar][data-state="error"] .vc-stage{animation:vc-error-shake .42s ease-out 1}
+[data-vc-avatar] .vc-fish{position:relative;z-index:1;display:grid;place-items:center;filter:drop-shadow(0 10px 18px rgba(0,0,0,.35));transition:filter .3s ease,transform .3s ease}
 [data-vc-avatar] .vc-fish-svg{display:block;width:186px;height:155px;overflow:visible}
 [data-vc-avatar] .vc-fish-img{display:block;width:186px;height:155px;object-fit:contain;border-radius:18px;transition:transform .3s ease,filter .3s ease}
-[data-vc-avatar] .vc-core-layer{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+[data-vc-avatar] .vc-core-layer{position:absolute;inset:0;z-index:1;pointer-events:none;overflow:hidden}
 [data-vc-avatar] .vc-core-layer[data-hidden="1"]{display:none}
 [data-vc-avatar] .vc-core-slot{display:block}
 [data-vc-avatar] .vc-file{display:none}
@@ -223,6 +233,11 @@ line-height:1.4;color:var(--vc-bubble-color, #e8eeff);overflow:hidden;display:-w
 [data-vc-avatar][data-state="idle"] .vc-fish-img{animation:vc-sway 5.4s ease-in-out infinite}
 [data-vc-avatar][data-state="listening"] .vc-fish-img{transform:rotate(-2.5deg) translateY(-2px)}
 [data-vc-avatar][data-state="error"] .vc-fish-img{transform:translateY(5px)}
+[data-vc-avatar][data-character="navigator"][data-state="idle"] .vc-fish-img:not(.vc-swap){animation:vc-nav-float 4.4s ease-in-out infinite}
+[data-vc-avatar][data-character="navigator"][data-state="listening"] .vc-fish-img:not(.vc-swap){transform:translateY(-2px) scale(1.02);filter:drop-shadow(0 0 calc(6px + var(--vc-level, 0) * 10px) rgba(125,149,255,.38))}
+[data-vc-avatar][data-character="navigator"][data-state="speaking"] .vc-fish-img:not(.vc-swap){animation:vc-nav-speak .34s ease-in-out infinite alternate;filter:drop-shadow(0 0 calc(4px + var(--vc-level, 0) * 16px) rgba(125,149,255,.5))}
+[data-vc-avatar][data-character="navigator"][data-state="thinking"] .vc-fish-img:not(.vc-swap){animation:vc-nav-think 1.8s ease-in-out infinite}
+[data-vc-avatar][data-character="navigator"][data-state="error"] .vc-fish-img:not(.vc-swap){filter:grayscale(.6) brightness(.82)}
 [data-vc-avatar] .vc-fish-img.vc-swap{animation:vc-swap .32s ease-out}
 [data-vc-avatar][data-state="idle"] .vc-fish{animation:vc-breathe 3.8s ease-in-out infinite}
 [data-vc-avatar][data-state="speaking"] .vc-fish{animation:vc-bob .4s ease-in-out infinite alternate}
@@ -237,8 +252,16 @@ line-height:1.4;color:var(--vc-bubble-color, #e8eeff);overflow:hidden;display:-w
 @keyframes vc-sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg)}}
 @keyframes vc-swap{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes vc-spout{0%{opacity:0;transform:translateY(9px) scale(.55)}30%{opacity:.95}100%{opacity:0;transform:translateY(-13px) scale(1.1)}}
-@keyframes vc-ripple{0%{opacity:.55;transform:scale(.72)}70%{opacity:0;transform:scale(1.35)}100%{opacity:0;transform:scale(1.35)}}
+@keyframes vc-ripple{0%{opacity:calc(.22 + var(--vc-level, 0) * .55);transform:scale(calc(.72 + var(--vc-level, 0) * .16))}70%{opacity:0;transform:scale(calc(1.25 + var(--vc-level, 0) * .22))}100%{opacity:0;transform:scale(calc(1.25 + var(--vc-level, 0) * .22))}}
 @keyframes vc-think{0%,100%{transform:translateY(0);opacity:.55}40%{transform:translateY(-6px);opacity:1}}
+@keyframes vc-think-halo{0%,100%{opacity:.18;transform:scale(.96)}50%{opacity:.42;transform:scale(1.03)}}
+@keyframes vc-work-spin{to{transform:rotate(360deg)}}
+@keyframes vc-landed{0%{box-shadow:inset 0 0 0 0 rgba(103,226,166,0)}35%{box-shadow:inset 0 0 30px 2px rgba(103,226,166,.35)}100%{box-shadow:inset 0 0 0 0 rgba(103,226,166,0)}}
+@keyframes vc-receipt-pop{0%{transform:scale(.9)}55%{transform:scale(1.06)}100%{transform:scale(1)}}
+@keyframes vc-nav-float{0%,100%{transform:translateY(1px) scale(1)}50%{transform:translateY(-3px) scale(1.015)}}
+@keyframes vc-nav-speak{from{transform:translateY(0) scale(1)}to{transform:translateY(-2px) scale(1.02)}}
+@keyframes vc-nav-think{0%,100%{transform:translateY(0) rotate(-1deg);filter:brightness(.94) saturate(1.12)}50%{transform:translateY(-2px) rotate(1deg);filter:brightness(1.05) saturate(1.2)}}
+@keyframes vc-error-shake{0%,100%{transform:none}20%{transform:translateX(-4px)}40%{transform:translateX(3px)}60%{transform:translateX(-2px)}80%{transform:translateX(1px)}}
 [data-vc-avatar] .vc-theme-section{display:flex;flex-direction:column;gap:6px;margin-top:6px;padding-top:7px;border-top:1px solid rgba(255,255,255,.12)}
 [data-vc-avatar] .vc-theme-chips{display:flex;flex-wrap:wrap;gap:5px;min-height:22px}
 [data-vc-avatar] .vc-theme-chip{display:inline-flex;width:auto;height:22px;padding:0 9px;border-radius:11px;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -822,6 +845,7 @@ export function createAvatar(options = {}) {
 
   let state = 'idle';
   let blinkTimer = null;
+  let landedTimer = null;
   let disposed = false;
   let art = null;
   let receiptTitle = '';
@@ -1324,6 +1348,11 @@ export function createAvatar(options = {}) {
     // Forward first: the core keeps its own level even while idle, and the
     // legacy mouth path still only moves during speaking.
     if (core3d) core3d.setLevel(level);
+    const n = Number(level);
+    const k = Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+    const levelText = String(Math.round(k * 100) / 100);
+    if (root.style && typeof root.style.setProperty === 'function') root.style.setProperty('--vc-level', levelText);
+    root.setAttribute('data-level', levelText);
     if (state !== 'speaking') return;
     setMouth(level);
   }
@@ -1347,9 +1376,21 @@ export function createAvatar(options = {}) {
     if (disposed) return '';
     const wanted = next === 'done' || next === 'failed' ? next : 'pending';
     receipt.setAttribute('data-state', wanted);
-    if (wanted === 'done') receipt.textContent = '✓ ' + (receiptTitle || '完成');
-    else if (wanted === 'failed') receipt.textContent = '✕ ' + (receiptTitle || '失败');
-    else receipt.textContent = receiptTitle ? '已派发 · ' + receiptTitle : '已派发';
+    if (wanted === 'done') {
+      receipt.textContent = '✓ ' + (receiptTitle || '完成');
+      cancel(landedTimer);
+      root.setAttribute('data-landed', '1');
+      landedTimer = later(() => {
+        landedTimer = null;
+        if (!disposed) root.removeAttribute('data-landed');
+      }, 900);
+    } else {
+      cancel(landedTimer);
+      landedTimer = null;
+      root.removeAttribute('data-landed');
+      if (wanted === 'failed') receipt.textContent = '✕ ' + (receiptTitle || '失败');
+      else receipt.textContent = receiptTitle ? '已派发 · ' + receiptTitle : '已派发';
+    }
     return receipt.textContent;
   }
 
@@ -1372,6 +1413,7 @@ export function createAvatar(options = {}) {
   // 角色 -> 槽位默认声音。custom 没有自己的映射时按鲸鱼的默认值走；chibi 全是 stella。
   function voiceDefaults(id) {
     if (id === 'chibi') return { base: 'stella', bright: 'stella', soft: 'stella' };
+    if (id === 'navigator') return { base: 'stella', bright: 'stella', soft: 'tide' };
     return { base: 'tide', bright: 'stella', soft: 'tide' };
   }
 
@@ -1808,6 +1850,7 @@ export function createAvatar(options = {}) {
     if (disposed) return;
     disposed = true;
     stopBlink();
+    cancel(landedTimer); landedTimer = null;
     if (typeof startButton.removeEventListener === 'function') {
       startButton.removeEventListener('click', handleStart);
     }
@@ -1911,6 +1954,7 @@ export function createAvatar(options = {}) {
   function setTaskBadge(count) {
     const running = Number(count) || 0;
     tasksButton.setAttribute('data-busy', running > 0 ? '1' : '0');
+    root.setAttribute('data-working', running > 0 ? '1' : '0');
     tasksButton.setAttribute(
       'aria-label',
       running > 0 ? `任务视图（${running} 个在跑）` : '任务视图',

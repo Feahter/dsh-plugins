@@ -1,8 +1,12 @@
-# 语音管家（voice-companion）v0.9
+# 语音管家（voice-companion）v0.10
 
 DSH 的「一个插件装完所有语音面」：**面板通话**、**输入框听写**、**全局热键指令**、**3D 看板**、**自由换肤**、**自定义形象**、**自定义声音**都在这里，不再需要另外两个插件。
 
+一句话：点一下就能连续通话、口述听写、按住 `Ctrl+Shift+Space` 一句话把活派给 DSH，干完还会主动念给你听；不看屏幕也能用「停 / 再说一遍 / 挂断」和双 Esc 立刻叫停。
+
 v0.8 把面板通话改成真·流式：模型边写、宿主边切句、客户端收到一句就合成一句、播着上一句时下一句已经在路上；人声打断会同时 abort 模型请求和在飞的 TTS，迟到的句子直接丢弃。首句实测 0.4–1.1 s 到达，接入细节见 [`docs/realtime.md`](docs/realtime.md)。听写补了上下文纠错：从最近几轮会话里取一张同音词表，把「何书雨→何书宇」这类同音错字改回来，只在同音且对话里更常出现时替换，说明见 [`docs/context-correction.md`](docs/context-correction.md)。
+
+v0.10 从 Skydive / Freefall 借了几处交互（来由和取舍见 [`docs/skydive-freefall.md`](docs/skydive-freefall.md)）：默认语音形象换成 **领航员**（DeepSeek 鲸鱼娘三视图的正面裁切，内嵌 WebP、离线可用）；倾听/说话光晕跟着麦克风电平走，后台有任务在跑和任务完成时舞台分别给进行中与落地反馈，报错只抖一下；对话里认三句**不调模型**的固定口令（`停`、`再说一遍`、`挂断`），1 秒内连按两次 Esc 会停播并取消运行中的语音派发任务；同时修好了本机 `remote.speech` 注入后引擎仍走 `/transcribe` 回退的接线问题。
 
 v0.4 换了一张脸：默认形象是自研的 3D 科幻核心（不依赖 three.js、不加载贴图），整块看板的 **87 个样式 token** 全部可改，而且可以直接说一句话让模型改——「改成赛博朋克红黑，霓虹绿边框」——先预览，满意再存成自己的主题。同时把看板收窄回它唯一该做的事：**语音输入 + 把活派给 DSH**。
 
@@ -46,26 +50,34 @@ dsh plugin --profile desktop add link:$HOME/Documents/deepseek-harness/dsh-plugi
 
 三种入口共用同一个看板娘面板、同一套人格和同一套音色选择。
 
-## 看板：默认是 3D 核心
+## 即时口令与叫停
 
-v0.4 默认形象是**自研的 3D 科幻核心**（`src/client/core3d.js`）：一颗 SDF 光线步进的发光球体，外面套两个倾斜的轨道环，五态各有一套调色板与脉动参数（`idle` 蓝白呼吸 / `listening` 青绿扩散 / `thinking` 蓝紫收缩 / `speaking` 亮白随音量起伏 / `error` 暗红降饱和）。
+- **固定口令不走模型**（`src/client/instant.js`）：整句匹配（忽略标点/空格/常见语气词）才拦截，普通句子仍交给模型。`停` / `停止` / `别说了` / `闭嘴` / `stop` 会停播、中止本轮流并回到倾听；`再说一遍` / `重复一遍` / `repeat` 重播上一次回复；`挂断` / `结束通话` / `hang up` 直接结束通话。
+- **双 Esc 叫停**：1 秒内连按两次 Esc，停播、中止本轮流，并通过宿主 `/send` 的 `cancel` 取消 `/tasks` 里所有运行中的语音派发任务；面板会提示「已叫停语音和 N 个任务」或「已叫停」。单次 Esc 仍只关设置抽屉/任务画布。宿主可达时尽力取消，不可达时至少本地停播。
+- 调试入口新增 `.panic()`（等价双 Esc）和 `.command('停')`（直接走口令解析）。
 
-- 渲染是手写 GLSL（WebGL2，40 步光线步进 + fresnel 边缘光 + 扫描线 + 体积辉光），帧耗时超过 22 ms 自动降到 24 步的 LITE 版本；没有 WebGL 时按 `webgl2 → webgl1 → canvas2d → 纯 CSS` 逐级降级，最低档仍是一个会呼吸的光球，不会白屏。
-- **不依赖 three.js**：插件打包后的运行期只认 11 个平台模块，three 不在其中；也没有外部贴图、没有网络请求。
-- 舞台 152 px 高，面板 340×316；拖动、贴边吸附（24 px 内吸到 12 px）、收起成 44×44 圆胶囊（胶囊里是核心的实时缩略）都还在。
-- 老的鲸鱼/看板娘仍留在 `characters.js`，宿主 `/characters` 照旧返回它们（`whale`/`chibi`），只是客户端不再默认选它们：
+## 看板：默认是深海领航员
+
+当前默认形象是 **领航员**（`navigator`）：取自 DeepSeek 鲸鱼娘「深海领航员」三视图的正面胸像裁切，透明底 WebP（约 38 KB）以 data URI 内嵌在 `src/client/characters.js`，运行期不读文件、不发网络请求；`assets/navigator.webp` 留一份同源资源方便查图。
+
+- 五个状态都有反馈：`idle` 轻浮动/呼吸、`listening` 声波外圈随麦克风电平扩散、`thinking` 提亮摇摆、`speaking` 随音量发光轻摆、`error` 灰化并抖一次；没有嘴部关节，`speaking` 靠光晕与摆动表达。
+- 舞台细节沿用 Freefall 伙伴的思路：`--vc-level` 驱动 `listening`/`speaking` 的声波与光晕；后台有任务在跑（`setTaskBadge(>0)`）时画旋转弧做进行中指示；任务完成回执落地时舞台闪一圈青色脉冲（`data-landed`，约 0.9 s 自动清除，dispose 会清掉定时器）；报错态只抖一下不常驻。
+- 原来的 3D 核心/胖鲸鱼/小看板娘仍可选：
 
 | id | 名字 | 形象 | 默认音色 |
 | --- | --- | --- | --- |
-| `core` | 贾维斯 | 自研 3D 发光核心（**v0.4 默认**） | `tide`（男声） |
+| `navigator` | 领航员 | DeepSeek 鲸鱼娘「深海领航员」三视图正面裁切（**当前默认**） | `stella`（女声） |
+| `core` | 贾维斯 | 自研 3D 发光核心（v0.4 默认，现可选） | `tide`（男声） |
 | `whale` | 大肥鱼 | 官方 Logo 的萌化胖鲸鱼（`#4D6BFE` 蓝身、白腹、大眼、喷水孔） | `tide`（男声） |
 | `chibi` | 小肥鱼 | 二次元看板娘：蓝发、耳机、水手服、大眼睛 | `stella`（女声） |
 
-- 后两个是**代码画的原创 SVG**（`src/client/characters.js`），不依赖任何外部贴图，没有版权问题，也不发网络请求。
-- 五个状态都做了动画：`idle` 呼吸/眨眼/偶尔冒泡、`listening` 光晕与外圈波纹、`thinking` 眼睛上翻+三点、`speaking` 嘴随音量开合、`error` 灰化耷拉。
+- `core` 是手写 GLSL（WebGL2，40 步光线步进 + fresnel 边缘光 + 扫描线 + 体积辉光），帧耗时超过 22 ms 自动降到 24 步 LITE；无 WebGL 时按 `webgl2 → webgl1 → canvas2d → 纯 CSS` 逐级降级（`src/client/core3d.js`）。
+- `whale` / `chibi` 是**代码画的原创 SVG**（`src/client/characters.js`）；`navigator` 为三视图正面裁切的透明底 WebP，三张图都不依赖外部贴图或网络；三视图角色为非官方原创拟人设定。
+- 舞台 152 px 高，面板 340×316；拖动、贴边吸附（24 px 内吸到 12 px）、收起成 44×44 圆胶囊都还在。
+- 五个状态的内置 SVG 动画（`idle` 呼吸/眨眼/偶尔冒泡、`listening` 光晕与外圈波纹、`thinking` 眼睛上翻+三点、`speaking` 嘴随音量开合、`error` 灰化耷拉）只作用于对应角色；所有形象共享 `--vc-level` 光晕、工作中旋转弧、落地脉冲与报错抖动。
 - 面板能拖：按住头顶那条（光标变抓手）拖到任意位置，松手记住；`localStorage['dsh.voice-companion.pos']` 存 `{left,top}`，`dsh.voice-companion.collapsed` 存收起状态。位置会夹在视口内，至少留一截可抓。
-- 面板能收：右上「−」把整块折成一颗 44×44 的圆胶囊，里面是 3D 核心的缩略 + 状态色，点胶囊展开；收起时不影响通话和热键。
-- 自查页：`assets/avatar-demo.html`（直接 `open` 就行，`?character=chibi` 换形象）。截图：`assets/screenshot-whale.png`、`assets/screenshot-chibi.png`。
+- 面板能收：右上「−」把整块折成一颗 44×44 的圆胶囊，点胶囊展开；收起时不影响通话和热键。
+- 自查页：`assets/avatar-demo.html`（直接 `open` 就行，`?character=navigator|core|chibi|whale` 换形象）。截图：`assets/screenshot-whale.png`、`assets/screenshot-chibi.png`。
 
 ### 换成你自己的形象
 
@@ -132,7 +144,7 @@ v0.4 默认形象是**自研的 3D 科幻核心**（`src/client/core3d.js`）：
 
 挂断会中止本次通话中的 `/turn` 请求。宿主感知断连后，会在模型返回、创建会话、应用权限和推理默认值、提交任务等阶段之间检查取消。断连被宿主感知前，以及会话创建、权限切换或推理设置调用已启动时，仍可能留下对应副作用。已发出的模型、语音请求可能已被处理。任务一旦交给会话队列，仍按原有规则执行和追踪，即使挂断导致面板收不到派发回执。
 
-调试入口：`__dshVoiceCompanion.openTasks()` 开任务画布、`.tasks()` 拉 `/tasks` 原始数据；`__dshVoiceCompanion.status()` / `.say('测试一下')` / `.start()` / `.stop()` / `.character('chibi')` / `.mode('dictation')` / `.voice()` / `.setVoice({map:{base:'tide'},speed:1.1})`。
+调试入口：`__dshVoiceCompanion.openTasks()` 开任务画布、`.tasks()` 拉 `/tasks` 原始数据；`__dshVoiceCompanion.status()` / `.say('测试一下')` / `.start()` / `.stop()` / `.panic()` / `.command('停')` / `.character('chibi')` / `.mode('dictation')` / `.voice()` / `.setVoice({map:{base:'tide'},speed:1.1})`。
 
 ## 架构
 
@@ -149,7 +161,7 @@ v0.4 默认形象是**自研的 3D 科幻核心**（`src/client/core3d.js`）：
                                              └──────────────────────────────┘
 ```
 
-- 识别在本机完成（DSH 自带 SenseVoiceSmall），音频不出机器。
+- 识别优先走本机 `remote.speech`（DSH 自带 SenseVoiceSmall），不可用时才回退到宿主 `/transcribe`；音频不出机器。
 - 合成走 `api.deepseek.com/v1/tools/tts`，**回复文本会出网**；key 只在宿主内存里读。
 - 聊天走 `deepseek-flash`，一句回复通常 3–5 个短句。
 
@@ -205,6 +217,19 @@ v0.4 默认形象是**自研的 3D 科幻核心**（`src/client/core3d.js`）：
 - 节点正文在宿主截到 1200 字、单次最多读 60 条会话事件；超长链路折叠中间节点成一个「省略」节点，画布不至于铺开几百格。
 
 ## 验收记录
+
+**v0.10（Skydive/Freefall 交互 + 领航员形象）**：
+
+| 项 | 证据 |
+| --- | --- |
+| 宿主/纯函数单测 | `npm test` **249/249 通过**（新增 `test/instant.test.mjs` 6 条；更新角色映射与 `/health` 版本断言） |
+| 客户端半片 | `node test/client-harness.mjs` **118 条 ok，PASS**（新增 `remote.speech` 优先于 `/transcribe`、`停`/`再说一遍`/`挂断` 不产生模型请求、panic 取消运行中任务并提示） |
+| 看板娘 | `node test/avatar-harness.mjs` **30/30**（新增 `data-level`/`--vc-level`、`data-working`、`data-landed`、领航员内嵌图渲染） |
+| 热键 | `node test/hotkey-harness.mjs` **18 passed, 0 failed** |
+| 构建/语法 | `npm run check` 通过；`node scripts/build-client.mjs` 通过，`client.js` 436,510 B（gzip 156,377 B，15 个片段，含 `instant.js`） |
+| 形象资源 | `assets/navigator.webp` 319×512、透明底、38,026 B；源为 `deepseek-whale.png` 三视图正面裁切（原图未改） |
+| 离线页面 | headless Chrome 打开 `assets/avatar-demo.html` 渲染正常，默认领航员与五态并排可见 |
+| 未验证 | 真实 DSH GUI 重载后的麦克风电平动画与双 Esc 手感、真实 TTS/`remote.speech` 联调、真实任务取消后宿主事件流；未发布插件市场/未改版本号 |
 
 **v0.8** 这批（实时流式对话 + 打断取消）：
 
@@ -294,7 +319,7 @@ open assets/avatar-demo.html      # 形象自查页
 - 断句靠能量阈值，环境噪音大时会提早断句；阈值在 `src/client/audio.js` 里自适应校准。
 - 首句出声约 0.9–1.3 s，已用预合成语气词填补前 0.9 s。
 - TTS 目录只有两个音色：`stella`（明亮）/ `tide`（温柔），`/health` 和 `/characters` 都能看到。上游只认这两个 id、没有语速/音高/克隆参数，所以「自定义声音」是选槽 + 客户端变速，不是真音色克隆；想加音色只能改 `host/voice.js` 的 `VOICE_CATALOG` 与 `CHARACTER_VOICES`（前提是上游真支持新 id）。
-- 看板娘是 SVG 程序化绘制，细节不如贴图丰富；加新形象只需在 `characters.js` 里加一个 `build()` 与 `CHARACTERS` 条目。
+- 看板娘里 `whale`/`chibi` 是 SVG 程序化绘制，`navigator` 是内嵌 WebP；加新形象只需在 `characters.js` 里加一个 `build()` 与 `CHARACTERS` 条目，宿主音色映射同步补到 `host/voice.js` 的 `CHARACTER_VOICES`。
 - 后台任务完成事件依赖 `agent/status`；Session 被别的客户端取消时走 `task-failed` 分支。
 - 任务画布的任务记录只存在宿主内存里：插件重载 / GUI 重启后清空，已结算的快照不落盘。
 - 「正在跑」的节点靠会话事件推断：模型在两个工具调用之间长时间思考时，画布停在最后一个工具节点，不会显示逐 token 的进度。

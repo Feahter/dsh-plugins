@@ -187,8 +187,10 @@ function apply(ctx) {
     contextCorrector: null,
     lastCorrection: null,
     receiptTask: null,
+    lastReply: null,
+    transcribeRemote: null,
     taskView: null,
-    character: resolveCharacter(storedValue(CHARACTER_KEY) || 'core', storedFace()).id,
+    character: resolveCharacter(storedValue(CHARACTER_KEY) || 'navigator', storedFace()).id,
     voiceProfile: readVoiceProfile(),
     mode: storedValue(MODE_KEY) === 'dictation' ? 'dictation' : 'call',
     logger: (ctx && ctx.logger) || null,
@@ -338,6 +340,7 @@ function apply(ctx) {
     if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
 
     let replyText = '';
+    const replyItems = [];
     let turnFailed = false;
     const timing = { startedAt: Date.now(), firstSentenceAt: 0, playAt: 0 };
     runtime.turnTiming = timing;
@@ -373,6 +376,7 @@ function apply(ctx) {
       if (event === 'sentence') {
         if (typeof payload.text !== 'string' || payload.text.trim() === '') return;
         replyText += payload.text;
+        replyItems.push({ text: payload.text, voiceId: payload.voiceId });
         runtime.avatar && runtime.avatar.setSubtitle(replyText, { role: 'assistant' });
         timing.firstSentenceAt ||= Date.now();
         runtime.engine.pushStreamItem({
@@ -477,7 +481,10 @@ function apply(ctx) {
       // An early EOF without done is a broken turn, not a finished reply.
       if (!sawDone) throw voiceError('incomplete', 'turn stream ended without done');
       runtime.engine.endStream(signal);
-      if (replyText !== '') runtime.history.push({ role: 'assistant', content: replyText });
+      if (replyText !== '') {
+        runtime.lastReply = { text: replyText, items: replyItems.length ? replyItems : null };
+        runtime.history.push({ role: 'assistant', content: replyText });
+      }
       if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
     } catch (error) {
       turnFailed = true;
@@ -525,6 +532,7 @@ function apply(ctx) {
         }
         runtime.avatar && runtime.avatar.setSubtitle(event.text, { role: 'assistant' });
         runtime.engine.interrupt();
+        runtime.lastReply = { text: event.text, items: [{ text: event.text, voiceId: event.voiceId }] };
         await runtime.engine.speak([{ text: event.text, voiceId: event.voiceId }]);
       }
     } catch (error) {
@@ -550,6 +558,7 @@ function apply(ctx) {
   async function startCall() {
     if (runtime.active) return;
     runtime.active = true;
+    runtime.lastReply = null;
     const call = new AbortController();
     runtime.call = call;
     const intro = micIntroOnce();
@@ -602,6 +611,92 @@ function apply(ctx) {
   }
 
   /**
+   * Freefall-style instant commands: a tiny fixed grammar handled locally, with
+   * no model call. Returns true when the utterance was consumed.
+   * @param {string} text
+   */
+  function handleQuickCommand(text) {
+    const command = parseQuickCommand(text);
+    if (!command) return false;
+    log('quick-command', { action: command.action });
+    if (command.action === 'stop') {
+      runtime.engine && runtime.engine.interrupt();
+      if (runtime.turn) {
+        runtime.turn.abort();
+        runtime.turn = null;
+      }
+      runtime.engine && runtime.engine.resumeListening && runtime.engine.resumeListening();
+      runtime.avatar && runtime.avatar.setSubtitle('好，停了。', { role: 'assistant' });
+      return true;
+    }
+    if (command.action === 'repeat') {
+      if (!runtime.lastReply) {
+        runtime.avatar && runtime.avatar.setSubtitle('你还没让我说什么呢。', { role: 'assistant' });
+        if (runtime.engine) {
+          void runtime.engine.speak([{ text: '你还没让我说什么呢。', rate: runtime.voiceProfile.speed }]);
+        }
+        return true;
+      }
+      runtime.avatar && runtime.avatar.setSubtitle(runtime.lastReply.text, { role: 'assistant' });
+      if (runtime.engine) {
+        const items = Array.isArray(runtime.lastReply.items) && runtime.lastReply.items.length
+          ? runtime.lastReply.items.map((item) => ({
+            text: item.text,
+            voiceId: item.voiceId,
+            rate: runtime.voiceProfile.speed,
+          }))
+          : [{ text: runtime.lastReply.text, rate: runtime.voiceProfile.speed }];
+        void runtime.engine.speak(items);
+      }
+      return true;
+    }
+    if (command.action === 'end') {
+      endCall();
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Double-Esc panic stop (Freefall's signature safety): stop speech and the
+   * in-flight turn, then cancel every running voice-dispatched task on the Host.
+   * Best-effort when the Host is unreachable; local silence still wins.
+   */
+  async function panicStop() {
+    runtime.engine && runtime.engine.interrupt();
+    if (runtime.turn) {
+      runtime.turn.abort();
+      runtime.turn = null;
+    }
+    if (runtime.active && runtime.engine && runtime.engine.resumeListening) runtime.engine.resumeListening();
+    let cancelled = 0;
+    try {
+      const body = await requestJson('/tasks', null, 4000);
+      const tasks = Array.isArray(body && body.tasks) ? body.tasks : [];
+      const running = tasks.filter((task) =>
+        task && task.status === 'running' && typeof task.sessionId === 'string' && task.sessionId !== '');
+      for (const task of running) {
+        try {
+          await requestJson('/send', {
+            method: 'POST',
+            body: { action: 'cancel', sessionId: task.sessionId },
+          }, 4000);
+          cancelled += 1;
+        } catch (_error) {
+          /* keep stopping the remaining tasks */
+        }
+      }
+      if (cancelled > 0) refreshTaskBadge();
+    } catch (_error) {
+      /* Host unavailable: speech is still stopped locally */
+    }
+    const notice = cancelled > 0 ? `已叫停语音和 ${cancelled} 个任务。` : '已叫停。';
+    runtime.avatar && runtime.avatar.setSubtitle(notice, { role: 'assistant' });
+    log('panic-stop', { cancelled, active: runtime.active });
+    return cancelled;
+  }
+
+  /**
    * Switch the cast. The picker calls this; the choice survives a reload and the
    * pre-warmed fillers are dropped so they never come out in the previous voice.
    * @param {string} id
@@ -646,7 +741,7 @@ function apply(ctx) {
     const id = typeof voiceId === 'string' && voiceId.trim() !== '' ? voiceId.trim() : undefined;
     void runtime.engine.speak([
       {
-        text: '你好呀，我是大肥鱼，现在的声音就是这样。',
+        text: '你好呀，现在的声音就是这样。',
         voiceId: id,
         rate: clampSpeed(runtime.voiceProfile.speed),
       },
@@ -809,7 +904,11 @@ function apply(ctx) {
       onPlaybackStart: () => {
         if (runtime.turnTiming) runtime.turnTiming.playAt ||= Date.now();
       },
-      onFinal: (text) => (runtime.mode === 'dictation' ? dictate(text) : handleTurn(text)),
+      onFinal: (text) => {
+        if (runtime.mode === 'dictation') return dictate(text);
+        if (handleQuickCommand(text)) return;
+        return handleTurn(text);
+      },
       speakSentence: (text, voiceId, options) => speak(text, voiceId, options),
       onBargeIn: () => {
         if (runtime.turn) {
@@ -817,7 +916,12 @@ function apply(ctx) {
           runtime.turn = null;
         }
       },
-      transcribeRemote: runtime.transcribeRemote,
+      // Read the Remote lazily: the speech bundle injects after the engine is
+      // created, and a missing Remote falls through to the Host fallback.
+      transcribeRemote: (request) => {
+        const remote = runtime.transcribeRemote;
+        return typeof remote === 'function' ? remote(request) : Promise.resolve(null);
+      },
       transcribeHttp: async (audioBase64) => {
         const body = await requestJson('/transcribe', { method: 'POST', body: { audioBase64 } }, 60000);
         return body.text;
@@ -882,6 +986,42 @@ function apply(ctx) {
       log('hotkey:install-failed', error && error.message);
     }
 
+    // Double-Esc panic stop: two Escape presses within one second stop speech
+    // and cancel running voice tasks, matching Skydive/Freefall's emergency
+    // brake. Registered after the hotkey binding so it never consumes the
+    // binding slot's first-listener expectations, and guarded because some
+    // embedded views restrict keyboard listeners.
+    let lastEscAt = 0;
+    const handlePanicKey = (event) => {
+      if (!event || event.repeat) return;
+      const key = event.key;
+      if (key !== 'Escape' && key !== 'Esc') return;
+      const current = Date.now();
+      if (lastEscAt !== 0 && current - lastEscAt <= 1000) {
+        lastEscAt = 0;
+        void panicStop();
+        return;
+      }
+      lastEscAt = current;
+    };
+    const panicTarget = (typeof window !== 'undefined' && window && typeof window.addEventListener === 'function')
+      ? window
+      : (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function' ? document : null);
+    if (panicTarget) {
+      try {
+        panicTarget.addEventListener('keydown', handlePanicKey);
+        runtime.disposers.push(() => {
+          try {
+            panicTarget.removeEventListener('keydown', handlePanicKey);
+          } catch (_error) {
+            /* already gone */
+          }
+        });
+      } catch (_error) {
+        /* keyboard unavailable in this view: panel controls still work */
+      }
+    }
+
     // Prefer the shipped local speech Remote (no audio leaves the machine); the host
     // /transcribe route stays as the fallback when the bundle is disabled.
     runtime.disposers.push(
@@ -889,7 +1029,7 @@ function apply(ctx) {
         try {
           const service = scope.remote.speech;
           if (service && typeof service.transcribe === 'function') {
-            runtime.engine.transcribeRemote = (request) => service.transcribe(request);
+            runtime.transcribeRemote = (request) => service.transcribe(request);
             void service.prepare && service.prepare();
           }
         } catch (_error) {
@@ -911,9 +1051,11 @@ function apply(ctx) {
       permission: () => (runtime.engine && runtime.engine.mic) || null,
       hotkey: () => (runtime.hotkey ? { binding: runtime.hotkey.binding(), status: runtime.hotkey.status() } : null),
       say: (text) => runtime.engine.speak([text]),
+      command: (text) => handleQuickCommand(text),
       character: (id) => (id === undefined ? runtime.character : setCharacter(id)),
       mode: (next) => (next === undefined ? runtime.mode : setMode(next)),
       contextCorrection: (next) => (next === undefined ? runtime.contextEnabled : setContextCorrection(next)),
+      panic: () => panicStop(),
       voice: () => runtime.voiceProfile,
       setVoice: (profile) => setVoiceProfile(profile),
       session: (id) => {

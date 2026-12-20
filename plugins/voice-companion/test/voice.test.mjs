@@ -32,6 +32,7 @@ test('catalog and character mapping match the design', () => {
   assert.deepEqual(CHARACTER_VOICES, {
     whale: { base: 'tide', bright: 'stella', soft: 'tide' },
     chibi: { base: 'stella', bright: 'stella', soft: 'tide' },
+    navigator: { base: 'stella', bright: 'stella', soft: 'tide' },
   })
 })
 

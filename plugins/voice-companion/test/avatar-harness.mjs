@@ -7,7 +7,7 @@
 // surface avatar.js is allowed to touch.
 
 import assert from 'node:assert/strict';
-import { CUSTOM_CHARACTER_ID, renderCharacter, resolveCharacter } from '../src/client/characters.js';
+import { CUSTOM_CHARACTER_ID, mouthPathFor, renderCharacter, resolveCharacter } from '../src/client/characters.js';
 
 // ------------------------------------------------------------------ DOM fakes
 
@@ -20,6 +20,8 @@ class FakeElement {
     this.parentNode = null;
     this.attributes = Object.create(null);
     this.style = Object.create(null);
+    this.style.setProperty = function setProperty(name, value) { this[name] = String(value); };
+    this.style.getPropertyValue = function getPropertyValue(name) { return this[name] || ''; };
     this.textContent = '';
     this.listeners = new Map();
   }
@@ -277,6 +279,35 @@ check('setLevel rewrites the mouth path only while speaking', () => {
   assert.equal(mouth.getAttribute('d'), closed, 'leaving speaking closes the mouth');
 });
 
+check('setLevel drives the listening halo without touching the mouth', () => {
+  const mouth = findById(root, 'mouth');
+  avatar.setState('listening');
+  const before = mouth.getAttribute('d');
+  avatar.setLevel(0.42);
+  assert.equal(root.getAttribute('data-level'), '0.42');
+  assert.equal(root.style.getPropertyValue('--vc-level'), '0.42');
+  assert.equal(mouth.getAttribute('d'), before, 'listening must leave the mouth alone');
+  avatar.setLevel(Number.NaN);
+  assert.equal(root.getAttribute('data-level'), '0');
+  assert.equal(root.style.getPropertyValue('--vc-level'), '0');
+  avatar.setState('idle');
+});
+
+check('setTaskBadge drives the working indicator state', () => {
+  avatar.setTaskBadge(2);
+  assert.equal(root.getAttribute('data-working'), '1');
+  avatar.setTaskBadge(0);
+  assert.equal(root.getAttribute('data-working'), '0');
+});
+
+check('done receipt lands and clears on the next receipt state', () => {
+  avatar.setReceipt({ sessionId: 's1', title: '测试任务' });
+  avatar.setReceiptState('done');
+  assert.equal(root.getAttribute('data-landed'), '1');
+  avatar.setReceiptState('failed');
+  assert.equal(root.getAttribute('data-landed'), null);
+});
+
 check('buttons call onAction with start / end', () => {
   findByClass(root, 'vc-start').click();
   findByClass(root, 'vc-end').click();
@@ -406,6 +437,17 @@ check('custom character art is an img without a mouth; builtins keep theirs', ()
   assert.equal(String(whale.svg.tagName).toUpperCase(), 'SVG');
   assert.ok(whale.mouth, 'the builtin whale must keep its mouth');
   assert.equal(typeof whale.mouthPath, 'function');
+});
+
+check('navigator renders the inline three-view portrait without a mouth', () => {
+  const nav = renderCharacter(doc, 'navigator');
+  assert.equal(String(nav.svg.tagName).toUpperCase(), 'IMG');
+  assert.match(nav.svg.getAttribute('src'), /^data:image\/webp;base64,/);
+  assert.equal(nav.name, '领航员');
+  assert.equal(nav.mouth, null);
+  assert.equal(nav.mouthPath, null);
+  assert.equal(mouthPathFor('navigator', 0.5), '');
+  assert.equal(resolveCharacter('navigator').labels.idle, '领航员待命中');
 });
 
 check('a persisted custom face mounts, animates and switches back', () => {

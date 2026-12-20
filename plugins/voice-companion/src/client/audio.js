@@ -307,7 +307,11 @@ function createAudioEngine(deps) {
     if (extra && typeof extra.partial === 'string') state.partial = extra.partial;
     if (extra && typeof extra.error === 'string') state.error = extra.error;
     if (extra && extra.mic && typeof extra.mic === 'object') state.mic = extra.mic;
+    const hadLevel = state.level;
     if (phase !== 'speaking') state.level = 0;
+    // The avatar's listening halo follows the microphone level too, so a phase
+    // change that zeroes the level must reach it instead of leaving a ring frozen.
+    if (hadLevel !== state.level) deps.onLevel && deps.onLevel(state.level);
     emit();
   }
 
@@ -662,8 +666,10 @@ function createAudioEngine(deps) {
 
   function pushVad(frame) {
     const outcome = vad.push(frame);
-    state.level = Math.min(1, outcome.level * 1.8);
+    const level = Math.min(1, outcome.level * 1.8);
     if (outcome.started) setPhase('listening');
+    state.level = level;
+    deps.onLevel && deps.onLevel(state.level);
     if (outcome.segment) {
       void finalize(outcome.segment);
       return;
@@ -836,6 +842,13 @@ function createAudioEngine(deps) {
     playQueue = [];
   }
 
+  /** Stop any speech and return the engine to listening (used by local commands). */
+  function resumeListening() {
+    if (!running) return;
+    bargeFrames = [];
+    setPhase('listening');
+  }
+
   return {
     start,
     stop,
@@ -846,6 +859,7 @@ function createAudioEngine(deps) {
     endStream,
     playClip,
     interrupt,
+    resumeListening,
     setThinking: () => setPhase('thinking'),
     get phase() {
       return state.phase;

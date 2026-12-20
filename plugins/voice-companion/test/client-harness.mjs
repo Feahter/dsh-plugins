@@ -163,6 +163,8 @@ let eventDelayMs = 0;
 let nextTurn = null;
 let nextStreamHold = null;
 let nextFinalAsr = null;
+let remoteSpeechText = '帮我把日志清一下';
+let taskPlan = [];
 const pendingSpeaks = new Map();
 const finalAudio = [];
 const flush = () => new Promise(setImmediate);
@@ -255,6 +257,12 @@ async function fakeFetch(url, init = {}) {
     }
     return respond({ ok: true, text: '帮我把日志清一下' });
   }
+  if (String(url).endsWith('/tasks')) {
+    return respond({ ok: true, tasks: taskPlan, tracked: taskPlan.filter((task) => task.status === 'running').length });
+  }
+  if (String(url).endsWith('/send')) {
+    return respond({ ok: true, action: bodyText.action, sessionId: bodyText.sessionId });
+  }
   return respond({ ok: false, code: 'not-found', message: 'unknown route ' + url });
 }
 
@@ -344,7 +352,16 @@ const ctx = {
     settingsScope = callback({
       remote: {
         speech: {
-          transcribe: async (request) => ({ ok: true, value: { text: '帮我把日志清一下' } }),
+          transcribe: async (request) => {
+            const wav = Buffer.from(request.audioBase64, 'base64');
+            if (wav.length > 16000) {
+              finalAudio.push(wav);
+              const pending = nextFinalAsr;
+              nextFinalAsr = null;
+              if (pending) return { ok: true, value: { text: await pending() } };
+            }
+            return { ok: true, value: { text: remoteSpeechText } };
+          },
           prepare: async () => ({ ok: true }),
         },
       },
@@ -395,6 +412,8 @@ await new Promise((r) => setTimeout(r, 400));
 check('/turn issued after endpoint', calls.some((c) => c.url.endsWith('/turn/stream')), calls.slice(before).map((c) => c.url));
 const turnCall = calls.find((c) => c.url.endsWith('/turn/stream'));
 check('/turn carries the recognised text', !!turnCall && /日志/.test(turnCall.body.utterance), turnCall && turnCall.body);
+const fallbackTranscribes = calls.filter((c) => c.url.includes('/transcribe')).length;
+check('local remote.speech transcribe is preferred over the host fallback', fallbackTranscribes === 0, fallbackTranscribes);
 const replySpeaks = calls.filter((c) => c.url.endsWith('/speak') && /收到|清一下/.test(c.body.text));
 check('reply sentences synthesised', replySpeaks.length === 2, replySpeaks.map((c) => c.body.text));
 check('reply sentences play in order', playback.slice(-2).map((source) => source.buffer.text).join('') === '收到。我去清一下日志。');
@@ -502,14 +521,17 @@ group('character picker (看板娘切换)');
 const characterChip = (id) => chips().find((c) => c.getAttribute('data-character') === id) || stub;
 const coreChip = characterChip('core');
 const chibiChip = characterChip('chibi');
-check('all three built-in avatars are selectable', ['core', 'whale', 'chibi'].every((id) => characterChip(id) !== stub));
+const navigatorChip = characterChip('navigator');
+check('all four built-in avatars are selectable', ['core', 'whale', 'chibi', 'navigator'].every((id) => characterChip(id) !== stub));
 check('custom-face add chip is present', chips().some((c) => hasClass(c, 'vc-add')));
-check('stage starts on the selected core', avatarRoot().getAttribute('data-character') === 'core' && coreChip.getAttribute('aria-pressed') === 'true');
+check('stage starts on the navigator default', avatarRoot().getAttribute('data-character') === 'navigator' && navigatorChip.getAttribute('aria-pressed') === 'true');
 chibiChip.dispatch('click');
 check('clicking the chibi chip swaps the stage', avatarRoot().getAttribute('data-character') === 'chibi');
-check('chips stay mutually exclusive', chibiChip.getAttribute('aria-pressed') === 'true' && coreChip.getAttribute('aria-pressed') === 'false');
+check('chips stay mutually exclusive', chibiChip.getAttribute('aria-pressed') === 'true' && coreChip.getAttribute('aria-pressed') === 'false' && navigatorChip.getAttribute('aria-pressed') === 'false');
 coreChip.dispatch('click');
-check('clicking the core chip restores the default avatar', avatarRoot().getAttribute('data-character') === 'core' && coreChip.getAttribute('aria-pressed') === 'true');
+check('clicking the core chip swaps to the core', avatarRoot().getAttribute('data-character') === 'core' && coreChip.getAttribute('aria-pressed') === 'true');
+navigatorChip.dispatch('click');
+check('clicking the navigator chip restores the default avatar', avatarRoot().getAttribute('data-character') === 'navigator' && navigatorChip.getAttribute('aria-pressed') === 'true');
 chibiChip.dispatch('click');
 check('label follows the cast', /小肥鱼/.test(labelNode().textContent), labelNode().textContent);
 const beforeSwitch = calls.length;
@@ -819,6 +841,61 @@ check('redial requests a new device and late ended cannot stop it', devices.leng
 check('the turn from the disconnected device cannot update the redial', byClass('vc-bubble').textContent === '喂，我在。');
 callUi.stop();
 check('manual stop cleans up the track without a disconnect notice', devices[1].stopped && devices[1].listeners.size === 0 && !callUi.status().active && noticeNode().textContent === '');
+
+group('instant voice commands (no model) and double-Esc panic stop');
+await callUi.start();
+await new Promise((r) => setTimeout(r, 60));
+remoteSpeechText = '帮我把日志清一下';
+turnPlan = { say: ['收到。'], task: null, kind: 'chat', reply: '收到。' };
+utter();
+await new Promise((r) => setTimeout(r, 400));
+check('baseline turn stores the last reply for repeat', byClass('vc-bubble').textContent === '收到。', byClass('vc-bubble').textContent);
+
+remoteSpeechText = '再说一遍';
+const turnsBeforeRepeat = countTurns();
+const speaksBeforeRepeat = speakCalls().length;
+utter();
+await new Promise((r) => setTimeout(r, 400));
+check(
+  '“再说一遍” replays the last reply without a model turn',
+  countTurns() === turnsBeforeRepeat && speakCalls().slice(speaksBeforeRepeat).some((c) => c.body.text === '收到。'),
+  { turns: countTurns() - turnsBeforeRepeat, speaks: speakCalls().slice(speaksBeforeRepeat).map((c) => c.body.text) },
+);
+
+remoteSpeechText = '停';
+const turnsBeforeStop = countTurns();
+utter();
+await new Promise((r) => setTimeout(r, 400));
+check(
+  '“停” is handled locally without a model turn',
+  countTurns() === turnsBeforeStop && byClass('vc-bubble').textContent === '好，停了。',
+  { turns: countTurns() - turnsBeforeStop, bubble: byClass('vc-bubble').textContent },
+);
+
+taskPlan = [{ taskId: 't1', sessionId: 's1', title: '跑着的活', status: 'running' }];
+const sendsBeforePanic = calls.filter((c) => c.url.endsWith('/send')).length;
+const cancelled = await callUi.panic();
+const cancelCall = calls
+  .slice(sendsBeforePanic)
+  .filter((c) => c.url.endsWith('/send'))
+  .find((c) => c.body && c.body.action === 'cancel');
+check(
+  'panic stop cancels running voice tasks and announces it',
+  cancelled === 1 && cancelCall?.body?.sessionId === 's1' && /已叫停/.test(byClass('vc-bubble').textContent),
+  { cancelled, cancelCall, bubble: byClass('vc-bubble').textContent },
+);
+taskPlan = [];
+
+remoteSpeechText = '挂断';
+utter();
+await new Promise((r) => setTimeout(r, 400));
+check(
+  '“挂断” ends the call locally',
+  !callUi.status().active && byClass('vc-bubble').textContent === '通话结束。',
+  { active: callUi.status().active, bubble: byClass('vc-bubble').textContent },
+);
+remoteSpeechText = '帮我把日志清一下';
+turnPlan = { say: ['收到。', '我去清一下日志。'], task: null, kind: 'chat', reply: '收到。我去清一下日志。' };
 
 group('hotkey binding: candidate fallback is visible in the panel');
 const originalDocumentAdd = document.addEventListener;

@@ -8,7 +8,7 @@
 
 /** @typedef {'bright' | 'warm'} VoiceTone */
 /** @typedef {{ id: string, label: string, tone: VoiceTone }} Voice */
-/** @typedef {'whale' | 'chibi'} CharacterId */
+/** @typedef {'whale' | 'chibi' | 'navigator'} CharacterId */
 /** @typedef {'auto' | 'bright' | 'calm'} VoiceMode */
 /** @typedef {'bright' | 'soft' | 'calm'} Emotion */
 /** @typedef {{ base?: string, bright?: string, soft?: string }} VoiceMap */
@@ -30,6 +30,7 @@ export const VOICE_IDS = Object.freeze(VOICE_CATALOG.map((voice) => voice.id))
 export const CHARACTER_VOICES = Object.freeze({
   whale: Object.freeze({ base: 'tide', bright: 'stella', soft: 'tide' }),
   chibi: Object.freeze({ base: 'stella', bright: 'stella', soft: 'tide' }),
+  navigator: Object.freeze({ base: 'stella', bright: 'stella', soft: 'tide' }),
 })
 
 const DEFAULT_CHARACTER = 'whale'
