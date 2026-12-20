@@ -81,7 +81,7 @@ Fourteen plugins, grouped by what they are for. Twelve are actively maintained; 
 | Plugin | Category | What it does |
 | --- | --- | --- |
 | [Realtime voice input](./plugins/realtime-voice) | Voice | Continuous offline dictation: speak, and each sentence is cleaned up and written into the composer. Optional dictation translation. |
-| [Voice companion](./plugins/voice-companion) | Voice | One panel for the whole voice surface: call mode, dictation, a global hold-to-talk hotkey, spoken task progress, and a switchable mascot with custom voice. |
+| [Voice companion](./plugins/voice-companion) | Voice | Streaming hands-free calls with barge-in, dictation, a hold-to-talk hotkey, instant voice commands with double-Esc stop, and a living DeepSeek Navigator avatar that shows what it is doing. |
 | [Voice control](./plugins/voice-control) | Voice | Hold a key, speak, and the sentence is routed to the session it belongs to and the reply is spoken back. The router is one tested pure function that asks instead of guessing. |
 | [GitHub project manager](./plugins/github-manager) | Developer tools | A sidebar GitHub panel plus `github_*` agent tools: repositories, branches, issues, pull requests, comments. Reuses your existing `gh` login. |
 | [Browser Takeover](./plugins/browser-takeover) | Developer tools | Drives the Chrome you are already signed into: four `browser_*` tools, background windows, automatic tab cleanup, and a takeover capsule only you can unlock. |
@@ -113,14 +113,15 @@ Continuous dictation for the composer. Click the microphone once, speak, and eac
 
 ### [Voice companion](./plugins/voice-companion)
 
-One panel that covers the whole voice surface: **call mode** (energy VAD plus sentence splitting; replies are spoken sentence by sentence and task progress is read back), **composer dictation** (filler words polished, written into the input box), and a **global hotkey** (`Ctrl+Shift+Space`: hold to talk, release to plan and send).
+One floating panel for the whole voice surface: **streaming call mode** (the model writes, the host splits sentences, TTS starts on the first one in 0.4–1.1 s, and talking over it stops playback, the model request and in-flight TTS), **composer dictation** with conversation-aware homophone correction, and a **global hold-to-talk hotkey** (`Ctrl+Shift+Space`).
 
-- **A stage, not a status bar.** The default is a self-drawn 3D core (SDF ray-marched WebGL2/GLSL, no three.js, no textures, no network), with two original inline-SVG mascots (a whale and an anime stand-in) still switchable; the panel drags anywhere and folds into a pill when it is in the way.
-- **Voice that matches the sentence.** TTS voice and tone are chosen per character and per sentence mood, so an apology comes out soft and good news comes out bright.
-- **Custom avatar and voice.** Use your own image as the character, pick from three voice slots, and adjust speaking rate without editing config files.
+- **Works without looking.** Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks.
+- **A companion that shows state.** The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed and error-shake feedback; switch to the original 3D WebGL core, whale, chibi or your own image.
+- **Look, voice and theme on your terms.** Restyle 87 theme tokens by saying one sentence (preview, then save), choose three voice slots and speaking speed, and keep everything in local storage.
+- **Local-first voice, visible work.** SenseVoice recognition runs on-device, dictation fixes homophones from recent conversation, and every spoken task becomes a node chain (heard → dispatched → tool calls → delivered) with a spoken announcement on completion.
 - **Absorbs two earlier plugins.** The dictation half of `dsh-realtime-voice` and the hotkey of `dsh-voice-control` now live here.
 
-*Requirements:* DSH ≥ 0.2.1-rc.4 with the experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for `/speak`. Routes: under `/api/voice-companion`: `GET /health`, `/characters`, `/events`; `POST /turn`, `/speak`, `/dispatch`, `/transcribe`, `/plan`, `/send`.
+*Requirements:* DSH ≥ 0.2.1-rc.4 with the experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for `/speak`; do not enable `voice-control` alongside it (both bind `Ctrl+Shift+Space`). Routes: under `/api/voice-companion`: `GET /health`, `/characters`, `/events`, `/tasks`, `/context`; `POST /turn`, `/turn/stream`, `/speak`, `/dispatch`, `/transcribe`, `/plan`, `/send`, `/theme/design`.
 
 ### [GitHub project manager](./plugins/github-manager)
 

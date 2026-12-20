@@ -179,8 +179,8 @@
         "zh": "语音看板娘"
       },
       "description": {
-        "zh": "语音看板娘 0.9：面板通话改成真·流式——模型边写、宿主边切句、客户端收一句合成一句，播着上一句时下一句已在合成；人声打断会同时中止模型请求与在飞的 TTS，迟到的句子直接丢弃；首句实测 0.4–1.1 秒到达。听写加入上下文纠错：从最近几轮会话里取同音词表，把「何书雨→何书宇」这类同音错字改回来，只在同音且对话里更常出现时替换，可用 ?sessionId= 指定会话。原有能力不变：设置面板一页改形象、声音、主题（87 个样式 token，跟模型说一句就能换主题并存成自己的），自研 3D 发光核不依赖 three.js、不加载贴图；面板只做语音输入与派活给 DSH，任务视图把一次语音派活画成节点链并在结束后冻结成快照。 0.9 把看板做稳：任务视图只在快照变化时重绘、详情拉取互斥，列表状态一变才刷新；同音纠错对只出现一次的 CJK 词给出「未应用建议」而不是静默丢弃；事件队列溢出时提示「部分任务通知已错过」；每轮记录首句与播放延迟。",
-        "en": "Voice companion 0.9: call mode is now truly streaming — the model writes, the host splits sentences, and the client synthesizes each sentence as it arrives, so the next line is already being synthesized while the previous one plays; a spoken interruption aborts both the model request and in-flight TTS, and late sentences are dropped. First sentence measured at 0.4–1.1 s. Dictation gains context correction: a homophone glossary built from the last few conversation turns fixes errors like 何书雨 → 何书宇, replacing only when the sound matches and the word is more frequent in the conversation, with ?sessionId= to pick a session. Everything from 0.7 remains: one settings sheet for appearance, voice and theme (87 style tokens; say one sentence to restyle and save your own theme), an original 3D glowing core with no three.js and no textures, a panel that only does input and handing work to DSH, and a task view that draws a spoken task as a node chain and freezes it into a snapshot when it ends. 0.9 steadies the board: the task view re-renders only when its snapshot changes and serializes detail fetches, refreshing when a listed status changes; homophone correction returns an unapplied suggestion for one-off CJK terms instead of silently dropping them; overflowed task notifications surface a notice; and each turn logs first-sentence and playback latency."
+        "zh": "一个面板包办整套语音交互：面板连续通话、输入框听写、全局热键派活，后台干完还会主动念给你听。真·流式对话：模型边写、宿主边切句、客户端边合成边播，首句实测 0.4–1.1 秒到达；你一开口就同时停播并中止模型请求与在飞 TTS。固定口令「停 / 再说一遍 / 挂断」不调模型即时生效，1 秒内连按两次 Esc 可叫停语音并取消运行中的语音派发任务。默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，任务运行、完成落地、报错都有独立反馈；也可切回 3D 科幻核心、胖鲸鱼、看板娘或上传自己的图片，支持一句话 AI 换肤（87 个样式 token）与三槽音色 + 语速。听写优先本机 SenseVoice（音频不出机器），按最近几轮对话纠正同音人名与产品名；只有回复文本会发给 TTS。语音派出的任务在任务画布展开为「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。已合并旧版 realtime-voice 听写与 voice-control 热键；需要 DSH ≥0.2.1-rc.4、实验性 Voice input bundle、麦克风与 Host 端 TTS，且不要与 voice-control 同时启用（共用 Ctrl+Shift+Space）。",
+        "en": "One floating panel for your whole voice surface: continuous call mode, composer dictation, and a global hold-to-talk hotkey that hands spoken work to DSH — then reads the result back when it is done. Calls are truly streaming: the model writes, the host splits sentences, and TTS starts on the first one (0.4–1.1 s measured); start talking and playback, the model request, and in-flight TTS stop at once. Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks. The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed, and error-shake feedback; switch to the 3D sci-fi core, whale, chibi, or your own image, restyle 87 theme tokens with one sentence, and choose three voice slots plus speaking speed. Audio is local-first: SenseVoice transcription stays on the device and dictation fixes homophones from recent conversation, so only reply text goes to TTS. Spoken tasks stay visible as a node chain — heard, dispatched, tool calls, delivered — with a spoken announcement on completion. Absorbs realtime-voice dictation and the voice-control hotkey. Needs DSH ≥0.2.1-rc.4 with the experimental Voice input bundle, a microphone, and a TTS provider on the Host; do not enable voice-control alongside it (both bind Ctrl+Shift+Space)."
       },
       "icon": "plugins/voice-companion/icon.svg",
       "author": "Feahter",
@@ -200,16 +200,33 @@
           "mascot",
           "character",
           "sensevoice",
+          "streaming",
+          "voice-commands",
+          "barge-in",
           "中文"
         ],
         "labels": [
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1797140744
+          "updated": 1797776219
         }
       },
       "versions": [
+        {
+          "version": "0.10.0",
+          "publishTimestamp": 1797776219,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "67e80dfc5c893b72509fbef2de00f67bed142aea",
+            "path": "plugins/voice-companion"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.9.0",
           "publishTimestamp": 1797140744,

@@ -81,7 +81,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 插件 | 分类 | 作用 |
 | --- | --- | --- |
 | [实时语音输入](./plugins/realtime-voice) | 语音 | 连续的离线听写：说话，每句话整理后写进输入框。可选听写翻译。 |
-| [语音看板娘](./plugins/voice-companion) | 语音 | 一个面板覆盖整个语音面：通话模式、听写、全局按住说话热键、朗读任务进度、可切换形象与自定义音色。 |
+| [语音看板娘](./plugins/voice-companion) | 语音 | 流式连续通话 + 打断、输入框听写、全局热键派活、固定口令与双 Esc 叫停，配一个会随音量与任务状态变化的深海领航员形象。 |
 | [语音控制](./plugins/voice-control) | 语音 | 按住一个键说话，话被送进「该去的那个 Session」，回复用语音播回。路由是一个 17 个单测覆盖的纯函数：没把握就问，不猜。 |
 | [GitHub 项目管理](./plugins/github-manager) | 开发者工具 | 侧栏 GitHub 面板加 `github_*` agent 工具：仓库、分支、issue、PR、评论。复用你已有的 `gh` 登录。 |
 | [接管浏览器](./plugins/browser-takeover) | 开发者工具 | 让 agent 直接操作你已登录的 Chrome：四个 `browser_*` 工具、后台无焦点、任务结束自动收尾，控制权胶囊只有你能解锁。 |
@@ -113,14 +113,15 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ### [语音看板娘](./plugins/voice-companion)
 
-一个面板覆盖所有语音交互：**通话模式**（能量 VAD 加断句，回复逐句朗读，任务进度也会念出来）、**输入框听写**（润色语气词后写入输入框）、**全局热键**（`Ctrl+Shift+Space`：按住说话，松开规划并发送）。
+一个面板覆盖整套语音面：**流式通话**（模型边写、宿主边切句、首句 0.4–1.1 秒开口；一开口就同时停播、中止模型请求与在飞 TTS）、带上下文同音纠错的**输入框听写**、以及全局按住说话热键（`Ctrl+Shift+Space`）。
 
-- **是舞台，不是状态条。** 默认形象是自研的 3D 核心（SDF 光线步进，WebGL2/GLSL，不依赖 three.js、无贴图、不联网），仍可在面板切回两个原创内联 SVG 形象（鲸鱼 / 二次元看板娘）；面板可拖到任意位置，挡路时折叠成一颗胶囊。
-- **音色跟着语气走。** TTS 音色与语气按角色、按每句的情绪选择，道歉听起来轻，好消息听起来亮。
-- **自定义形象与音色。** 用自己的图片当角色，从三个音色槽里挑，调整语速，不用改配置文件。
+- **不看屏幕也能用。** 「停 / 再说一遍 / 挂断」固定口令不调模型即时生效；1 秒内连按两次 Esc 叫停语音并取消运行中的语音派发任务。
+- **会看状态的桌面伙伴。** 默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，后台跑活、完成落地、报错各有反馈；也可切回自研 3D 科幻核心、胖鲸鱼、看板娘或上传自己的图片。
+- **外观、声音都能调。** 87 个样式 token 支持一句话 AI 换肤（先预览再保存），三槽音色 + 语速，设置全存本地。
+- **本机优先，任务看得见。** SenseVoice 在本机识别，听写按最近几轮对话纠正同音字；每次语音派活都画成「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。
 - **吞并了两个旧插件。** `dsh-realtime-voice` 的听写半边与 `dsh-voice-control` 的热键，现在都在这里。
 
-*要求：* DSH ≥ 0.2.1-rc.4 且启用实验性的 **Voice input** bundle、一个麦克风，以及 Host 端供 `/speak` 使用的 TTS 服务。路由：均在 `/api/voice-companion` 下：`GET /health`、`/characters`、`/events`；`POST /turn`、`/speak`、`/dispatch`、`/transcribe`、`/plan`、`/send`、`/theme/design`。
+*要求：* DSH ≥ 0.2.1-rc.4 且启用实验性的 **Voice input** bundle、一个麦克风，以及 Host 端供 `/speak` 使用的 TTS 服务；不要与 `voice-control` 同时启用（两者共用 `Ctrl+Shift+Space`）。路由：均在 `/api/voice-companion` 下：`GET /health`、`/characters`、`/events`、`/tasks`、`/context`；`POST /turn`、`/turn/stream`、`/speak`、`/dispatch`、`/transcribe`、`/plan`、`/send`、`/theme/design`。
 
 ### [GitHub 项目管理](./plugins/github-manager)
 
