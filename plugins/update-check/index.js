@@ -15,7 +15,11 @@
 import { open, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
+import { parseVersion, compareVersions } from './semver.js'
+import { createSourceUpdater, normalizeSourceConfig } from './source-updater.js'
 import { createVersionChecker } from './version-check.js'
+
+export { parseVersion, compareVersions } from './semver.js'
 
 export const name = 'dsh-update-check'
 export const inject = ['webServer']
@@ -26,54 +30,6 @@ const DEFAULT_CACHE_SECONDS = 60
 const MAX_CACHE_SECONDS = 86_400
 const FETCH_TIMEOUT_MS = 15_000
 const USER_AGENT = 'dsh-update-check'
-
-// ---------------------------------------------------------------- version math
-
-/** Parse `1.2.3`, `1.2.3-rc.4`, `v1.2.3+build` into comparable parts. */
-export function parseVersion(input) {
-  if (typeof input !== 'string') return null
-  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(input.trim())
-  if (match === null) return null
-  return {
-    core: [Number(match[1]), Number(match[2]), Number(match[3])],
-    pre: match[4] === undefined ? [] : match[4].split('.'),
-  }
-}
-
-function compareIdentifier(left, right) {
-  const leftNumeric = /^\d+$/.test(left)
-  const rightNumeric = /^\d+$/.test(right)
-  if (leftNumeric && rightNumeric) {
-    if (left.length !== right.length) return left.length < right.length ? -1 : 1
-    return left === right ? 0 : left < right ? -1 : 1
-  }
-  if (leftNumeric) return -1
-  if (rightNumeric) return 1
-  return left === right ? 0 : left < right ? -1 : 1
-}
-
-/** Semantic-version precedence: negative when `left < right`, 0 when equal. */
-export function compareVersions(left, right) {
-  const a = parseVersion(left)
-  const b = parseVersion(right)
-  if (a === null || b === null) throw new TypeError(`compareVersions: not a version: ${a === null ? left : right}`)
-  for (let index = 0; index < 3; index += 1) {
-    const delta = a.core[index] - b.core[index]
-    if (delta !== 0) return Math.sign(delta)
-  }
-  if (a.pre.length === 0 && b.pre.length === 0) return 0
-  if (a.pre.length === 0) return 1
-  if (b.pre.length === 0) return -1
-  for (let index = 0; index < Math.max(a.pre.length, b.pre.length); index += 1) {
-    const leftPart = a.pre[index]
-    const rightPart = b.pre[index]
-    if (leftPart === undefined) return -1
-    if (rightPart === undefined) return 1
-    const delta = compareIdentifier(leftPart, rightPart)
-    if (delta !== 0) return delta
-  }
-  return 0
-}
 
 // ------------------------------------------------------------- app version read
 
@@ -444,8 +400,65 @@ function send(res, status, payload) {
  * Build the raw `WebRoute` handler. Exported for the standalone verifier, which
  * drives it through a real HTTP server.
  */
-export function createRouteHandler(ctx, host, versionChecker) {
-  return async function handle(req, res, { bodyText = '' } = {}) {
+const SOURCE_ERROR_STATUS = Object.freeze({
+  'invalid-request': 400,
+  'invalid-tag': 400,
+  'unsafe-workdir': 400,
+  'unsupported-platform': 400,
+  'source-disabled': 403,
+  'release-not-found': 404,
+  'job-not-found': 404,
+  'source-busy': 409,
+  'already-current': 409,
+  'install-pending': 409,
+  'job-not-ready': 409,
+  'no-running-build': 409,
+  'no-pending-install': 409,
+  'artifact-missing': 409,
+  'artifact-invalid': 409,
+  'installed-app-missing': 409,
+  'source-unavailable': 503,
+  'release-unreachable': 502,
+})
+
+async function readJsonBody(req, options = {}) {
+  const maxBytes = 64 * 1024
+  let raw = ''
+  if (typeof options.bodyText === 'string' && options.bodyText !== '') {
+    raw = options.bodyText
+  } else if (typeof req.on === 'function' && req.readableEnded !== true) {
+    raw = await new Promise((resolvePromise, rejectPromise) => {
+      let size = 0
+      const chunks = []
+      req.on('data', (chunk) => {
+        size += chunk.length
+        if (size > maxBytes) {
+          rejectPromise(Object.assign(new Error('Request body is too large.'), { status: 413, kind: 'payload-too-large' }))
+          try { req.destroy() } catch {}
+          return
+        }
+        chunks.push(chunk)
+      })
+      req.on('end', () => resolvePromise(Buffer.concat(chunks).toString('utf8')))
+      req.on('error', (error) => rejectPromise(Object.assign(error, { status: 400, kind: 'invalid-request' })))
+    })
+  }
+  if (raw.trim() === '') return {}
+  let parsed
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    throw Object.assign(new Error('Request body is not valid JSON.'), { status: 400, kind: 'invalid-request' })
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw Object.assign(new Error('Request body must be a JSON object.'), { status: 400, kind: 'invalid-request' })
+  }
+  return parsed
+}
+
+export function createRouteHandler(ctx, host, versionChecker, sourceUpdater) {
+  return async function handle(req, res, options = {}) {
+    const { bodyText = '' } = options
     const connection = typeof ctx?.get === 'function' ? ctx.get('connection') : undefined
     if (!connection || typeof connection.requestRejection !== 'function') {
       send(res, 503, { ok: false, error: { kind: 'unavailable', message: 'The Harness connection service is missing.' } })
@@ -487,25 +500,63 @@ export function createRouteHandler(ctx, host, versionChecker) {
         send(res, 200, await host.status({ refresh: true }))
         return
       }
+      if (route.startsWith('/source/')) {
+        if (sourceUpdater === undefined || sourceUpdater === null) {
+          send(res, 503, { ok: false, error: { kind: 'source-unavailable', message: 'The source build updater is unavailable.' } })
+          return
+        }
+        const refresh = ['1', 'true', 'yes'].includes(url.searchParams.get('refresh') ?? '')
+        if (method === 'GET' && route === '/source/status') {
+          send(res, 200, await sourceUpdater.status({ refresh }))
+          return
+        }
+        if (method === 'POST' && route === '/source/start') {
+          const body = await readJsonBody(req, { bodyText })
+          const result = await sourceUpdater.start({ tag: body.tag, force: body.force === true, refresh: true })
+          send(res, result.ok ? 200 : (SOURCE_ERROR_STATUS[result.error?.kind] ?? 500), result)
+          return
+        }
+        if (method === 'POST' && route === '/source/cancel') {
+          const result = sourceUpdater.cancel()
+          send(res, result.ok ? 200 : (SOURCE_ERROR_STATUS[result.error?.kind] ?? 500), result)
+          return
+        }
+        if (method === 'POST' && route === '/source/install') {
+          const body = await readJsonBody(req, { bodyText: options?.bodyText })
+          const result = await sourceUpdater.install({ jobId: body.jobId, confirm: body.confirm === true })
+          send(res, result.ok ? 200 : (SOURCE_ERROR_STATUS[result.error?.kind] ?? 500), result)
+          return
+        }
+        if (method === 'POST' && route === '/source/install/cancel') {
+          const result = sourceUpdater.cancelInstall()
+          send(res, result.ok ? 200 : (SOURCE_ERROR_STATUS[result.error?.kind] ?? 500), result)
+          return
+        }
+        send(res, 404, { ok: false, error: { kind: 'not-found', message: `Unknown route: ${method} ${route}` } })
+        return
+      }
       if (method === 'GET' || method === 'POST') {
         send(res, 404, { ok: false, error: { kind: 'not-found', message: `Unknown route: ${method} ${route}` } })
         return
       }
       send(res, 405, { ok: false, error: { kind: 'method-not-allowed', message: `Method not allowed: ${method}` } })
     } catch (error) {
-      send(res, 500, { ok: false, error: { kind: 'internal', message: String(error?.message ?? error) } })
+      const status = typeof error?.status === 'number' ? error.status : 500
+      send(res, status, { ok: false, error: { kind: error?.kind ?? 'internal', message: String(error?.message ?? error) } })
     }
   }
 }
 
 export function apply(ctx, config = {}) {
   const host = createHost(config)
+  const sourceUpdater = createSourceUpdater(config?.source ?? {})
   const versionChecker = createVersionChecker({ pluginName: name })
   ctx.effect(() => ctx.webServer.register({
     kind: 'prefix',
     path: ROUTE_PREFIX,
-    handler: createRouteHandler(ctx, host, versionChecker),
+    handler: createRouteHandler(ctx, host, versionChecker, sourceUpdater),
   }))
+  ctx.effect(() => () => sourceUpdater.dispose())
 }
 
 /** Verification seams (pure or dependency-injected). */
@@ -519,7 +570,9 @@ export const __internals = Object.freeze({
   manifestFileName,
   parseManifest,
   normalizeConfig,
+  normalizeSourceConfig,
   createHost,
+  createSourceUpdater,
   createRouteHandler,
   readAsarEntry,
   readInstalledVersion,
