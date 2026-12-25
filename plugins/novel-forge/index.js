@@ -39,6 +39,14 @@ export function modelInfo(ctx) {
   return { available: true, provider: selection.provider, model: selection.model, message: '' }
 }
 
+/** Older Harness versions need explicit route admission; 0.4 supplies it in the Web carrier. */
+export function requestGuard(ctx, req) {
+  const connection = ctx.get('connection')
+  if (!connection) return 403
+  if (typeof connection.requestRejection !== 'function') return undefined
+  return connection.requestRejection({ headers: req.headers })
+}
+
 export default {
   inject: ['webServer', 'connection', 'tools'],
 
@@ -77,11 +85,7 @@ export default {
         modelInfo: () => modelInfo(ctx),
         activation,
         versionChecker,
-        guard: req => {
-          const connection = ctx.get('connection')
-          if (typeof connection?.requestRejection !== 'function') return 403
-          return connection.requestRejection({ headers: req.headers })
-        },
+        guard: req => requestGuard(ctx, req),
       }),
     }), 'dsh-novel-forge: /novel-forge routes')
   },

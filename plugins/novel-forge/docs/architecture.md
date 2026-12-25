@@ -546,7 +546,7 @@ export default {
 
 ### 5.2 REST
 
-所有响应 `application/json; charset=utf-8`；错误 `{error:{code,message,detail?}}`。鉴权：每个请求先 `const reject = ctx.get('connection')?.requestRejection?.({headers:req.headers}); if (reject) return send(res, 403, {error:{code:'FORBIDDEN',...}})`——注意 `requestRejection` 返回非空即拒绝。宿主半片拿不到 `connection` 服务时直接 403（fail closed），只有 `makeHandler` 不传 guard 的测试路径才放行。实际实现放 `routes.js` 的 `makeHandler({engine, guard})`，guard 可注入。
+所有响应 `application/json; charset=utf-8`；错误 `{error:{code,message,detail?}}`。鉴权：每个请求先经 `requestGuard(ctx, req)`——宿主半片拿不到 `connection` 服务时直接 403（fail closed）；有 `connection` 但无 `requestRejection`（DSH 0.4 已改由 Web 载体默认鉴权）时放行；否则转发 `requestRejection({headers})` 的返回值，非空即拒绝。只有 `makeHandler` 不传 guard 的测试路径才放行。实际实现放 `routes.js` 的 `makeHandler({engine, guard})`，guard 可注入。
 
 | 方法 | 路径 | body | 返回 |
 |---|---|---|---|

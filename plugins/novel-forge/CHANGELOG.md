@@ -2,6 +2,12 @@
 
 本文件记录墨炉的可见变更。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号沿用 `package.json`。
 
+## [0.10.1] - 2026-12-26
+
+### Changed
+
+- 兼容 DSH 0.4.0-alpha.1：`engines.dsh` 扩展到 `<0.5.0-0`；Web 路由在 0.4 移除 `requestRejection` 时交由载体的默认鉴权接管，缺少 `connection` 服务时仍保持 403 fail-closed。
+
 ## [0.10.0] - 2026-12-13
 
 ### Added

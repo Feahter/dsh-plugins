@@ -8,6 +8,7 @@ import { handle, makeHandler, stripPrefix, ROUTE_PREFIX } from '../src/host/rout
 import { createTools } from '../src/host/tools.js'
 import { statusForError } from '../src/host/json.js'
 import { ForgeError } from '../src/forge/errors.js'
+import { requestGuard } from '../index.js'
 
 const PROJECT = {
   id: 'p_20261111_ab12',
@@ -366,6 +367,14 @@ test('handler：guard 拒绝返回 403，且不触达 engine', async () => {
   assert.equal(res.statusCode, 403)
   assert.equal(engine.calls.length, 0)
   assert.match(JSON.parse(res.body).error.code, /FORBIDDEN/)
+})
+
+test('requestGuard：缺 connection 403，0.4 无方法交给载体，有方法转发状态码', () => {
+  const req = { headers: { host: '127.0.0.1:53729' } }
+  assert.equal(requestGuard({ get: () => undefined }, req), 403)
+  assert.equal(requestGuard({ get: () => ({}) }, req), undefined)
+  assert.equal(requestGuard({ get: () => ({ requestRejection: () => 401 }) }, req), 401)
+  assert.equal(requestGuard({ get: () => ({ requestRejection: () => undefined }) }, req), undefined)
 })
 
 test('handler：正常请求走完，错误体带 code', async () => {
