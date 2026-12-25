@@ -911,7 +911,7 @@ async function phaseRoutes() {
     assertEqual(forbidden.status, 403, 'a 403 rejection must be forwarded as 403');
   });
 
-  await runCheck('9.4', 'a missing connection service answers 503', async () => {
+  await runCheck('9.4', 'missing connection fails closed 503; absent requestRejection defers to the Web carrier', async () => {
     stub.ref.value = PERMISSIVE;
     const savedGet = stub.ctx.get;
     delete stub.ctx.get;
@@ -923,6 +923,11 @@ async function phaseRoutes() {
     } finally {
       stub.ctx.get = savedGet;
     }
+    stub.ref.value = {};
+    const noMethod = await httpCall(handler, { url: '/api/task-ledger/index' });
+    assertEqual(noMethod.status, 200, '0.4 connection without requestRejection must be allowed');
+    assert(noMethod.json && noMethod.json.ok === true, 'no-method body.ok is not true');
+    stub.ref.value = PERMISSIVE;
   });
 
   await runCheck('9.5', 'POST /api/task-ledger/active pins a task', async () => {

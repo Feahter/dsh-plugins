@@ -123,7 +123,7 @@ All required checks 1–14 from the task specification are implemented and pass.
 | 9.1 | GET `/index` 200; `{ok:true,data:{tasks,counts,activeTaskId,root}}`; content-type JSON; counts.open=2; root resolved | — |
 | 9.2 | GET `/task?task_id=` 200; `data.task.summary.task_id`, charter.goal, claims array | — |
 | 9.3 | `requestRejection → 401` ⇒ 401, `error.code:'unauthorized'`; `403` forwarded as 403 | — |
-| 9.4 | `ctx.get` deleted ⇒ 503, `error.code:'unavailable'` | fails closed |
+| 9.4 | `ctx.get` deleted ⇒ 503, `error.code:'unavailable'`; connection without `requestRejection` ⇒ 200 | fail closed, 0.4 carrier auth |
 | 9.5 | POST `/active {task_id}` 200; `active.json.task_id` pinned | — |
 | 9.6 | POST `/active {task_id:null}` 200; `active.json.task_id:null` | — |
 | 9.7 | POST `/status {blocked,reason}` 200; `state.json` blocked + reason; decision `Status changed open -> blocked`, `approved_by:'panel'` | — |
@@ -240,7 +240,7 @@ listed; they are post-install checks.
 | Risk | Runtime test |
 | --- | --- |
 | Real Cordis may resolve `ctx.inject(['webServer'])` / `(['commands'])` **asynchronously** (stub calls the callback synchronously). If the services are not yet available, route/command registration may land later or not at all. | After restart: `/task list` returns success in a real session, and `GET /api/task-ledger/index` answers 200 (not 404/503). |
-| Real `connection.requestRejection({headers})` admission semantics (cookie/session headers). Stub covers 401/403/missing only. | Load the panel in the Web UI while signed in; also request the route without a session and confirm 401/403, not 200. |
+| Real `connection.requestRejection({headers})` admission semantics (cookie/session headers). Stub covers 401/403/missing connection/no-method only. | Load the panel in the Web UI while signed in; also request the route without a session and confirm 401/403, not 200. |
 | Panel rendering, layout, locale switch, icon look, and interaction (pin/status buttons) are browser-only. | Open the Web UI, open the “任务账本” sidebar panel, pin/unpin a task, toggle a status, confirm the list/detail refresh and theme tokens render correctly. |
 | Real Web UI module loader contract (`window.__ModuleLoader__.load`, id, `inject:['slots','locale']`, slot names `sidebar.panellist`/`main`) is exercised only structurally by the vm check. | Panel appears under the sidebar list and mounts its page; no console error on load. |
 | Lease TTL expiry was verified with a simulated clock (4.4), not by waiting 60 min. | Optional: create a task, resume, wait TTL (or restart after expiry), resume from another session → should succeed and report a new `run_id`. |

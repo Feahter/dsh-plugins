@@ -662,14 +662,16 @@ function resolveConnection(ctx) {
   }
 }
 
-/** One request, one decision. Every route fails closed when admission is unavailable. */
+/** One request, one decision. Older Harness versions precheck admission here; 0.4 Web routes authenticate in the carrier. */
 async function dispatchRoute({ method, pathname, searchParams, headers, bodyText, connection, root, config, briefer, versionChecker }) {
-  if (!connection || typeof connection.requestRejection !== 'function') {
+  if (!connection) {
     return { status: 503, payload: { ok: false, error: { message: 'The task ledger panel needs the Harness connection service.', code: 'unavailable' } } };
   }
-  const rejection = connection.requestRejection({ headers });
-  if (rejection) {
-    return { status: rejection, payload: { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } } };
+  if (typeof connection.requestRejection === 'function') {
+    const rejection = connection.requestRejection({ headers });
+    if (rejection) {
+      return { status: rejection, payload: { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } } };
+    }
   }
   if (pathname !== ROUTE_PREFIX && !pathname.startsWith(ROUTE_PREFIX + '/')) {
     return { status: 404, payload: { ok: false, error: { message: 'Not found', code: 'not-found' } } };
