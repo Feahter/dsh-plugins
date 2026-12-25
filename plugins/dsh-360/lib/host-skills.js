@@ -1289,16 +1289,18 @@ function truthyQuery(searchParams, key) {
 }
 
 async function dispatchRoute({ method, pathname, searchParams, headers, bodyText, connection, host }) {
-  if (!connection || typeof connection.requestRejection !== 'function') {
+  if (!connection) {
     return failPayload(
       503,
       'The skills-360 route needs the Harness connection service.',
       'unavailable',
     );
   }
-  const rejection = connection.requestRejection({ headers });
-  if (rejection) {
-    return failPayload(rejection, 'Unauthorized', 'unauthorized');
+  if (typeof connection.requestRejection === 'function') {
+    const rejection = connection.requestRejection({ headers });
+    if (rejection) {
+      return failPayload(rejection, 'Unauthorized', 'unauthorized');
+    }
   }
   if (pathname !== ROUTE_PREFIX && !pathname.startsWith(ROUTE_PREFIX + '/')) {
     return failPayload(404, 'Not found', 'not-found');

@@ -53,6 +53,7 @@ const captured = {
   effects: 0,
   rejection: undefined,
   connection: true,
+  noRequestRejection: false,
 };
 
 const fakeConnection = {
@@ -63,7 +64,8 @@ const fakeConnection = {
 
 const ctx = {
   get(name) {
-    return name === 'connection' && captured.connection ? fakeConnection : undefined;
+    if (name !== 'connection' || !captured.connection) return undefined;
+    return captured.noRequestRejection ? {} : fakeConnection;
   },
   tools: {
     register(definition) {
@@ -725,12 +727,16 @@ captured.rejection = undefined;
 
 captured.connection = false;
 response = await request('GET', '/api/dsh-360/skills/scan');
-assert.equal(response.status, 503);
+assert.equal(response.status, 503, JSON.stringify(response.body));
 assert.equal(response.body.error.code, 'unavailable');
 response = await request('GET', '/api/dsh-360/health');
 assert.equal(response.status, 503, 'health route fails closed without connection');
 captured.connection = true;
-console.log('PASS 8 auth: rejection -> 401, missing connection -> 503');
+captured.noRequestRejection = true;
+response = await request('GET', '/api/dsh-360/skills/scan');
+assert.equal(response.status, 200, '0.4 connection without requestRejection defers to the Web carrier');
+captured.noRequestRejection = false;
+console.log('PASS 8 auth: rejection -> 401, missing connection -> 503, no requestRejection -> 200');
 
 // 9. errors + path safety -------------------------------------------------
 response = await request('POST', '/api/dsh-360/skills/apply', { name: 'bad', actionIds: ['fix.not-a-real-action'] });

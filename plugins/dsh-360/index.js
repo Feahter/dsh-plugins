@@ -17,7 +17,7 @@ import { createSkillsSurface } from './lib/host-skills.js';
 import { createAgentsSurface } from './lib/host-agents.js';
 import { createVersionChecker, createVersionRoute } from './version-check.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const HEALTH_PREFIX = '/api/dsh-360/health';
 const VERSION_ROUTE = '/api/dsh-360/version';
 const versionChecker = createVersionChecker({ pluginName: 'dsh-360' });
@@ -357,15 +357,17 @@ function createHealthHandler(ctx) {
         // Malformed URL falls through to the not-found branch below.
       }
       const connection = resolveConnection(ctx);
-      if (!connection || typeof connection.requestRejection !== 'function') {
+      if (!connection) {
         return sendJson(res, method, 503, {
           ok: false,
           error: { message: 'The dsh-360 health route needs the Harness connection service.', code: 'unavailable' },
         });
       }
-      const rejection = connection.requestRejection({ headers });
-      if (rejection) {
-        return sendJson(res, method, rejection, { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } });
+      if (typeof connection.requestRejection === 'function') {
+        const rejection = connection.requestRejection({ headers });
+        if (rejection) {
+          return sendJson(res, method, rejection, { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } });
+        }
       }
       if (pathname !== HEALTH_PREFIX) {
         return sendJson(res, method, 404, { ok: false, error: { message: 'Not found', code: 'not-found' } });

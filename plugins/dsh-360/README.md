@@ -88,7 +88,7 @@ dsh360_evolve surface=skills —— 哪些技能刚被纠正过但还没沉淀�
 
 ## 路由
 
-前缀 `/api/dsh-360/skills/*` 与 `/api/dsh-360/agents/*`，各自：`GET /scan`、`GET /detail`（`?name=` / `?id=`）、`POST /apply`、`POST /apply-all`、`POST /undo`、`GET /backups`、`POST /export`、`POST /evolve`。另有 `GET /api/dsh-360/health` → `{ surfaces: ['skills','agents'], version }`。鉴权与面板同源，复用 `connection.requestRejection`；缺该服务时 fail closed（503）。
+前缀 `/api/dsh-360/skills/*` 与 `/api/dsh-360/agents/*`，各自：`GET /scan`、`GET /detail`（`?name=` / `?id=`）、`POST /apply`、`POST /apply-all`、`POST /undo`、`GET /backups`、`POST /export`、`POST /evolve`。另有 `GET /api/dsh-360/health` → `{ surfaces: ['skills','agents'], version }`。鉴权与面板同源，旧版复用 `connection.requestRejection`；缺 `connection` 时 fail closed（503），DSH 0.4 无该方法时交由 Web 载体默认鉴权。
 
 ## 18 档等级表
 
@@ -172,7 +172,7 @@ dsh-360/
 
 ## 属于 dsh-plugins
 
-本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十一个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
+本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十四个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
 
 ```
 https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json
