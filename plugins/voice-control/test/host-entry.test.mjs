@@ -91,7 +91,9 @@ const SESSIONS = [
   { sessionId: 's-old', title: '很旧的会话', updatedAt: 1_600_000_000_000, blank: false, running: false, cwd: '/tmp/elsewhere' },
 ]
 
-function makeContext({ sessions = SESSIONS, archived = [], onPrompt, stt = true } = {}) {
+const PERMISSIVE_CONNECTION = { requestRejection: () => undefined }
+
+function makeContext({ sessions = SESSIONS, archived = [], onPrompt, stt = true, connection = PERMISSIVE_CONNECTION } = {}) {
   const routes = new Map()
   const prompts = []
   const transcriptions = []
@@ -140,6 +142,7 @@ function makeContext({ sessions = SESSIONS, archived = [], onPrompt, stt = true 
       if (name === 'sessionController') return controller
       if (name === 'workspaceRegistry') return { archivedSessionIds: archived }
       if (name === 'speechToText') return speechToText
+      if (name === 'connection') return connection
       return undefined
     },
     inject(names, callback) {
@@ -203,6 +206,63 @@ test('version reports this plugin\'s own release against the repo index', async 
   } finally {
     globalThis.fetch = realFetch
   }
+})
+
+test('business routes fail closed 503 when the connection service is missing', async () => {
+  const { routes } = makeContext({ connection: null })
+  const targets = [
+    ['health', 'GET'],
+    ['transcribe', 'POST'],
+    ['plan', 'POST'],
+    ['dispatch', 'POST'],
+    ['speak', 'POST'],
+  ]
+  for (const [name, method] of targets) {
+    const result = await call(routeFor(routes, name), {
+      method,
+      body: method === 'POST' ? {} : undefined,
+    })
+    assert.equal(result.status, 503, `${name}: status`)
+    assert.equal(result.json.ok, false, `${name}: ok`)
+    assert.equal(result.json.code, 'unavailable', `${name}: code`)
+  }
+})
+
+test('business routes defer to Web carrier auth when connection has no requestRejection', async () => {
+  const { routes } = makeContext({ connection: {} })
+  const health = await call(routeFor(routes, 'health'), { method: 'GET' })
+  assert.equal(health.status, 200)
+  assert.equal(health.json.ok, true)
+  const plan = await call(routeFor(routes, 'plan'), {
+    method: 'POST',
+    body: { utterance: '语音控制插件接下来要做什么' },
+  })
+  assert.equal(plan.status, 200)
+  assert.equal(plan.json.plan.action, 'resume')
+})
+
+test('business routes forward requestRejection denials before doing work', async () => {
+  const prompts = []
+  const { routes } = makeContext({
+    connection: { requestRejection: () => 401 },
+    onPrompt: (request) => prompts.push(request),
+  })
+  const targets = [
+    ['health', 'GET'],
+    ['transcribe', 'POST'],
+    ['plan', 'POST'],
+    ['dispatch', 'POST'],
+    ['speak', 'POST'],
+  ]
+  for (const [name, method] of targets) {
+    const result = await call(routeFor(routes, name), {
+      method,
+      body: method === 'POST' ? { sessionId: 's-voice', action: 'prompt', text: 'hi' } : undefined,
+    })
+    assert.equal(result.status, 401, `${name}: status`)
+    assert.equal(result.json.code, 'unauthorized', `${name}: code`)
+  }
+  assert.deepEqual(prompts, [])
 })
 
 test('health reports the local recognizer, the voices and the session count', async () => {

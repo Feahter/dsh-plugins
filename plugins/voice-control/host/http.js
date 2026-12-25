@@ -108,17 +108,40 @@ export function originAllowed(request, getOrigin) {
 }
 
 /**
+ * Older Harness versions do not authenticate plugin routes themselves, so
+ * these routes check the connection service. A missing service fails closed;
+ * Harness 0.4 removed requestRejection and authenticates in the Web carrier,
+ * so an existing connection without that method defers to the carrier.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {any} connection
+ * @returns {{ status: number, code: string, message: string } | undefined}
+ */
+export function admissionRejection(request, connection) {
+  if (!connection) return { status: 503, code: 'unavailable', message: 'the Harness connection service is unavailable' }
+  if (typeof connection.requestRejection !== 'function') return undefined
+  const status = connection.requestRejection({ headers: request.headers || {} })
+  if (!status) return undefined
+  return { status, code: 'unauthorized', message: 'request rejected' }
+}
+
+/**
  * Wrap a JSON POST handler with method, origin and body parsing.
  * @param {object} options
  * @param {(payload: any, request: import('node:http').IncomingMessage) => Promise<{ status?: number, body: unknown }>} options.handle
  * @param {() => string | undefined} [options.getOrigin]
+ * @param {() => any} [options.getConnection]
  * @param {string} [options.method]
  */
-export function jsonRoute({ handle, getOrigin = () => undefined, method = 'POST' }) {
+export function jsonRoute({ handle, getOrigin = () => undefined, getConnection = () => undefined, method = 'POST' }) {
   return async function route(request, response) {
     try {
       if (request.method !== method) {
         if (!response.writableEnded) response.writeHead(405, { allow: method }).end()
+        return
+      }
+      const admission = admissionRejection(request, getConnection())
+      if (admission) {
+        sendFailure(response, admission.status, admission.code, admission.message)
         return
       }
       if (!originAllowed(request, getOrigin)) {
@@ -169,12 +192,18 @@ export function classifyError(error) {
 /**
  * Wrap a plain GET handler.
  * @param {(request: import('node:http').IncomingMessage) => Promise<{ status?: number, body: unknown }>} handle
+ * @param {{ getConnection?: () => any }} [options]
  */
-export function getRoute(handle) {
+export function getRoute(handle, { getConnection = () => undefined } = {}) {
   return async function route(request, response) {
     try {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         if (!response.writableEnded) response.writeHead(405, { allow: 'GET' }).end()
+        return
+      }
+      const admission = admissionRejection(request, getConnection())
+      if (admission) {
+        sendFailure(response, admission.status, admission.code, admission.message)
         return
       }
       const result = await handle(request)

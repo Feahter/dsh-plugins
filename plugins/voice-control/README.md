@@ -46,7 +46,7 @@
 | POST | `/api/voice-control/speak` | `{text, voiceId?}` → base64 WAV + 时长 |
 | POST | `/api/voice-control/transcribe` | `{audioBase64, providerId?}` → 本机识别文本（浏览器拿不到 `remote.speech` 时的回退） |
 
-一律同源校验（Origin 存在且 host 不同则 403），body 上限 4 MB。错误码：`400 invalid`（参数）、`404 not-found`（Session 不存在）、`415 unsupported-audio`（不是 16 kHz 单声道 16-bit PCM WAV）、`502`（上游识别/合成失败）、`503`（本机服务没挂）。
+一律同源校验（Origin 存在且 host 不同则 403），body 上限 4 MB。旧版 Harness 走 `connection.requestRejection` 鉴权（缺 `connection` 时 503，被拒返回其状态码）；0.4 无该方法时交由 Web 载体默认鉴权。错误码：`400 invalid`（参数）、`404 not-found`（Session 不存在）、`415 unsupported-audio`（不是 16 kHz 单声道 16-bit PCM WAV）、`502`（上游识别/合成失败）、`503`（本机服务没挂）。
 
 路由必须挂在 `/api/<slug>` 前缀下：`/plugins/*` 是 bundle 资产命名空间，页面 fetch 打不到。
 
@@ -110,7 +110,7 @@ node test/client-harness.mjs   # 浏览器半片的离线 harness
 
 ## 属于 dsh-plugins
 
-本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十一个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
+本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十四个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
 
 ```
 https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json

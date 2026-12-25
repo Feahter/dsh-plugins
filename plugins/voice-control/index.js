@@ -95,6 +95,13 @@ export function apply(ctx) {
           return undefined
         }
       }
+      const getConnection = () => {
+        try {
+          return ctx.get?.('connection')
+        } catch {
+          return undefined
+        }
+      }
       const disposers = []
 
       disposers.push(server.register({
@@ -117,7 +124,7 @@ export function apply(ctx) {
               sessions: { available: sessionError === undefined, count: sessionCount, error: sessionError },
             },
           }
-        }),
+        }, { getConnection }),
       }))
 
       disposers.push(server.register({
@@ -125,6 +132,7 @@ export function apply(ctx) {
         path: `${ROUTE_PREFIX}/transcribe`,
         handler: jsonRoute({
           getOrigin: origin,
+          getConnection,
           handle: async (payload) => {
             const audioBase64 = typeof payload?.audioBase64 === 'string' ? payload.audioBase64 : ''
             if (audioBase64 === '') {
@@ -172,6 +180,7 @@ export function apply(ctx) {
         path: `${ROUTE_PREFIX}/plan`,
         handler: jsonRoute({
           getOrigin: origin,
+          getConnection,
           handle: async (payload) => {
             const utterance = typeof payload?.utterance === 'string' ? payload.utterance : ''
             if (utterance.trim() === '') {
@@ -217,6 +226,7 @@ export function apply(ctx) {
         path: `${ROUTE_PREFIX}/dispatch`,
         handler: jsonRoute({
           getOrigin: origin,
+          getConnection,
           handle: async (payload) => {
             const action = payload?.action
             const text = typeof payload?.text === 'string' ? payload.text : ''
@@ -258,6 +268,7 @@ export function apply(ctx) {
         path: `${ROUTE_PREFIX}/speak`,
         handler: jsonRoute({
           getOrigin: origin,
+          getConnection,
           handle: async (payload) => {
             const text = typeof payload?.text === 'string' ? payload.text : ''
             if (text.trim() === '') {
@@ -284,13 +295,7 @@ export function apply(ctx) {
         path: `${ROUTE_PREFIX}/version`,
         handler: createVersionRoute({
           checker: versionChecker,
-          getConnection: () => {
-            try {
-              return ctx.get?.('connection')
-            } catch {
-              return undefined
-            }
-          },
+          getConnection,
         }),
       }))
 
