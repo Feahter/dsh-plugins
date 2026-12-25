@@ -67,9 +67,9 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 
 ### Requirements at a glance
 
-- DSH **`>=0.2.1-rc.4 <0.3.0-0`** — every plugin declares that exact range in `engines.dsh` (developer preview; breaking changes can happen between releases).
+- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version; most cap at `<0.3.0-0`, while `update-check` accepts `<0.5.0-0` (see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
 - Node **22.15** or newer — declared by all fourteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
-- macOS for the `context-lib` document previews (`textutil`, `qlmanage`) and for `browser-takeover`'s Native Messaging host; the rest of both plugins is cross-platform.
+- macOS for the `context-lib` document previews (`textutil`, `qlmanage`), `browser-takeover`'s Native Messaging host, and `update-check`'s optional source builds; the rest of their functionality is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
 - A configured model for `novel-forge` and for `mind-canvas`'s **AI branch**.
 - `gh auth login` or `GH_TOKEN` / `GITHUB_TOKEN` for `github-manager`.
@@ -91,7 +91,7 @@ Fourteen plugins, grouped by what they are for. Twelve are actively maintained; 
 | [Context library](./plugins/context-lib) | Context engineering | Indexes documents, code, images and session logs already on the machine into one searchable library with nine `context_lib_*` tools. |
 | [Task ledger](./plugins/task-ledger) | Context engineering | Moves goals, decisions and evidence out of the transcript into an external ledger, so a task resumes after any session ends. |
 | [QQ Mail Assistant](./plugins/qqmail) | Productivity | Triages unseen QQ Mail into actionable / newsletter-noise / verification-code buckets, writes one daily brief, and archives or marks read only after an explicit confirmation. |
-| [Version update check](./plugins/update-check) | Developer tools | Shows the installed DSH version, the newest version on your update feed, and hands the upgrade to the in-app updater. |
+| [Version update check](./plugins/update-check) | Developer tools | Reads the installed version and update feed, hands upgrades to the in-app updater, and can build a tagged source release locally with live download, dependency and packaging progress before a confirmed install. |
 | [Sidebar entries](./plugins/sidebar-entries) | Developer tools | Adds an Entry settings row to the sidebar: reorder entries and hide the ones you rarely open, both persisted across reloads and restarts. |
 | [Ink Furnace — novel forge](./plugins/novel-forge) | Creative | Premise to finished novel: world bible, characters, outline, beats, prose, continuity review, revision, Markdown/EPUB export. |
 
@@ -204,9 +204,11 @@ A sidebar panel that answers "what am I running, and is there anything newer?"
 
 - **The installed version is read from the app bundle itself** (Info.plist / packaged manifest, not guessed); the newest version comes from your update source (the same `app-update.yml` electron-updater uses).
 - **One button hands the upgrade to the in-app updater:** download, verify, confirm restart.
-- **Degrades honestly.** The page never shells out and never replaces a signed `.app`; in a plain browser with no preload bridge, it says so and turns the button into a download link.
+- **Optional source build with live progress.** Pick a `dsh-v*` release, clone it, install and package it on this Mac with Node/pnpm, and watch git download percentage, dependency counts, compile output and per-stage timing; the `.app` and `.dmg` are checked against the target version and `codesign` before anything is scheduled.
+- **Never touches the running app.** A successful build only offers "Schedule install"; after explicit confirmation an isolated script waits for DSH to quit, backs up the old app, replaces it, rolls back on failure and reopens the new version.
+- **Degrades honestly.** The in-app updater path does not shell out; in a plain browser with no preload bridge, it says so and turns the button into a download link.
 
-*Requirements:* DSH ≥ 0.2.1-rc.4.
+*Requirements:* DSH ≥ 0.2.1-rc.4 < 0.5.0-0. Source builds are macOS-only for now and need a Node satisfying the target release, pnpm, Xcode command-line tools and GitHub access; work files default to `~/.dsh/updater/`, while version checks only read the app bundle and feed.
 
 ### [Ink Furnace — novel forge](./plugins/novel-forge)
 
@@ -261,16 +263,16 @@ Everything that can run locally does. This table is the complete list of excepti
 | Context library | Nothing. Index, notes and thumbnails live under `~/.dsh/context-lib/`. |
 | Task ledger | Nothing. The ledger is a directory on disk. |
 | QQ Mail Assistant | Nothing but IMAP traffic to `imap.qq.com:993`. |
-| Version update check | Reads your configured update feed to compare versions. |
+| Version update check | Reads your configured update feed; for an explicit source build it downloads a selected GitHub release and dependencies locally, sends `GITHUB_TOKEN`/`GH_TOKEN` only in GitHub API headers, and schedules the install script after confirmation. |
 | Ink Furnace — novel forge | Prompts and prose go to your configured model provider. |
 
 Original session files and scanned documents are never modified, moved or deleted by any plugin in this repository.
 
 ## Compatibility
 
-- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4 <0.3.0-0`; a newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
+- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4`; most cap at `<0.3.0-0`, while `update-check` accepts `<0.5.0-0`. A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
-- **Platform.** macOS is required for `context-lib` previews and `browser-takeover`'s Native Messaging host; the other eleven plugins make no platform-specific calls.
+- **Platform.** macOS is required for `context-lib` previews, `browser-takeover`'s Native Messaging host and `update-check`'s optional source builds; everything else is cross-platform.
 - **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively.
 - **Superseded packages.** The standalone `realtime-voice` dictation is folded into `voice-companion`; `skills-360` and `agents-360` are folded into `dsh-360`. `voice-control` is published again as its own plugin (0.1.0) focused on routing a spoken sentence to the right session; it and `voice-companion` both bind `Ctrl+Shift+Space`, so enable one of the two, not both.
 
@@ -280,7 +282,7 @@ Original session files and scanned documents are never modified, moved or delete
 DeepSeek Harness (`dsh`) is an open-source agent harness from DeepSeek AI, built on an everything-is-a-plugin architecture powered by Cordis. It runs as a local Web UI / desktop app, and plugins add panels, tools and services to it.
 
 **What is dsh-plugins?**
-A repository of thirteen DSH plugins plus a self-hosted format-1 plugin market index (`index.json`). Adding the index URL to DSH Discover makes all thirteen installable with one click.
+A repository of fourteen DSH plugins plus a self-hosted format-1 plugin market index (`index.json`). Adding the index URL to DSH Discover makes all fourteen installable with one click.
 
 **Are these official DeepSeek plugins?**
 No. dsh-plugins is an independent community project maintained by [Feahter](https://github.com/Feahter). It targets the public DSH plugin API and is not published or endorsed by DeepSeek.
@@ -298,7 +300,7 @@ Only for the features that call a model: `novel-forge`, `mind-canvas`'s AI branc
 If you want to stop typing, start with **Realtime voice input**; if you want the agent's state to survive sessions, start with **Task ledger**. The [use-case table](#which-plugin-do-i-need) maps goals to plugins.
 
 **Where is plugin data stored?**
-Under `~/.dsh/<plugin>/`. Each plugin's section above names its directory; nothing is written into the DSH app bundle.
+Under `~/.dsh/<plugin>/`. Each plugin's section above names its directory; nothing is written into the DSH app bundle. The one exception is update-check's optional source install, which replaces the app bundle only after you explicitly schedule it and fully quit the app.
 
 **Can I host my own index?**
 Yes. The format is documented by the index itself — copy [`index.json`](./index.json), change the plugins and versions, and serve it from any URL DSH can reach.
@@ -351,7 +353,7 @@ Each plugin directory is a standard DSH bundle: `package.json`, `cordis.patch.ym
 
 Issues and pull requests are welcome. A plugin PR should include: a `package.json` with `engines.dsh`, a `cordis.patch.yml`, a README that states requirements and data paths, and an entry in `index.json` with a pinned commit. Run the plugin's own tests before opening the PR.
 
-If you build a DSH plugin somewhere else, add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your repository so it can be found. For a docs change, run `node docs/verify-readme.mjs` first — it checks that every relative link and anchor resolves and that all thirteen plugins appear in `index.json`, `llms.txt` and both READMEs.
+If you build a DSH plugin somewhere else, add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your repository so it can be found. For a docs change, run `node docs/verify-readme.mjs` first — it checks that every relative link and anchor resolves and that all fourteen plugins appear in `index.json`, `llms.txt` and both READMEs.
 
 ## License
 

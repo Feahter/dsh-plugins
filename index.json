@@ -1042,8 +1042,8 @@
         "zh": "版本更新检查"
       },
       "description": {
-        "en": "A sidebar panel that reads the installed Desktop version from the app bundle itself and the newest version from your update source (the same app-update.yml electron-updater uses), then hands an available upgrade to the in-app updater: download, verify, confirm restart. No shell, no replacing a signed .app from the page.",
-        "zh": "侧边栏面板：从安装包本体读当前版本、从桌面端自己的更新源（与 electron-updater 同一个 app-update.yml）读最新版本，有新版就交给应用内更新器（下载 → 校验 → 确认重启）。不调 shell，不在页面侧替换签名包。"
+        "en": "A sidebar panel for DSH Desktop updates: it reads the installed version from the app bundle and the newest release from your update feed, then hands supported upgrades to the in-app updater. It can also build a chosen dsh-v* release from source locally with Node and pnpm, showing live download, dependency, packaging and verification progress; after a clean verify, only an explicit confirmation schedules the isolated installer that waits for the app to quit, backs up the old app, replaces it and reopens on success. It never modifies the running app.",
+        "zh": "侧边栏面板：从安装包本体读当前版本、从桌面端自己的更新源读最新版本，有新版就交给应用内更新器。也可选中 dsh-v* release 在本机用 Node/pnpm 编译源码，实时显示源码下载、依赖安装、编译打包与校验进度；产物校验通过后，必须再显式确认，才由独立脚本等待应用完全退出，备份旧应用、替换并在成功后重新打开。不会在运行中修改应用。"
       },
       "icon": "plugins/update-check/icon.svg",
       "author": "Feahter",
@@ -1060,6 +1060,8 @@
           "upgrade",
           "electron-updater",
           "desktop",
+          "build-from-source",
+          "progress",
           "panel",
           "中文"
         ],
@@ -1067,10 +1069,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1795186227
+          "updated": 1798213893
         }
       },
       "versions": [
+        {
+          "version": "0.3.0",
+          "publishTimestamp": 1798213893,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "8f8539d84714a1b3ccf208db09f3c11484c59626",
+            "path": "plugins/update-check"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.2.0",
           "publishTimestamp": 1795186227,
