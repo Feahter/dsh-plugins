@@ -1,6 +1,6 @@
 {
   "name": "dsh-browser-takeover",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Drive your own logged-in Chrome from DeepSeek Harness through a local Native Messaging host: background windows, real DOM actions, automatic cleanup, and a takeover capsule only you can unlock. 让 agent 用你已登录的 Chrome 干活：后台无焦点、自动收尾、可人工接管。",
   "license": "MIT",
   "author": "Feahter",
@@ -27,7 +27,7 @@
     "HANDOFF.md"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+    "dsh": ">=0.2.1-rc.4 <0.5.0-0",
     "node": ">=22.15"
   },
   "dsh": {

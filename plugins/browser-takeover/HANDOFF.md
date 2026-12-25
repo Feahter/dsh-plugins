@@ -61,7 +61,7 @@ MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1F0Kecl1OEYYMGDkVKPsi3R8b04BFkiSYUdC
 
 | 文件 | 作用 |
 | --- | --- |
-| `extension/`（8 个文件） | 上游 MV3 扩展整包 vendor；`manifest.json` 换 `key`/名字/版本 0.1.0；`shared.mjs` 换 `HOST_NAME=com.feahter.browser_takeover`、`EXTENSION_ID=faphpoegpfdnamcolmggameiblbofdfm`；胶囊文案改「接管浏览器」 |
+| `extension/`（8 个文件） | 上游 MV3 扩展整包 vendor；`manifest.json` 换 `key`/名字/版本 0.1.1；`shared.mjs` 换 `HOST_NAME=com.feahter.browser_takeover`、`EXTENSION_ID=faphpoegpfdnamcolmggameiblbofdfm`；胶囊文案改「接管浏览器」 |
 | `host/`（5 个文件） | Native Messaging 宿主；`main.mjs` 根目录改 `BROWSER_TAKEOVER_HOME || ~/.dsh/browser-takeover` |
 | `test/controller.test.mjs`、`test/protocol.test.mjs` | 上游回归基线 12 个用例 |
 | `test/install.test.mjs` | 安装器 10 个用例：幂等、模式位被改、文件被改、等价重排 manifest、外来 manifest、–dry-run 不落盘、marker 记录的 node 优先于当前进程、manifest 模式位修复、/tmp 软链父目录、`BROWSER_TAKEOVER_NODE` 覆盖 |

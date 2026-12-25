@@ -1,4 +1,4 @@
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 export const HOST_NAME = "com.feahter.browser_takeover";
 export const EXTENSION_ID = "faphpoegpfdnamcolmggameiblbofdfm";
 export const DEFAULT_PORT = 19333;

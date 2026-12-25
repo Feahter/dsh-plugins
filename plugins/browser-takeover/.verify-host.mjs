@@ -29,7 +29,7 @@ const server = createServer((req, res) => {
   }
   if (req.url === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    res.end(JSON.stringify({ ok: true, bridgeVersion: '0.1.0', port: server.address().port, pid: process.pid }));
+    res.end(JSON.stringify({ ok: true, bridgeVersion: '0.1.1', port: server.address().port, pid: process.pid }));
     return;
   }
   const chunks = [];
@@ -41,7 +41,7 @@ const server = createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ ok: true, result }));
     };
-    if (method === 'status') return reply({ bridgeVersion: '0.1.0', ownership: received.includes('taken') ? 'user' : 'agent' });
+    if (method === 'status') return reply({ bridgeVersion: '0.1.1', ownership: received.includes('taken') ? 'user' : 'agent' });
     if (method === 'workspace.list') return reply({ workspaces: [] });
     if (method === 'workspace.enter') return reply({ workspaceId: 'agent-1', name: params.name, mode: 'window', tabIds: [] });
     if (method === 'tab.open') return reply({ tabId: 42, url: params.url, active: false, mode: 'window' });
@@ -130,7 +130,7 @@ assert.equal(verified.ok, false);
 assert.equal(verified.checks.some((check) => check.id === 'live' && check.ok === false), true);
 
 // 2. Installed but wrong token: unreachable, still no throw.
-const bridgeInfo = { host: '127.0.0.1', port, token, bridgeVersion: '0.1.0', pid: process.pid };
+const bridgeInfo = { host: '127.0.0.1', port, token, bridgeVersion: '0.1.1', pid: process.pid };
 writeFileSync(bridgeFile, JSON.stringify({ ...bridgeInfo, token: 'b'.repeat(64) }));
 const unauthenticated = await call('browser_status', {});
 assert.equal(unauthenticated.installed, true);

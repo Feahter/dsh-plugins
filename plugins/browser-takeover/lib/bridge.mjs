@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 export const ROOT = process.env.BROWSER_TAKEOVER_HOME || join(homedir(), '.dsh', 'browser-takeover');
 export const BRIDGE_FILE = join(ROOT, 'bridge.json');
 export const AUDIT_FILE = join(ROOT, 'audit.jsonl');
