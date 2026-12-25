@@ -725,15 +725,17 @@ function revealInFinder(target) {
 }
 
 async function dispatchRoute({ method, pathname, searchParams, headers, bodyText, connection, root, getLibrary, briefer, versionChecker, ctx }) {
-  if (!connection || typeof connection.requestRejection !== 'function') {
+  if (!connection) {
     return {
       status: 503,
       payload: { ok: false, error: { message: '资源库面板需要 Harness connection 服务。', code: 'unavailable' } },
     }
   }
-  const rejection = connection.requestRejection({ headers })
-  if (rejection) {
-    return { status: rejection, payload: { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } } }
+  if (typeof connection.requestRejection === 'function') {
+    const rejection = connection.requestRejection({ headers })
+    if (rejection) {
+      return { status: rejection, payload: { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } } }
+    }
   }
   if (pathname !== ROUTE_PREFIX && !pathname.startsWith(`${ROUTE_PREFIX}/`)) {
     return { status: 404, payload: { ok: false, error: { message: 'Not found', code: 'not-found' } } }

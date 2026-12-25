@@ -457,11 +457,16 @@ async function run() {
   })
 
   console.log('\nHTTP 路由')
-  await checkAsync('无 connection 服务时失败关闭 503', async () => {
+  await checkAsync('无 connection 服务时失败关闭 503，无 requestRejection 时交给 Web 载体', async () => {
     ref.value = undefined
     const { res, json } = await request(routes, 'GET', `${PREFIX}/state`)
     assert.equal(res.status, 503)
     assert.equal(json.ok, false)
+    assert.equal(json.error.code, 'unavailable')
+    ref.value = {}
+    const noMethod = await request(routes, 'GET', `${PREFIX}/state`)
+    assert.equal(noMethod.res.status, 200, '0.4 connection without requestRejection must be allowed')
+    assert.equal(noMethod.json.ok, true)
     ref.value = { requestRejection: () => 0 }
   })
 
@@ -557,11 +562,17 @@ async function run() {
     assert.match(pv.json.data.text, /正文 hello world/)
     assert.ok(!/var x = 1/.test(pv.json.data.text), '脚本内容应被剥掉')
     const thumb = await request(routes, 'GET', `${PREFIX}/items/${entry.id}/thumb`)
-    if (process.platform === 'darwin') {
-      assert.equal(thumb.res.status, 200)
-      assert.equal(thumb.res.headers['content-type'], 'image/png')
-    } else {
+    if (process.platform !== 'darwin') {
+      // 非 macOS 没有 Quick Look，应明确报 415 preview-unavailable。
       assert.equal(thumb.res.status, 415)
+      assert.equal(thumb.json && thumb.json.error && thumb.json.error.code, 'preview-unavailable')
+    } else if (thumb.res.status === 415 && process.env.CONTEXT_LIB_ALLOW_NO_QUICKLOOK === '1') {
+      // 仅在显式声明的无桌面会话/CI 中允许 qlmanage 不可用，避免掩盖 macOS 回归。
+      assert.equal(thumb.json && thumb.json.error && thumb.json.error.code, 'preview-unavailable')
+    } else {
+      // 桌面 macOS 会话里 Quick Look 应返回 PNG 缩略图。
+      assert.equal(thumb.res.status, 200, 'macOS Quick Look should return a thumbnail')
+      assert.equal(thumb.res.headers['content-type'], 'image/png')
     }
   })
 

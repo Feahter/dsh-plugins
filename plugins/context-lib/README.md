@@ -80,7 +80,7 @@ dsh plugin --profile desktop add link:$HOME/Documents/deepseek-harness/dsh-plugi
 
 ## HTTP API
 
-前缀 `/api/context-lib`，同一套鉴权（`connection.requestRejection`），失败关闭。统一包络 `{ok:true,data}` / `{ok:false,error:{message,code,hint?}}`。完整契约见 [docs/API.md](docs/API.md)。
+前缀 `/api/context-lib`，同一套鉴权（旧版走 `connection.requestRejection`；缺 `connection` 时 503 失败关闭，DSH 0.4 无该方法时交由 Web 载体默认鉴权）。统一包络 `{ok:true,data}` / `{ok:false,error:{message,code,hint?}}`。完整契约见 [docs/API.md](docs/API.md)。
 
 ## 开发与验收
 
@@ -101,7 +101,7 @@ npm test                          # 上面三项一起跑
 
 ## 属于 dsh-plugins
 
-本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十一个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
+本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十四个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
 
 ```
 https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json

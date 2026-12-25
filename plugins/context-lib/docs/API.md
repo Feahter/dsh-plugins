@@ -148,7 +148,7 @@ export async function createLibrary(root, options = {})  // -> Library；options
 
 ## 6. HTTP API（`index.js`，前缀 `/api/context-lib`）
 
-统一返回 `{ok:true,data}` 或 `{ok:false,error:{message,code,hint?}}`。每个请求先过 `ctx.get('connection').requestRejection({headers})`，无 connection 服务返回 503，被拒返回其状态码；`HEAD` 等同 `GET` 但无 body。请求 body 上限 1MB。
+统一返回 `{ok:true,data}` 或 `{ok:false,error:{message,code,hint?}}`。每个请求先鉴权：无 connection 服务返回 503；有 connection 而无 `requestRejection`（DSH 0.4 由 Web 载体默认鉴权）则放行；否则调用 `requestRejection({headers})`，被拒返回其状态码。`HEAD` 等同 `GET` 但无 body。请求 body 上限 1MB。
 
 | 方法与路径 | 入参 | data |
 | --- | --- | --- |
