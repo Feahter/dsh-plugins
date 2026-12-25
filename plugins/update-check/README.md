@@ -84,7 +84,7 @@ config:
 
 ## Host API
 
-全部路由同源 + `connection.requestRejection` 鉴权（与面板一致），JSON 响应 `cache-control: no-store`。
+全部路由同源 + 鉴权：旧版 Harness 走 `connection.requestRejection`（缺 `connection` 时 503 fail-closed），0.4 无该方法时交由 Web 载体默认鉴权；JSON 响应 `cache-control: no-store`。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |

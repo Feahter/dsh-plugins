@@ -460,14 +460,16 @@ export function createRouteHandler(ctx, host, versionChecker, sourceUpdater) {
   return async function handle(req, res, options = {}) {
     const { bodyText = '' } = options
     const connection = typeof ctx?.get === 'function' ? ctx.get('connection') : undefined
-    if (!connection || typeof connection.requestRejection !== 'function') {
+    if (!connection) {
       send(res, 503, { ok: false, error: { kind: 'unavailable', message: 'The Harness connection service is missing.' } })
       return
     }
-    const rejection = connection.requestRejection({ headers: req.headers ?? {} })
-    if (rejection) {
-      send(res, rejection, { ok: false, error: { kind: 'unauthorized', message: 'Unauthorized' } })
-      return
+    if (typeof connection.requestRejection === 'function') {
+      const rejection = connection.requestRejection({ headers: req.headers ?? {} })
+      if (rejection) {
+        send(res, rejection, { ok: false, error: { kind: 'unauthorized', message: 'Unauthorized' } })
+        return
+      }
     }
     let url
     try {

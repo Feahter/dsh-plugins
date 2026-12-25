@@ -203,7 +203,7 @@ await check('host: a slower stale probe cannot undo an explicit refresh', async 
   assert.equal(cached.latest.version, '0.3.0', 'the stale probe overwrote the refreshed cache')
 })
 
-await check('route: 503 without connection, 401 on rejection, 404 off-path', async () => {
+await check('route: 503 without connection, no requestRejection allowed, 401 on rejection, 404 off-path', async () => {
   let connection
   const host = hostModule.createHost({ feedUrl: 'http://127.0.0.1:1/feeds/' }, { readInstalledVersion: async () => '0.2.1-rc.4' })
   const handler = hostModule.createRouteHandler({ get: () => connection }, host)
@@ -212,6 +212,9 @@ await check('route: 503 without connection, 401 on rejection, 404 off-path', asy
   try {
     const base = `http://127.0.0.1:${port}${hostModule.__internals.ROUTE_PREFIX}`
     assert.equal((await fetch(`${base}/status`)).status, 503)
+    connection = {}
+    assert.equal((await fetch(`${base}/status`)).status, 200)
+    connection = undefined
     connection = { requestRejection: () => 401 }
     assert.equal((await fetch(`${base}/status`)).status, 401)
     connection = { requestRejection: () => undefined }
