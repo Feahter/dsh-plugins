@@ -58,12 +58,15 @@ function readBody(req) {
 }
 
 /**
- * Web 服务不会替插件路由鉴权，每个请求都自己检查 Host/Origin 和登录凭证。
- * 拿不到鉴权服务时一律拒绝（和 media-desk 同一套规矩）。
+ * 旧版 Harness 的 Web 服务不会替插件路由鉴权，需要在每个请求上检查
+ * Host/Origin 和登录凭证。0.4 移除了 `requestRejection`，`webServer` 路由
+ * 默认 `auth: 'required'` 且在进入 handler 前完成鉴权，因此方法不存在时
+ * 交给 Web 载体处理。
  */
 export function requestRejection(ctx, req) {
   const connection = ctx.get('connection')
-  if (typeof connection?.requestRejection !== 'function') return 403
+  if (!connection) return 403
+  if (typeof connection.requestRejection !== 'function') return undefined
   return connection.requestRejection({ headers: req.headers })
 }
 

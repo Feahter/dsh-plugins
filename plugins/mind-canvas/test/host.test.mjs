@@ -10,7 +10,7 @@ import { mapInspirations } from '../src/inspirations.js'
 import { outline, addChildren, findNode, summarize } from '../src/outline.js'
 import { toMarkdown } from '../src/export.js'
 import { buildPrompt, normalizeIdeas, extractJson } from '../src/llm.js'
-import { createTools, route } from '../index.js'
+import { createTools, route, requestRejection } from '../index.js'
 
 async function tempStore() {
   const dir = await mkdtemp(join(tmpdir(), 'mc-test-'))
@@ -35,6 +35,14 @@ function sampleState() {
 }
 
 // --------------------------------------------------------------- 存储
+
+test('requestRejection：缺 connection 403，0.4 无方法交给载体，有方法转发状态码', () => {
+  const req = { headers: { host: '127.0.0.1:53729' } }
+  assert.equal(requestRejection({ get: () => undefined }, req), 403)
+  assert.equal(requestRejection({ get: () => ({}) }, req), undefined)
+  assert.equal(requestRejection({ get: () => ({ requestRejection: () => 401 }) }, req), 401)
+  assert.equal(requestRejection({ get: () => ({ requestRejection: () => undefined }) }, req), undefined)
+})
 
 test('写入再读出是同一条数据（原子替换后文件可解析）', async () => {
   const { store, cleanup } = await tempStore()
