@@ -97,7 +97,7 @@ const entrySettingsRegion = String.raw`
 		}
 		/** Settings launcher row at the end of the global panel list. */
 		function PanelSettingsRow({ wide, label, onClick }) {
-			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Tooltip, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Tooltip, {
 				label,
 				delayMs: 500,
 				disabled: wide,
@@ -110,7 +110,7 @@ const entrySettingsRegion = String.raw`
 					children: [(0, react_jsx_runtime.jsx)("span", {
 						className: SidebarRoot_module_css_default.panelGlyph,
 						"aria-hidden": "true",
-						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconSettingsOutlineRegular, { size: wide ? 16 : 18 })
+						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconSettingsOutlineRegular, { size: wide ? 16 : 18 })
 					}), wide && (0, react_jsx_runtime.jsx)("span", {
 						className: clsx(SidebarRoot_module_css_default.panelTitle, SidebarRoot_module_css_default.wide),
 						children: label
@@ -119,17 +119,18 @@ const entrySettingsRegion = String.raw`
 			});
 		}
 		/** One row of the settings dialog: icon, label, order controls, and a list toggle. */
-		function EntrySettingsItem({ id, label, index, last, hidden, locked, onMove, onPinnedChange, renderSlot, t }) {
+		function EntrySettingsItem({ id, label, index, last, hidden, locked, onMove, onPinnedChange, renderFactorySlot, t }) {
 			return (0, react_jsx_runtime.jsxs)("li", {
 				className: clsx("dsh-entry-settings-item", hidden && "dsh-entry-settings-itemHidden"),
 				children: [
 					(0, react_jsx_runtime.jsx)("span", {
 						className: "dsh-entry-settings-glyph",
 						"aria-hidden": "true",
-						children: renderSlot("sidebar.panellist", {
-							size: 16,
+						children: renderFactorySlot("sidebar.panel.icon", {
+							id,
+							size: 14,
 							active: false
-						}, { only: id })
+						})
 					}),
 					(0, react_jsx_runtime.jsx)("span", {
 						className: "dsh-entry-settings-name",
@@ -144,7 +145,7 @@ const entrySettingsRegion = String.raw`
 						onClick: () => {
 							onMove(id, -1);
 						},
-						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronUpOutlineRegular, { size: 14 })
+						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconChevronUpOutlineRegular, { size: 14 })
 					}),
 					(0, react_jsx_runtime.jsx)("button", {
 						type: "button",
@@ -155,7 +156,7 @@ const entrySettingsRegion = String.raw`
 						onClick: () => {
 							onMove(id, 1);
 						},
-						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconChevronDownOutlineRegular, { size: 14 })
+						children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconChevronDownOutlineRegular, { size: 14 })
 					}),
 					(0, react_jsx_runtime.jsx)("input", {
 						type: "checkbox",
@@ -172,7 +173,7 @@ const entrySettingsRegion = String.raw`
 			});
 		}
 		/** Dialog that reorders the global panels and chooses which ones the list shows. */
-		function EntrySettingsDialog({ open, onClose, entries, unpinned, onOrder, onPinnedChange, onReset, renderSlot, t }) {
+		function EntrySettingsDialog({ open, onClose, entries, unpinned, onOrder, onPinnedChange, onReset, renderFactorySlot, t }) {
 			const order = entries.map((entry) => entry.id);
 			const move = (id, delta) => {
 				const from = order.indexOf(id);
@@ -183,7 +184,7 @@ const entrySettingsRegion = String.raw`
 				next.splice(to, 0, moved);
 				onOrder(next);
 			};
-			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Modal, {
+			return (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Modal, {
 				open,
 				onClose,
 				title: t("entries.title"),
@@ -214,7 +215,7 @@ const entrySettingsRegion = String.raw`
 						locked: entry.id === "plugins",
 						onMove: move,
 						onPinnedChange,
-						renderSlot,
+						renderFactorySlot,
 						t
 					}, entry.id))
 				})
@@ -223,110 +224,66 @@ const entrySettingsRegion = String.raw`
 		//#endregion
 `;
 
-replaceOnce("const NO_PANELS = [];", "const NO_PANELS = [];\n" + entrySettingsRegion, "NO_PANELS");
+replaceOnce("const NO_PANELS=[];", "const NO_PANELS=[];" + entrySettingsRegion, "NO_PANELS");
 
 // ── 2. pins start from storage and every change is persisted ──
 replaceOnce(
-  `const store = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)({ unpinned: NO_PANELS });`,
-  `const store = (0, _deepseek_ai_dsh_client_store.createSnapshotStore)({ unpinned: readEntryPrefs().unpinned });`,
+  "const store=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)({unpinned:NO_PANELS});",
+  "const store=(0,_deepseek_ai_dsh_client_store.createSnapshotStore)({unpinned:readEntryPrefs().unpinned});",
   "pin store init",
 );
 replaceOnce(
-  `					store.set({ unpinned: pinned ? current.filter((entry) => entry !== id) : [...current, id] });`,
-  `					const next = pinned ? current.filter((entry) => entry !== id) : [...current, id];
-					store.set({ unpinned: next });
-					writeEntryPrefs({ unpinned: next });`,
+  "store.set({unpinned:pinned?current.filter(entry=>entry!==id):[...current,id]})",
+  "const next=pinned?current.filter(entry=>entry!==id):[...current,id];store.set({unpinned:next});writeEntryPrefs({unpinned:next});",
   "setPinned body",
 );
 
 // ── 3. SidebarRoot: order-aware list, dialog state, launcher row, dialog ──
 replaceOnce(
-  `function SidebarRoot({ collapsed, width, startSession, toggleSidebar, selectPanel, setPinned, trackEntryClick, useRemoteAccess, usePanels, useEntryPins, useEntryActions, useShortcuts, usePanelInfo, t, renderSlot }) {`,
-  `function SidebarRoot({ collapsed, width, startSession, toggleSidebar, selectPanel, setPinned, setOrder, trackEntryClick, useRemoteAccess, usePanels, useEntryPins, useEntryOrder, useEntryActions, useShortcuts, usePanelInfo, t, renderSlot }) {`,
+  "function SidebarRoot({collapsed,width,drawer,animating,startSession,toggleSidebar,selectPanel,setPinned,trackEntryClick,useRemoteAccess,usePanels,useEntryPins,useEntryActions,useShortcuts,usePanelInfo,t,renderSlot,renderFactorySlot}){",
+  "function SidebarRoot({collapsed,width,drawer,animating,startSession,toggleSidebar,selectPanel,setPinned,setOrder,trackEntryClick,useRemoteAccess,usePanels,useEntryPins,useEntryOrder,useEntryActions,useShortcuts,usePanelInfo,t,renderSlot,renderFactorySlot}){",
   "SidebarRoot signature",
 );
 replaceOnce(
-  `			const unpinned = useEntryPins((ids) => ids);`,
-  `			const unpinned = useEntryPins((ids) => ids);
-			const entryOrder = useEntryOrder((ids) => ids);
-			const [entriesOpen, setEntriesOpen] = (0, react.useState)(false);
-			const orderedPanels = applyEntryOrder(panels, entryOrder);`,
+  "const unpinned=useEntryPins(ids=>ids);",
+  "const unpinned=useEntryPins(ids=>ids);const entryOrder=useEntryOrder(ids=>ids);const[entriesOpen,setEntriesOpen]=(0,react.useState)(false);const orderedPanels=applyEntryOrder(panels,entryOrder);",
   "SidebarRoot hooks",
 );
 replaceOnce(
-  `						children: [panels.filter(({ id }) => id === "plugins" || !unpinned.includes(id)).map(`,
-  `						children: [orderedPanels.filter(({ id }) => id === "plugins" || !unpinned.includes(id)).map(`,
+  "panels.filter(({id})=>id===`plugins`||!hasEntryActions||!unpinned.includes(id)).map(",
+  "orderedPanels.filter(({id})=>id===`plugins`||!hasEntryActions||!unpinned.includes(id)).map(",
   "panel list filter",
 );
 replaceOnce(
-  `							entries: panels.filter(({ id }) => id !== "plugins").map(({ id, label }) => ({`,
-  `							entries: orderedPanels.filter(({ id }) => id !== "plugins").map(({ id, label }) => ({`,
+  "entries:panels.filter(({id})=>id!==`plugins`).map(",
+  "entries:orderedPanels.filter(({id})=>id!==`plugins`).map(",
   "more menu entries",
 );
 replaceOnce(
-  `\t\t\t\t\t\t})]
-\t\t\t\t\t}),
-\t\t\t\t\t(0, react_jsx_runtime.jsx)("div", {
-\t\t\t\t\t\tclassName: SidebarRoot_module_css_default.regionArea,`,
-  `\t\t\t\t\t\t})]
-\t\t\t\t\t}), (0, react_jsx_runtime.jsx)(PanelSettingsRow, {
-\t\t\t\t\t\twide,
-\t\t\t\t\t\tlabel: t("entries.settings"),
-\t\t\t\t\t\tonClick: () => {
-\t\t\t\t\t\t\tsetEntriesOpen(true);
-\t\t\t\t\t\t}
-\t\t\t\t\t}),
-\t\t\t\t\t(0, react_jsx_runtime.jsx)("div", {
-\t\t\t\t\t\tclassName: SidebarRoot_module_css_default.regionArea,`,
+  "trackEntryClick,renderSlot})]}),(0,react_jsx_runtime.jsx)(`div`,{className:SidebarRoot_module_css_default.regionArea,",
+  "trackEntryClick,renderSlot}),(0,react_jsx_runtime.jsx)(PanelSettingsRow,{wide,label:t(\"entries.settings\"),onClick:()=>{setEntriesOpen(true)}})]}),(0,react_jsx_runtime.jsx)(`div`,{className:SidebarRoot_module_css_default.regionArea,",
   "launcher row",
 );
 replaceOnce(
-  `\t\t\t\t\t\t\tchildren: renderSlot("sidebar.settings", { wide })
-\t\t\t\t\t\t})]
-\t\t\t\t\t})
-\t\t\t\t]`,
-  `\t\t\t\t\t\t\tchildren: renderSlot("sidebar.settings", { wide })
-\t\t\t\t\t\t})]
-\t\t\t\t\t}), (0, react_jsx_runtime.jsx)(EntrySettingsDialog, {
-						open: entriesOpen,
-						onClose: () => {
-							setEntriesOpen(false);
-						},
-						entries: orderedPanels.map(({ id, label }) => ({
-							id,
-							label
-						})),
-						unpinned,
-						onOrder: setOrder,
-						onPinnedChange: setPinned,
-						onReset: () => {
-							setOrder([]);
-							for (const id of unpinned) setPinned(id, true);
-						},
-						renderSlot,
-						t
-					})
-				]`,
+  "children:renderSlot(`sidebar.settings`,{wide})})]})]})}",
+  "children:renderSlot(`sidebar.settings`,{wide})})]}),(0,react_jsx_runtime.jsx)(EntrySettingsDialog,{open:entriesOpen,onClose:()=>{setEntriesOpen(false)},entries:orderedPanels.map(({id,label})=>({id,label})),unpinned,onOrder:setOrder,onPinnedChange:setPinned,onReset:()=>{setOrder([]);for(const id of unpinned)setPinned(id,true)},renderFactorySlot,t})]})}",
   "dialog mount",
 );
 
 // ── 4. inject the new order store and setter into the sidebar's slot props ──
 replaceOnce(
-  `			const panelPins = createPanelPins();`,
-  `			const panelPins = createPanelPins();
-			const entryOrder = createEntryOrder();`,
+  "const panelPins=createPanelPins();",
+  "const panelPins=createPanelPins();const entryOrder=createEntryOrder();",
   "order store",
 );
 replaceOnce(
-  `				setPinned: panelPins.setPinned,`,
-  `				setPinned: panelPins.setPinned,
-				setOrder: entryOrder.setOrder,`,
+  "setPinned:panelPins.setPinned,",
+  "setPinned:panelPins.setPinned,setOrder:entryOrder.setOrder,",
   "setOrder prop",
 );
 replaceOnce(
-  `					entryPins: panelPins.unpinned,`,
-  `					entryPins: panelPins.unpinned,
-					entryOrder: entryOrder.order,`,
+  "entryPins:panelPins.unpinned,entryActions",
+  "entryPins:panelPins.unpinned,entryOrder:entryOrder.order,entryActions",
   "entryOrder hook",
 );
 
@@ -426,28 +383,25 @@ const moreValue = {
 };
 
 for (const [lang, values] of Object.entries(copy)) {
-  const anchor = `			"panels.more": "${moreValue[lang]}",`;
+  const anchor = '"panels.more":`' + moreValue[lang] + '`,';
   const lines = [
-    `			"entries.settings": ${JSON.stringify(values.settings)},`,
-    `			"entries.title": ${JSON.stringify(values.title)},`,
-    `			"entries.description": ${JSON.stringify(values.description)},`,
-    `			"entries.show": ${JSON.stringify(values.show)},`,
-    `			"entries.moveUp": ${JSON.stringify(values.moveUp)},`,
-    `			"entries.moveDown": ${JSON.stringify(values.moveDown)},`,
-    `			"entries.reset": ${JSON.stringify(values.reset)},`,
-    `			"entries.close": ${JSON.stringify(values.close)},`,
+    `"entries.settings": ${JSON.stringify(values.settings)},`,
+    `"entries.title": ${JSON.stringify(values.title)},`,
+    `"entries.description": ${JSON.stringify(values.description)},`,
+    `"entries.show": ${JSON.stringify(values.show)},`,
+    `"entries.moveUp": ${JSON.stringify(values.moveUp)},`,
+    `"entries.moveDown": ${JSON.stringify(values.moveDown)},`,
+    `"entries.reset": ${JSON.stringify(values.reset)},`,
+    `"entries.close": ${JSON.stringify(values.close)},`,
   ].join("\n");
-  replaceOnce(anchor, `${anchor}\n${lines}`, `locale ${lang}`);
+  replaceOnce(anchor, anchor + "\n" + lines, `locale ${lang}`);
 }
 
-// ── 4. serve under this plugin's module id ───────────────────────────────────
-source = source.replace(
-  'id: "@deepseek-ai/dsh-client-ui-sidebar"',
-  'id: "dsh-sidebar-entries"',
-);
-source = source.replaceAll(
-  'tag.dataset.plugin = "@deepseek-ai/dsh-client-ui-sidebar"',
-  'tag.dataset.plugin = "dsh-sidebar-entries"',
+// ── 6. serve under this plugin's module id ──────────────────────────────────
+replaceOnce(
+  "window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-sidebar`",
+  "window.__ModuleLoader__.load({id:`dsh-sidebar-entries`",
+  "module id",
 );
 
 writeFileSync(outPath, source);

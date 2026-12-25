@@ -1,6 +1,6 @@
 {
   "name": "dsh-sidebar-entries",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "侧边栏入口设置：给左侧入口列表加一行「入口设置」，可调整上下顺序、隐藏不常用的入口，刷新与重启都保留。",
   "author": "Feahter",
   "license": "MIT",
@@ -34,7 +34,7 @@
     "README.md"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+    "dsh": ">=0.4.0-alpha.1 <0.5.0-0",
     "node": ">=22.15"
   },
   "dsh": {
@@ -45,8 +45,13 @@
       "platform": "web",
       "immediately": true,
       "inject": [
+        "@deepseek-ai/dsh-api-workspace-controller",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-session",
+        "@deepseek-ai/dsh-client-ui-workspace",
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-layout"
+        "@deepseek-ai/dsh-client-shortcuts"
       ]
     }
   },

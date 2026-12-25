@@ -2,10 +2,26 @@
 //
 // Usage: node test/e2e.mjs <url-with-token> <out-dir>
 //
-// Requires puppeteer-core and a local Chrome; both are taken from the desktop
-// profile, matching how this plugin is verified on this machine.
-import puppeteer from "/Users/fuzhuo/.dsh/profiles/desktop/node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js";
+// Requires puppeteer-core and a local Chrome. Point PUPPETEER_CORE_PATH at an
+// installed puppeteer-core entry when it is not available from the desktop profile.
 import { mkdirSync } from "node:fs";
+
+const importPuppeteer = async () => {
+  const candidates = [
+    process.env.PUPPETEER_CORE_PATH,
+    "puppeteer-core",
+  ].filter(Boolean);
+  const errors = [];
+  for (const candidate of candidates) {
+    try {
+      return await import(candidate);
+    } catch (error) {
+      errors.push(candidate + ": " + error.message);
+    }
+  }
+  throw new Error("puppeteer-core not found; set PUPPETEER_CORE_PATH\n" + errors.join("\n"));
+};
+const puppeteer = (await importPuppeteer()).default;
 
 const url = process.argv[2];
 const out = process.argv[3] ?? "/tmp/sidebar-entries-e2e";
@@ -16,11 +32,11 @@ if (!url) {
 mkdirSync(out, { recursive: true });
 
 const SETTINGS_LABELS = ["入口设置", "Entry settings"];
-const RESET_LABELS = ["恢复默认", "Restore defaults"];
+const RESET_LABELS = ["恢复默认", "Reset"];
 const MOVE_UP_LABELS = ["上移", "Move up"];
 
 const browser = await puppeteer.launch({
-  executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  executablePath: process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   headless: "new",
   args: ["--no-sandbox", "--disable-gpu", "--window-size=1200,860"],
   defaultViewport: { width: 1200, height: 860, deviceScaleFactor: 2 },
@@ -187,6 +203,8 @@ check("problemsEmpty", problems.length === 0);
 result.ok = Boolean(
   opened &&
     problems.length === 0 &&
+    result.checks.resetClicked &&
+    result.checks.storageCleared &&
     result.checks.removedAfterHide &&
     result.checks.orderChanged &&
     result.checks.removedAfterReload &&

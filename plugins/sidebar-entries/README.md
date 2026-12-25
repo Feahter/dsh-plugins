@@ -4,14 +4,14 @@
 
 ## 它做了什么
 
-DSH 的左侧列表由 `@deepseek-ai/dsh-client-ui-sidebar` 渲染，入口顺序来自各插件注册的 `order`，显示/隐藏来自一个只存在内存的 pin 集合。官方没有持久化入口，这个插件替换掉核心侧边栏，并在上面做了四处改动：
+DSH 的左侧列表由 `@deepseek-ai/dsh-client-ui-sidebar` 渲染，入口顺序来自各插件注册的 `order`，显示/隐藏来自一个只存在内存的 pin 集合。0.4 官方新增了「更多」菜单和单条入口的取消固定按钮，但这些选择仍不跨刷新保留。这个插件替换掉核心侧边栏，并在 0.4 的行为上做了四处改动：
 
 1. pin 集合改为从 `localStorage` 读取、每次变更写回；
 2. 新增一份持久化的入口顺序快照，列表与「更多」菜单都按这份顺序排序，未列出的新入口按注册顺序排在后面；
 3. 列表末尾、`更多` 下方新增一行 `入口设置`（齿轮图标），折叠成 rail 时只显示图标；
 4. 新增设置对话框：每行 = 原图标 + 名称 + 上移/下移 + 显示勾选框；底部 `恢复默认` 清空顺序并重新显示全部。`插件` 是进入插件页的兜底入口，勾选框固定勾上、不可隐藏。
 
-隐藏的入口不会消失，仍然在 `更多` 菜单里可以点开——这样不会出现「找不到回来」的死路。
+隐藏的入口不会消失，仍然在 `更多` 菜单里可以点开——这样不会出现「找不到回来」的死路。0.4 官方「更多」菜单里的取消固定/重新固定也会写回同一份持久化配置，与设置对话框保持同步。
 
 ## 安装
 
@@ -43,7 +43,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 兼容性与升级
 
-- **它替换核心侧边栏**，不是旁挂扩展：`client.js` 是 `@deepseek-ai/dsh-client-ui-sidebar` 0.2.1-rc.4 的补丁版。DSH 升级后，新版侧边栏自己的改动不会出现在这里；如果新版改了侧边栏结构，需要重新取原始 bundle、跑 `tools/patch-client.mjs` 再发版。
+- **它替换核心侧边栏**，不是旁挂扩展：`client.js` 是 `@deepseek-ai/dsh-client-ui-sidebar` 0.4.0-alpha.1 的补丁版，仅支持 DSH `>=0.4.0-alpha.1 <0.5.0-0`。0.4 之前（0.2.x / 0.3.x）请安装 0.1.0。DSH 升级后，新版侧边栏自己的改动不会出现在这里；如果新版改了侧边栏结构，需要重新取原始 bundle、跑 `tools/patch-client.mjs` 再发版。
 - 不要与其他「替换侧边栏」的补丁同时启用（例如旧的手工 `install.sh` override）：两个实现都会注册同一个 `sidebar` slot，客户端会拒绝第二个。
 - 只影响 Web 客户端半片，宿主侧没有任何行为。
 
@@ -73,7 +73,7 @@ index.js               宿主半片（无行为，只为让插件出现在 Loade
 client.js              打过补丁的侧边栏 client bundle（本插件的 client 半片）
 cordis.patch.yml       禁用核心行 + 插入本插件的行
 icon.svg               市场图标
-tools/pristine-client.js   0.2.1-rc.4 原始 bundle（重新生成用，不进包）
+tools/pristine-client.js   0.4.0-alpha.1 原始 bundle（重新生成用，不进包）
 tools/patch-client.mjs     补丁脚本（断言锚点唯一，可重放）
 test/e2e.mjs           puppeteer 交互验收
 ```
