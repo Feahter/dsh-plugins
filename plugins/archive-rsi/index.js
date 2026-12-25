@@ -966,21 +966,25 @@ async function readJsonBody(req) {
 }
 
 /**
- * Build the panel handler. Fails closed when the connection service is missing,
- * and reuses its Host/Origin/browser-auth checks for every route, because a raw
- * `webServer` route is not authenticated by the carrier.
+ * Build the panel handler. Older Harness versions need the connection
+ * service's Host/Origin/browser-auth checks on every route. Harness 0.4
+ * removed `requestRejection`; `webServer` routes now default to
+ * `auth: 'required'` and are authenticated before the handler runs, so when the
+ * method is absent the Web carrier's admission stands.
  */
 export function buildPanelHandler({ store, paths, state, config, ensureReady, getConnection }) {
   return async function handler(req, res) {
     const connection = typeof getConnection === 'function' ? getConnection() : undefined;
-    if (!connection || typeof connection.requestRejection !== 'function') {
+    if (!connection) {
       sendJson(res, 503, { ok: false, error: { code: 'unavailable', message: 'connection service unavailable' } });
       return;
     }
-    const rejection = connection.requestRejection({ headers: req.headers || {} });
-    if (rejection) {
-      sendJson(res, rejection, { ok: false, error: { code: 'unauthorized', message: 'request rejected' } });
-      return;
+    if (typeof connection.requestRejection === 'function') {
+      const rejection = connection.requestRejection({ headers: req.headers || {} });
+      if (rejection) {
+        sendJson(res, rejection, { ok: false, error: { code: 'unauthorized', message: 'request rejected' } });
+        return;
+      }
     }
     const url = new URL(req.url || '/', 'http://localhost');
     const segments = url.pathname

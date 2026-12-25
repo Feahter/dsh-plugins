@@ -187,7 +187,7 @@ U+F900–U+FAFF）」、单条 ≤32 字符、每条会话合计 ≤24 个，仍
   `~/.agents/skills/<slug>/SKILL.md`。
 - **目标漂移检测**：采纳时重算目标文件 hash，与提案创建时不一致 → `target-changed` 拒绝。
 - **Web 面板**：所有 `/api/archive-rsi/*` 复用 Harness 的 Connection 校验，connection
-  服务缺失时 503 失败关闭。
+  服务缺失时 503 失败关闭；DSH 0.4 无 `requestRejection` 方法时交由 Web 载体默认鉴权。
 
 ### 已知的加载语义（决定闭环能多快合上）
 
@@ -274,7 +274,7 @@ node archive-rsi/.verify-client.mjs  # 11 项：模块注册、插槽、locale�
 
 ## 属于 dsh-plugins
 
-本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十一个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
+本插件收录在 [dsh-plugins](https://github.com/Feahter/dsh-plugins)——十四个 DSH 插件与一份自托管的插件市场索引。在 DSH 的 **插件 → 发现** 里添加索引地址即可安装（也可直接看 [插件目录](https://github.com/Feahter/dsh-plugins#plugin-catalog)）：
 
 ```
 https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json

@@ -2467,13 +2467,18 @@ async function phaseRoutes() {
     return '401';
   });
 
-  await check('WEB.6', 'a missing connection service yields 503', async () => {
-    stub.ref.value = undefined;
+  await check('WEB.6', 'missing connection fails closed 503; absent requestRejection defers to the Web carrier', async () => {
+    stub.ref.value = {};
     const response = await httpCall(handler, { url: '/api/archive-rsi/overview' });
-    assertEqual(response.status, 503, 'status');
-    assert(response.json && response.json.ok === false, 'body.ok should be false');
+    assertEqual(response.status, 200, 'status without requestRejection');
+    assert(response.json && response.json.ok === true, 'route should answer when the Web carrier authenticates');
+    stub.ref.value = undefined;
+    const again = await httpCall(handler, { url: '/api/archive-rsi/overview' });
+    assertEqual(again.status, 503, 'status without connection');
+    assert(again.json && again.json.ok === false, 'body.ok should be false without connection');
+    assertEqual(again.json.error && again.json.error.code, 'unavailable', 'error.code');
     stub.ref.value = { requestRejection() { return undefined; } };
-    return '503';
+    return '503/200';
   });
 
   await check('WEB.7', 'POST /api/archive-rsi/autotag with {dryRun:true} returns {ok:true} and a numeric updated', async () => {

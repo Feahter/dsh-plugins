@@ -641,7 +641,8 @@ Plugin exports: `inject = ['tools', 'systemPrompt']` plus a deferred `ctx.inject
 for the panel routes, so a headless/SDK composition still gets the tools.
 
 Web routes under `/api/archive-rsi` (all fail-closed via `ctx.connection.requestRejection`;
-`503` when the connection service is absent, `401/403` matching its verdict). JSON only;
+`503` when the connection service is absent, `401/403` matching its verdict; Harness 0.4
+removes that method and authenticates in the Web carrier, so its absence defers to the carrier). JSON only;
 Query limits: an absent/zero `limit` (or `maxChars`) means the route default — `Number(null) === 0`
 must never degrade a list to one row or a transcript to one character.
 
