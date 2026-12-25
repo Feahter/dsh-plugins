@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 插件清单体检：11 个插件的 package.json 必填字段、engines 上界、发布产物、以及
+// 插件清单体检：14 个插件的 package.json 必填字段、engines 上界、发布产物、以及
 // index.json 与「被引用的那个 commit」里 package.json 的一致性。
 //
 // 依据：deepseek-ai/deepseek-harness docs/user/develop/basic/publish.md 与

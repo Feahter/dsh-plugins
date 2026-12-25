@@ -86,10 +86,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.4.2",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "33e007700e9accccfac0218413a75da02361f709",
+            "path": "plugins/realtime-voice"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.4.1",
           "publishTimestamp": 1796638958,
@@ -408,10 +422,24 @@
           "branches"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "1.2.2",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "126d66fbe0435bcee1a6442fdea688dc1bd13af5",
+            "path": "plugins/github-manager"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "1.2.1",
           "publishTimestamp": 1796638958,
@@ -529,10 +557,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.5.2",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "f72f7e97fc87c8e499450f2ea6edff74dfe0a918",
+            "path": "plugins/archive-rsi"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.5.1",
           "publishTimestamp": 1796638958,
@@ -709,10 +751,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.3.2",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "f070dca3be1d3ffb80efb63aa1dec4c1f682a79e",
+            "path": "plugins/dsh-360"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.3.1",
           "publishTimestamp": 1796638958,
@@ -829,10 +885,24 @@
           "dictation"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.4.2",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "5ff2266cabe7e614957565f259ecf21d4af52942",
+            "path": "plugins/mind-canvas"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.4.1",
           "publishTimestamp": 1796638958,
@@ -962,10 +1032,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "1.1.2",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "9fb197ca5202836400727c3a1f6871a078b73654",
+            "path": "plugins/task-ledger"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "1.1.1",
           "publishTimestamp": 1796638958,
@@ -1069,10 +1153,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1798213893
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.3.1",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "0599bb42364bdcec9a385fc814f10c457a2f9b91",
+            "path": "plugins/update-check"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.3.0",
           "publishTimestamp": 1798213893,
@@ -1176,10 +1274,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1797140744
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.10.1",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "ef9f01ff1716fa586ce3d7f7f2c77ff9b60c9bcd",
+            "path": "plugins/novel-forge"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.10.0",
           "publishTimestamp": 1797140744,
@@ -1383,10 +1495,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.3.3",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "6e053e3816f9feac61204c43c5cd35ce6b809f76",
+            "path": "plugins/context-lib"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.3.2",
           "publishTimestamp": 1796638958,
@@ -1519,10 +1645,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1796638958
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.2.2",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "d9e11d389dd5af026ebfb3c90ee7dd41e8453816",
+            "path": "plugins/voice-control"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.2.1",
           "publishTimestamp": 1796638958,
@@ -1621,10 +1761,24 @@
           "beta"
         ],
         "sortKeys": {
-          "updated": 1795749753
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "63f22ee62c25a9240dec1e74457287bfe1098f66",
+            "path": "plugins/sidebar-entries"
+          },
+          "engines": {
+            "dsh": ">=0.4.0-alpha.1 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.1.0",
           "publishTimestamp": 1795749753,
@@ -1672,10 +1826,24 @@
           "beta"
         ],
         "sortKeys": {
-          "updated": 1796821520
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.1.1",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "ff447e7451c293285a36ffa691ea7ed73a789d31",
+            "path": "plugins/browser-takeover"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.1.0",
           "publishTimestamp": 1796821520,
@@ -1724,10 +1892,24 @@
           "beta"
         ],
         "sortKeys": {
-          "updated": 1796973515
+          "updated": 1798238051
         }
       },
       "versions": [
+        {
+          "version": "0.1.1",
+          "publishTimestamp": 1798238051,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "6297ec0b5966338bb19344d51926323321d105af",
+            "path": "plugins/qqmail"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.1.0",
           "publishTimestamp": 1796973515,

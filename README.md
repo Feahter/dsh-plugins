@@ -67,7 +67,7 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 
 ### Requirements at a glance
 
-- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version; most cap at `<0.3.0-0`, while `update-check` accepts `<0.5.0-0` (see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
+- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version. Thirteen plugins accept DSH `<0.5.0-0` (`sidebar-entries` requires `>=0.4.0-alpha.1 <0.5.0-0`); `voice-companion` still caps at `<0.3.0-0` (see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
 - Node **22.15** or newer — declared by all fourteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
 - macOS for the `context-lib` document previews (`textutil`, `qlmanage`), `browser-takeover`'s Native Messaging host, and `update-check`'s optional source builds; the rest of their functionality is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
@@ -225,11 +225,11 @@ One premise in, a finished novel out: premise → world bible → characters →
 An **Entry settings** row below *More* in the sidebar: reorder the left-hand entries, hide the ones you rarely open, and keep both choices after a reload or a full restart.
 
 - **Persisted, not in-memory.** Order and visibility live in `localStorage` (`dsh.sidebar.entryPrefs.v1`); the official sidebar keeps its pin set in memory only, so it forgets on refresh.
-- **Nothing gets lost.** A hidden entry stays reachable under *More*, and *Plugins* is the fallback route, so it can never be hidden. *Restore defaults* clears both lists.
+- **Nothing gets lost.** A hidden entry stays reachable under *More*, and *Plugins* is the fallback route, so it can never be hidden. *Reset* clears both lists.
 - **One row, two controls.** Each dialog row is the original icon and label plus move-up / move-down buttons and a visibility checkbox; collapsed to the rail, the settings row shows its gear icon only.
 - **It replaces the core sidebar.** The plugin ships the sidebar client bundle with that patch applied and disables the core row through its own `cordis.patch.yml`; uninstalling restores the official sidebar.
 
-*Requirements:* DSH ≥ 0.2.1-rc.4. Restart the app after installing — the client bundle is read once at host start. Data: one `localStorage` key; no host files.
+*Requirements:* DSH ≥ 0.4.0-alpha.1 < 0.5.0-0 (use 0.1.0 on DSH 0.2.x / 0.3.x). Restart the app after installing — the client bundle is read once at host start. Data: one `localStorage` key; no host files.
 
 ## Which plugin do I need?
 
@@ -270,11 +270,11 @@ Original session files and scanned documents are never modified, moved or delete
 
 ## Compatibility
 
-- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4`; most cap at `<0.3.0-0`, while `update-check` accepts `<0.5.0-0`. A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
+- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4`. Thirteen accept `<0.5.0-0`; `sidebar-entries` accepts `>=0.4.0-alpha.1 <0.5.0-0` (its 0.1.0 line is for DSH 0.2.x / 0.3.x), while `voice-companion` still caps at `<0.3.0-0`. A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
 - **Platform.** macOS is required for `context-lib` previews, `browser-takeover`'s Native Messaging host and `update-check`'s optional source builds; everything else is cross-platform.
 - **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively.
-- **Superseded packages.** The standalone `realtime-voice` dictation is folded into `voice-companion`; `skills-360` and `agents-360` are folded into `dsh-360`. `voice-control` is published again as its own plugin (0.1.0) focused on routing a spoken sentence to the right session; it and `voice-companion` both bind `Ctrl+Shift+Space`, so enable one of the two, not both.
+- **Superseded packages.** The standalone `realtime-voice` dictation is folded into `voice-companion`; `skills-360` and `agents-360` are folded into `dsh-360`. `voice-control` hotkeys and per-session routing have also been folded into `voice-companion` ≥0.4.0; it remains in the index only for existing installs and no longer receives new features. It and `voice-companion` both bind `Ctrl+Shift+Space`, so enable one of the two, not both.
 
 ## FAQ
 

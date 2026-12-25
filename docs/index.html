@@ -203,7 +203,7 @@
       <pre><code>https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json</code></pre>
       <p class="note">From the command line, install a pinned release (this example is Voice companion 0.10.0):</p>
       <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#67e80dfc5c893b72509fbef2de00f67bed142aea&amp;path:/plugins/voice-companion"</code></pre>
-      <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. Most plugins require DSH <code>&gt;=0.2.1-rc.4 &lt;0.3.0-0</code>; update-check also accepts up to <code>&lt;0.5.0-0</code> — the exact range each package declares in its <code>engines</code> field.</p>
+      <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. Thirteen plugins require DSH <code>&gt;=0.2.1-rc.4 &lt;0.5.0-0</code> (sidebar-entries starts at <code>&gt;=0.4.0-alpha.1 &lt;0.5.0-0</code>), while voice-companion still caps at <code>&lt;0.3.0-0</code> — the exact range each package declares in its <code>engines</code> field.</p>
     </div>
   </div>
 
@@ -239,7 +239,7 @@
       <li>Replaces the built-in dictation button instead of sitting next to it: it registers at <code>conversation.input.activity</code> with <code>priority: -1</code>.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.4.1</code></span>
+      <span><b>Version</b> <code>0.4.2</code></span>
       <span><b>Data</b> browser <code>localStorage</code> key <code>dsh.realtime-voice.settings.v2</code>; no on-disk data directory</span>
       <span><b>Status</b> superseded by Voice companion ≥0.4.0</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/realtime-voice">plugins/realtime-voice</a></span>
@@ -280,7 +280,7 @@
       <li>The Host half holds the API key and drives <code>sessionController</code>; the browser half records, shows the HUD and speaks, so the key never reaches the page.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.2.1</code></span>
+      <span><b>Version</b> <code>0.2.2</code></span>
       <span><b>Data</b> hotkey override in <code>localStorage['dsh.voice-control.hotkey']</code>; no on-disk data directory</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/voice-control">plugins/voice-control</a></span>
     </p>
@@ -298,7 +298,7 @@
       <li>The panel and the tools share one implementation, so an issue created by a tool call shows up in the panel without a refresh.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>1.2.1</code></span>
+      <span><b>Version</b> <code>1.2.2</code></span>
       <span><b>Data</b> no data directory — credentials come from <code>gh auth login</code> or <code>GH_TOKEN</code> / <code>GITHUB_TOKEN</code></span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/github-manager">plugins/github-manager</a></span>
     </p>
@@ -317,7 +317,7 @@
       <li>0.5.0 cut the resident tool surface from eleven tools to three, shrinking the tool catalog from 7352 B to 5231 B — context you pay for every step.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.5.1</code></span>
+      <span><b>Version</b> <code>0.5.2</code></span>
       <span><b>Data</b> <code>~/.dsh/archive-rsi/</code></span>
       <span><b>Requires</b> Node ≥ 22.15</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/archive-rsi">plugins/archive-rsi</a></span>
@@ -336,7 +336,7 @@
       <li>Four <code>dsh360_*</code> tools take a <code>surface</code> parameter (<code>skills</code>, <code>agents</code> or <code>both</code>); every write is backed up and undoable.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.3.1</code></span>
+      <span><b>Version</b> <code>0.3.2</code></span>
       <span><b>Data</b> <code>~/.dsh/dsh-360/</code> (backups, reports, state, cache)</span>
       <span><b>Requires</b> Node ≥ 22.15</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/dsh-360">plugins/dsh-360</a></span>
@@ -356,7 +356,7 @@
       <li>Agent tools <code>mind_canvas_read</code> (outline plus stats) and <code>mind_canvas_add</code> (branch a node by text match) let the model work on the same map.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.4.1</code></span>
+      <span><b>Version</b> <code>0.4.2</code></span>
       <span><b>Data</b> <code>~/.dsh/mind-canvas/state.json</code></span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/mind-canvas">plugins/mind-canvas</a></span>
     </p>
@@ -375,7 +375,7 @@
       <li>Pack a collection into one readable block when a whole topic has to be loaded at once.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.3.2</code></span>
+      <span><b>Version</b> <code>0.3.3</code></span>
       <span><b>Data</b> <code>~/.dsh/context-lib/</code> (index.json, notes, blobs, cached thumbnails)</span>
       <span><b>Requires</b> macOS for previews</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/context-lib">plugins/context-lib</a></span>
@@ -395,7 +395,7 @@
       <li>A failed ledger write is reported in the run report instead of being silently swallowed.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>1.1.1</code></span>
+      <span><b>Version</b> <code>1.1.2</code></span>
       <span><b>Data</b> <code>~/.dsh/task-ledger/</code> (state.json, task.json, JSONL logs)</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/task-ledger">plugins/task-ledger</a></span>
     </p>
@@ -413,7 +413,7 @@
       <li>The QQ Mail authorization code is read by the bundled IMAP engine; the agent only ever sees a masked address.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.1.0</code></span>
+      <span><b>Version</b> <code>0.1.1</code></span>
       <span><b>Data</b> <code>~/.dsh/qqmail/</code> (credentials.json, optional rules.json, digests/)</span>
       <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/qqmail">plugins/qqmail</a></span>
     </p>
@@ -431,7 +431,7 @@
       <li><b>Degrades honestly.</b> The in-app updater path does not shell out; in a plain browser with no preload bridge it says so and turns the button into a download link.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.3.0</code></span>
+      <span><b>Version</b> <code>0.3.1</code></span>
       <span><b>Data</b> <code>~/.dsh/updater/</code> for source builds (logs, artifacts, installer script); the old-app backup stays next to the installed app; update checks read the app bundle and feed</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/update-check">plugins/update-check</a></span>
     </p>
@@ -445,11 +445,11 @@
       <li>Order and visibility are persisted in <code>localStorage</code> (<code>dsh.sidebar.entryPrefs.v1</code>), so a refresh no longer resets them.</li>
       <li>A hidden entry stays reachable under <em>More</em>; <em>Plugins</em> is the fallback route and can never be hidden.</li>
       <li>Each dialog row carries move-up / move-down buttons and a visibility checkbox; collapsed to the rail, the row shows its gear icon only.</li>
-      <li><em>Restore defaults</em> clears both lists and brings every entry back.</li>
+      <li><em>Reset</em> clears both lists and brings every entry back.</li>
       <li>The plugin ships the patched sidebar client bundle and disables the core row from its own <code>cordis.patch.yml</code>; uninstalling restores the official sidebar. Restart the app after installing.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.1.0</code></span>
+      <span><b>Version</b> <code>0.2.0</code></span>
       <span><b>Data</b> one localStorage key — <code>dsh.sidebar.entryPrefs.v1</code>; no host files</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/sidebar-entries">plugins/sidebar-entries</a></span>
     </p>
@@ -468,7 +468,7 @@
       <li><code>novel_*</code> tools activate per session, so a session that is not writing a novel carries zero resident tokens.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.10.0</code></span>
+      <span><b>Version</b> <code>0.10.1</code></span>
       <span><b>Data</b> <code>~/.dsh/novel-forge/</code>; projects export to Markdown or EPUB</span>
       <span><b>Requires</b> a configured model</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/novel-forge">plugins/novel-forge</a></span>
@@ -486,7 +486,7 @@
       <li>No remote debugging port and no separate profile: the extension connects to a loopback bridge authenticated by a 64-hex token in <code>bridge.json</code>.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.1.0</code></span>
+      <span><b>Version</b> <code>0.1.1</code></span>
       <span><b>Data</b> <code>~/.dsh/browser-takeover/</code>; Chrome registration under <code>~/Library/Application Support/Google/Chrome/NativeMessagingHosts/</code></span>
       <span><b>Requires</b> macOS and Chrome; one manual Load unpacked step</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/browser-takeover">plugins/browser-takeover</a></span>
@@ -599,9 +599,9 @@
   "isBasedOn": "https://github.com/deepseek-ai/deepseek-harness",
   "image": "https://feahter.github.io/dsh-plugins/og.png",
   "inLanguage": ["en", "zh-CN"],
-  "dateModified": "2026-11-26",
+  "dateModified": "2026-12-26",
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"},
-  "softwareRequirements": "DSH >=0.2.1-rc.4 (most plugins <0.3.0-0; update-check <0.5.0-0); Node >=22.15",
+  "softwareRequirements": "DSH >=0.2.1-rc.4 (thirteen plugins <0.5.0-0, sidebar-entries >=0.4.0-alpha.1; voice-companion <0.3.0-0); Node >=22.15",
   "keywords": "DeepSeek Harness, dsh, dsh plugins, DSH plugin market, agent harness plugins, voice input, task ledger, context engineering"
 }
 </script>

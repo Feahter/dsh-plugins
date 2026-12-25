@@ -67,7 +67,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ### 环境要求一览
 
-- DSH **`>=0.2.1-rc.4`**——所有插件都要求至少这个版本；多数上限为 `<0.3.0-0`，`update-check` 放宽到 `<0.5.0-0`（以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
+- DSH **`>=0.2.1-rc.4`**——所有插件都要求至少这个版本。十三个插件接受 DSH `<0.5.0-0`（其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1 <0.5.0-0`）；`voice-companion` 仍限制在 `<0.3.0-0`（以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
 - Node **22.15** 或更新版本——十四个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
 - macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`）、`browser-takeover` 的 Native Messaging 宿主，以及 `update-check` 的可选源码构建；其余功能跨平台。
 - 实验性的 **Voice input** bundle、一个麦克风，以及 Host 端的 TTS 服务，用于两个语音插件。
@@ -229,7 +229,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 - **一行两套控件。** 对话框每行 = 原图标 + 名称 + 上移/下移 + 显示勾选框；折叠成 rail 时设置行只显示齿轮图标。
 - **它替换核心侧边栏。** 插件自带打过补丁的侧边栏 client bundle，并通过自己的 `cordis.patch.yml` 禁用核心行；卸载后自动回到官方侧边栏。
 
-*要求：* DSH ≥ 0.2.1-rc.4。安装后需要重启应用（client bundle 在 host 启动时读入并缓存）。数据只有一个 `localStorage` key，不写宿主文件。
+*要求：* DSH ≥ 0.4.0-alpha.1 < 0.5.0-0（DSH 0.2.x / 0.3.x 请用 0.1.0）。安装后需要重启应用（client bundle 在 host 启动时读入并缓存）。数据只有一个 `localStorage` key，不写宿主文件。
 
 ## 我该装哪个？
 
@@ -270,7 +270,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 兼容性
 
-- **DSH 版本。** 十四个插件都要求 DSH `>=0.2.1-rc.4`；多数上限为 `<0.3.0-0`，`update-check` 放宽到 `<0.5.0-0`。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
+- **DSH 版本。** 十四个插件都要求 DSH `>=0.2.1-rc.4`。十三个接受 `<0.5.0-0`；其中 `sidebar-entries` 接受 `>=0.4.0-alpha.1 <0.5.0-0`（0.1.0 线用于 DSH 0.2.x / 0.3.x），而 `voice-companion` 仍限制在 `<0.3.0-0`。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
 - **Node。** 十四个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
 - **平台。** `context-lib` 的预览、`browser-takeover` 的 Native Messaging 宿主与 `update-check` 的可选源码构建需要 macOS；其余功能跨平台。
 - **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型。
