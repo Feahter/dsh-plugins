@@ -15,7 +15,7 @@ const verifyDir = join(tmpdir(), 'ghm-verify-' + process.pid);
 process.env.GITHUB_MANAGER_TOKEN_FILE = join(verifyDir, 'credentials.json');
 process.env.GITHUB_MANAGER_GH_HOSTS_FILE = join(verifyDir, 'missing-hosts.yml');
 
-const captured = { tools: new Map(), route: null, effects: 0, rejection: undefined, connection: true };
+const captured = { tools: new Map(), route: null, effects: 0, rejection: undefined, connection: true, noRequestRejection: false };
 const fakeConnection = {
   requestRejection() {
     return captured.rejection;
@@ -23,7 +23,8 @@ const fakeConnection = {
 };
 const ctx = {
   get(name) {
-    return name === 'connection' && captured.connection ? fakeConnection : undefined;
+    if (name !== 'connection' || !captured.connection) return undefined;
+    return captured.noRequestRejection ? {} : fakeConnection;
   },
   tools: {
     register(definition) {
@@ -544,12 +545,18 @@ captured.rejection = undefined;
 response = await request('GET', '/api/github-manager/status');
 assert.equal(response.status, 200);
 
-// Without the connection service the route fails closed instead of serving data.
+// A missing connection still fails closed on older Harness versions. Harness
+// 0.4 removed requestRejection; connection without that method defers to the
+// Web carrier's default required auth.
 captured.connection = false;
 response = await request('GET', '/api/github-manager/status');
-assert.equal(response.status, 503);
+assert.equal(response.status, 503, JSON.stringify(response.body));
 assert.equal(response.body.error.code, 'unavailable');
 captured.connection = true;
+captured.noRequestRejection = true;
+response = await request('GET', '/api/github-manager/status');
+assert.equal(response.status, 200, JSON.stringify(response.body));
+captured.noRequestRejection = false;
 
 // A cross-origin Origin is rejected before any GitHub call.
 captured.rejection = 403;

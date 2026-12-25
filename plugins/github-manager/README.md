@@ -96,8 +96,8 @@ gh 登录同样零配置可用。
 ## 实现
 
 - `index.js`（Host）：GitHub REST 客户端、`github_*` 工具注册、面板数据路由
-  `/api/github-manager/*`（先经过 `ctx.connection.requestRejection`，与 Web 页面共用同一套
-  Host/Origin 与浏览器 cookie 鉴权）。
+  `/api/github-manager/*`（旧版 Harness 先经过 `ctx.connection.requestRejection`，与 Web 页面共用同一套
+  Host/Origin 与浏览器 cookie 鉴权；0.4 无该方法时交由 Web 载体默认鉴权，缺 `connection` 时仍 503 fail-closed）。
 - `client.js`（Client）：`sidebar.panellist` 图标 + `main` 面板；样式只使用
   `--dsw-alias-*` 主题 token；文案通过 `ctx.locale` 注册（zh / en）。
 - `cordis.patch.yml`：插入插件行 `github-manager`。

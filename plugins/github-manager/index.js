@@ -1815,11 +1815,12 @@ function resolveConnection(ctx) {
  * as GET so the Web carrier can answer it with headers only.
  */
 async function dispatchRoute({ method, pathname, searchParams, headers, bodyText, connection }) {
-  // A named Web route owns its own admission: apply the same Host/Origin and
-  // browser-cookie checks the index route uses, so this route cannot be called
-  // by a stray local process or a cross-origin page. Fail closed when the
-  // connection service is missing instead of serving data unauthenticated.
-  if (!connection || typeof connection.requestRejection !== 'function') {
+  // Older Harness versions need explicit Host/Origin/browser-cookie checks.
+  // Harness 0.4 removed `requestRejection`: named Web routes default to
+  // `auth: 'required'`, so admission happens in the Web carrier before this
+  // handler runs. Keep the precheck only where the connection service offers it.
+  // A missing connection still fails closed for older Harness versions.
+  if (!connection) {
     return {
       status: 503,
       payload: {
@@ -1828,9 +1829,11 @@ async function dispatchRoute({ method, pathname, searchParams, headers, bodyText
       },
     };
   }
-  const rejection = connection.requestRejection({ headers });
-  if (rejection) {
-    return { status: rejection, payload: { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } } };
+  if (typeof connection.requestRejection === 'function') {
+    const rejection = connection.requestRejection({ headers });
+    if (rejection) {
+      return { status: rejection, payload: { ok: false, error: { message: 'Unauthorized', code: 'unauthorized' } } };
+    }
   }
   if (pathname !== ROUTE_PREFIX && !pathname.startsWith(ROUTE_PREFIX + '/')) {
     return { status: 404, payload: { ok: false, error: { message: 'Not found' } } };
