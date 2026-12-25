@@ -156,6 +156,23 @@ export function sendFailure(response, status, code, message, headers) {
 }
 
 /**
+ * Older Harness versions leave plugin routes unauthenticated, so these routes
+ * check the connection service. A missing service fails closed; Harness 0.4
+ * removed requestRejection and authenticates in the Web carrier, so an
+ * existing connection without that method defers to the carrier.
+ * @param {import('node:http').IncomingMessage} request
+ * @param {any} connection
+ * @returns {{ status: number, code: string, message: string } | undefined}
+ */
+export function admissionRejection(request, connection) {
+  if (!connection) return { status: 503, code: 'unavailable', message: 'The Harness connection service is unavailable.' }
+  if (typeof connection.requestRejection !== 'function') return undefined
+  const status = connection.requestRejection({ headers: request.headers ?? {} })
+  if (!status) return undefined
+  return { status, code: 'unauthorized', message: 'request rejected' }
+}
+
+/**
  * Health payload. `translate` is always true: the route answers through the
  * Host translator service when it is mounted and falls back to the anonymous
  * Google endpoint otherwise. `cleanup` stays false because this build does not
@@ -389,12 +406,17 @@ async function translateSafely(translator, spec, { request, response, timeoutMs 
 
 /**
  * Build the GET health handler.
- * @param {{getTranslator: () => unknown}} options
+ * @param {{getTranslator: () => unknown, getConnection?: () => unknown}} options
  */
-export function createHealthHandler({ getTranslator }) {
+export function createHealthHandler({ getTranslator, getConnection = () => undefined }) {
   return function healthHandler(request, response) {
     if (request.method !== 'GET') {
       if (!response.writableEnded) response.writeHead(405, { allow: 'GET' }).end()
+      return
+    }
+    const admission = admissionRejection(request, getConnection())
+    if (admission) {
+      sendFailure(response, admission.status, admission.code, admission.message)
       return
     }
     let translator
@@ -412,11 +434,12 @@ export function createHealthHandler({ getTranslator }) {
  * @param {{
  *   getTranslator: () => any,
  *   getServerOrigin?: () => string | undefined,
+ *   getConnection?: () => unknown,
  *   logger?: {warn: (message: string, error?: unknown) => void},
  *   timeoutMs?: number,
  * }} options
  */
-export function createRefineHandler({ getTranslator, getServerOrigin = () => undefined, logger, timeoutMs = DEFAULT_TIMEOUT_MS, directTranslator }) {
+export function createRefineHandler({ getTranslator, getServerOrigin = () => undefined, getConnection = () => undefined, logger, timeoutMs = DEFAULT_TIMEOUT_MS, directTranslator }) {
   const warn = typeof logger?.warn === 'function'
     ? (message, error) => { try { logger.warn(message, error) } catch { /* logging must never break a route */ } }
     : () => {}
@@ -427,6 +450,11 @@ export function createRefineHandler({ getTranslator, getServerOrigin = () => und
     try {
       if (request.method !== 'POST') {
         if (!response.writableEnded) response.writeHead(405, { allow: 'POST' }).end()
+        return
+      }
+      const admission = admissionRejection(request, getConnection())
+      if (admission) {
+        sendFailure(response, admission.status, admission.code, admission.message)
         return
       }
       let serverOrigin

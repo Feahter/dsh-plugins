@@ -37,14 +37,16 @@ function fakeTranslator({ text = 'hello', translate } = {}) {
   return translator
 }
 
-async function startHost(translator) {
+async function startHost(translator, { connection = { requestRejection: () => undefined } } = {}) {
   const routes = new Map()
   const disposers = []
   let origin = ''
   const ctx = {
     logger: { warn() {} },
     get(name) {
-      return name === 'translator' ? translator : undefined
+      if (name === 'translator') return translator
+      if (name === 'connection') return connection
+      return undefined
     },
     inject(deps, callback) {
       assert.deepEqual(deps, ['webServer'])
@@ -137,6 +139,43 @@ test('health: rejects non-GET methods with allow: GET', async (t) => {
   const response = await fetch(`${host.origin}${ROUTES.health}`, { method: 'POST' })
   assert.equal(response.status, 405)
   assert.equal(response.headers.get('allow'), 'GET')
+})
+
+test('health and refine fail closed 503 when the connection service is missing', async (t) => {
+  const translator = fakeTranslator()
+  const host = await startHost(translator, { connection: null })
+  t.after(() => host.close())
+  const health = await fetch(`${host.origin}${ROUTES.health}`)
+  assert.equal(health.status, 503)
+  assert.deepEqual(await health.json(), { ok: false, code: 'unavailable', message: 'The Harness connection service is unavailable.' })
+  const refine = await post(host, { text: '你好', targetLanguage: 'en' })
+  assert.equal(refine.status, 503)
+  assert.equal((await refine.json()).code, 'unavailable')
+  assert.equal(translator.calls.translate.length, 0)
+})
+
+test('health and refine defer to Web carrier auth when connection has no requestRejection', async (t) => {
+  const host = await startHost(fakeTranslator(), { connection: {} })
+  t.after(() => host.close())
+  const health = await fetch(`${host.origin}${ROUTES.health}`)
+  assert.equal(health.status, 200)
+  assert.equal((await health.json()).ok, true)
+  const refine = await post(host, { text: '你好', mode: 'translate', targetLanguage: 'en', provider: 'bing' })
+  assert.equal(refine.status, 200)
+  assert.equal((await refine.json()).ok, true)
+})
+
+test('health and refine forward requestRejection denials before touching the translator', async (t) => {
+  const translator = fakeTranslator()
+  const host = await startHost(translator, { connection: { requestRejection: () => 401 } })
+  t.after(() => host.close())
+  const health = await fetch(`${host.origin}${ROUTES.health}`)
+  assert.equal(health.status, 401)
+  assert.equal((await health.json()).code, 'unauthorized')
+  const refine = await post(host, { text: '你好', targetLanguage: 'en' })
+  assert.equal(refine.status, 401)
+  assert.equal((await refine.json()).code, 'unauthorized')
+  assert.equal(translator.calls.translate.length, 0)
 })
 
 test('refine: translates, trims the text, and echoes the provider', async (t) => {

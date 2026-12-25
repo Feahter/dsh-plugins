@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
     const NS = 'realtime-voice';
     // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
     const PKG = 'dsh-realtime-voice';
-    const VERSION = '0.4.1';
+    const VERSION = '0.4.2';
     const SAMPLE_RATE = 16000;
     const FRAME = 320; // 20 ms @ 16 kHz
     const FRAME_MS = (FRAME / SAMPLE_RATE) * 1000;

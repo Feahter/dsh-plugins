@@ -29,11 +29,19 @@ export function apply(ctx) {
   const versionChecker = createVersionChecker({ pluginName: 'dsh-realtime-voice' })
   ctx.inject(['webServer'], (ctx) => {
     ctx.effect(() => {
+      const getConnection = () => {
+        try {
+          return ctx.get('connection')
+        } catch {
+          return undefined
+        }
+      }
       const health = ctx.webServer.register({
         kind: 'exact',
         path: ROUTES.health,
         handler: createHealthHandler({
           getTranslator: () => ctx.get('translator'),
+          getConnection,
         }),
       })
       const refine = ctx.webServer.register({
@@ -41,6 +49,7 @@ export function apply(ctx) {
         path: ROUTES.refine,
         handler: createRefineHandler({
           getTranslator: () => ctx.get('translator'),
+          getConnection,
           getServerOrigin: () => {
             try {
               return ctx.webServer.getOrigin()
@@ -56,7 +65,7 @@ export function apply(ctx) {
         path: VERSION_ROUTE,
         handler: createVersionRoute({
           checker: versionChecker,
-          getConnection: () => ctx.get('connection'),
+          getConnection,
         }),
       })
       return () => {
