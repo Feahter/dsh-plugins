@@ -1,6 +1,6 @@
 # 脑图创意画布 · dsh-mind-canvas
 
-DeepSeek Harness 侧栏里的一个无限画布脑图。一句话起根，`Tab` 往右长，差不多了就一键整理成规整的树；可以顺手把自媒体工作台里的灵感拉进来当根节点，也可以让助手把一个节点 AI 发散成几条子想法，最后导出成 Markdown / OPML / FreeMind / JSON / JSON Canvas / PNG。
+DeepSeek Harness 侧栏里的一个无限画布脑图。一句话起根，`Tab` 往右长，差不多了就一键整理成规整的树；可以顺手把自媒体工作台里的灵感拉进来当根节点，也可以让助手把一个节点 AI 发散成几条子想法，还能直接扫描并导入本机已有的脑图文件，最后导出成 Markdown / OPML / FreeMind / JSON / JSON Canvas / PNG。
 
 ![总览](docs/overview.webp)
 
@@ -19,6 +19,19 @@ DeepSeek Harness 侧栏里的一个无限画布脑图。一句话起根，`Tab` 
 **导出真的能进别的工具。** Markdown 大纲、OPML 2.0（XMind / MindNode / 幕布可导入）、FreeMind `.mm`、原始 JSON（带坐标，可再导回）、JSON Canvas 1.0 `.canvas`（Obsidian / Heptabase 通用；助手也能导入）、PNG 图片。
 
 **和自媒体工作台联动。** 「从灵感导入」只读 `~/.dsh/media-desk/state.json` 的标题级字段，把选中的灵感落成根节点；「AI 发散」用宿主当前默认模型给出 3–6 个具体子想法，没有可用模型时明确报错，不编数据。
+
+**导入本机脑图文件。** 顶栏「本地文件」打开文件抽屉：扫描常见目录，按格式/文件名筛选，一键导入画布；已导入的文件再次导入会更新原脑图，而不是越导越多。
+
+## 本地脑图文件（v0.5）
+
+- **支持格式**：JSON Canvas `.canvas`、FreeMind `.mm`、OPML `.opml`、插件自己的 `.json`（单文档或整份 state）。
+- **默认扫描范围**：`~/Documents`、`~/Desktop`、`~/Downloads`、iCloud Drive（只收真实存在的目录；macOS 外 iCloud 目录通常不存在）。扫描只读，跳过隐藏目录、`node_modules` 和 `Library` 等系统目录；最多 8 层、1000 个文件、3.5 秒预算（超限会提示，不静默漏）。
+- **自己加目录**：在抽屉的「扫描范围」里填路径（支持 `~`），也可以移除；默认目录和自定义目录都保存在 `$DSH_HOME/mind-canvas/library.json`。
+- **导入与更新**：导入上限 8MB / 5000 节点；同一个文件路径会认成同一张脑图，更新节点内容但保留你改过的标题、主题和布局。源文件改了之后，已纳管的文件会标出「文件有更新」，点「更新画布」即可同步；也可以「打开」已纳管的原脑图。
+- **在访达 / 文件管理器里显示**：每个文件卡片都有定位按钮；macOS 用 `open -R` 在访达选中文件，Windows 用 `explorer.exe /select,`，Linux 用 `xdg-open` 打开所在目录。只允许定位扫描范围内、受支持格式的文件。
+- **安全边界**：扫描不会修改或删除任何源文件；导入和定位都会校验路径确实落在扫描范围内（越界返回 403）。
+
+> macOS 桌面端窗口顶部没有标题栏，红绿灯会盖住页面最上面一行。画布顶栏会读取宿主的 `--dsh-frame-top-clearance`（48px）并自动下移，左上角「返回对话」始终可点。
 
 ## 语音输入（v0.3）
 
@@ -100,7 +113,7 @@ DeepSeek Harness 侧栏里的一个无限画布脑图。一句话起根，`Tab` 
 - **[@xyflow/react](https://reactflow.dev) 12.12.1**（MIT）：无限画布的平移 / 缩放 / 拖拽 / 连线 / fitView / MiniMap 都是现成的，节点是真 React 组件，卡片内联编辑和中文输入法都可控。
 - **[d3-hierarchy](https://github.com/d3/d3-hierarchy) 3.1.2**（MIT）：`tree()` 的 tidy tree 负责「整理成树」。
 - **html-to-image 1.11.13**（MIT）：只用来导出 PNG。
-- 除 React / ReactDOM 走宿主 seed 模块表外，其余全打进 `client.js`（约 290KB，gzip 后 ~93KB）。
+- 除 React / ReactDOM 走宿主 seed 模块表外，其余全打进包内 chunk：首屏入口 `client.js` 约 16KB，画布本体 `client.panel.js` 约 305KB，首次打开面板时才加载。
 - 宿主半片**零运行时依赖**，只用 Node 内置模块 —— 少一个装不上的包就少一类启动失败。
 - 主题不写死在 CSS 里：每个颜色都是 `var(--mc-*, var(--dsw-…))`，`theme.js` 只产出 `--mc-*` 覆盖。
 
@@ -122,11 +135,17 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 npm install
 npm run build        # client-src/ → client.js（esbuild，套 __ModuleLoader__ 外壳）
 npm test             # node --test：树逻辑、布局、存储、路由、工具、导出格式、主题
-node dev/verify.mjs  # 真 Chromium 端到端：37 项断言 + 截图到 test/screens/
+node dev/verify.mjs  # 真 Chromium 端到端：懒加载、画布交互、导入导出、主题、本地文件库与 macOS 安全区，截图到 test/screens/
 node dev/shots.mjs   # 生成 README 示意图到 /tmp/mc-shots/
 ```
 
 `dev/` 是本地验证用的假宿主（模拟 `__ModuleLoader__`、seed 模块表和 Cordis ctx），不随包发布。
+
+> `dev/verify.mjs` 优先用 Playwright 自带 Chromium；本机没装时自动退回系统 Chrome（`channel: 'chrome'`）。改动 `dev/harness.mjs` 后需要重建 `dev/harness.bundle.js`（该文件在 `.gitignore` 里）：
+>
+> ```bash
+> ./node_modules/.bin/esbuild dev/harness.mjs --bundle --format=iife --platform=browser --target=chrome110 --define:process.env.NODE_ENV='"production"' --outfile=dev/harness.bundle.js
+> ```
 
 ## License
 

@@ -29,6 +29,71 @@ const seededInspirations = [
 let saved = null
 let puts = 0
 
+// 本地文件库的假数据：测试扫描、筛选、搜索、定位、根目录管理和导入。
+const localRoots = [
+  { id: 'root_docs', path: '/Users/fuzhuo/Documents/脑图', name: '脑图', exists: true },
+  { id: 'root_desktop', path: '/Users/fuzhuo/Desktop', name: 'Desktop', exists: true },
+]
+const localFiles = [
+  { path: '/Users/fuzhuo/Documents/脑图/产品脑图.mm', name: '产品脑图.mm', ext: '.mm', format: 'freemind', formatLabel: 'FreeMind', size: 2048, mtimeMs: Date.UTC(2026, 2, 20, 8, 0), dir: '/Users/fuzhuo/Documents/脑图', rootId: 'root_docs', managed: false, docId: null, stale: false },
+  { path: '/Users/fuzhuo/Documents/脑图/项目拆解.json', name: '项目拆解.json', ext: '.json', format: 'json', formatLabel: 'JSON', size: 1536, mtimeMs: Date.UTC(2026, 2, 19, 8, 0), dir: '/Users/fuzhuo/Documents/脑图', rootId: 'root_docs', managed: false, docId: null, stale: false },
+  { path: '/Users/fuzhuo/Desktop/读书笔记.canvas', name: '读书笔记.canvas', ext: '.canvas', format: 'json-canvas', formatLabel: 'JSON Canvas', size: 4096, mtimeMs: Date.UTC(2026, 2, 18, 8, 0), dir: '/Users/fuzhuo/Desktop', rootId: 'root_desktop', managed: true, docId: 'current', stale: true },
+  { path: '/Users/fuzhuo/Desktop/灵感池.opml', name: '灵感池.opml', ext: '.opml', format: 'opml', formatLabel: 'OPML', size: 1024, mtimeMs: Date.UTC(2026, 2, 17, 8, 0), dir: '/Users/fuzhuo/Desktop', rootId: 'root_desktop', managed: false, docId: null, stale: false },
+  { path: '/Users/fuzhuo/Desktop/另一个脑图.mm', name: '另一个脑图.mm', ext: '.mm', format: 'freemind', formatLabel: 'FreeMind', size: 3072, mtimeMs: Date.UTC(2026, 2, 16, 8, 0), dir: '/Users/fuzhuo/Desktop', rootId: 'root_desktop', managed: false, docId: null, stale: false },
+]
+const libraryLog = { scans: 0, imports: [], reveals: [], added: [], removed: [] }
+let localDocSeq = 0
+
+const filesForClient = () => localFiles.map(file => {
+  if (file.docId !== 'current') return { ...file }
+  const currentId = saved?.docs?.[0]?.id ?? null
+  return { ...file, managed: Boolean(currentId), docId: currentId, stale: Boolean(currentId) }
+})
+
+async function readJsonBody(req) {
+  const chunks = []
+  for await (const chunk of req) chunks.push(chunk)
+  const text = Buffer.concat(chunks).toString('utf8')
+  return text ? JSON.parse(text) : {}
+}
+
+function localImport(file) {
+  localDocSeq += 1
+  const now = new Date().toISOString()
+  const docId = 'd_local_' + localDocSeq
+  const baseState = saved && Array.isArray(saved.docs) && saved.docs.length > 0
+    ? saved
+    : { version: 1, docs: [], activeId: '', revision: 0 }
+  const baseName = file.name.replace(/\.[^.]+$/, '')
+  const title = baseName + '（本地导入）'
+  const doc = {
+    id: docId,
+    title,
+    layout: 'tree-right',
+    theme: { preset: 'auto' },
+    view: null,
+    createdAt: now,
+    updatedAt: now,
+    nodes: [
+      { id: 'local_r1', text: baseName, parentId: null, x: 0, y: 0, tone: 'a', createdAt: now },
+      { id: 'local_r2', text: '本地导入子节点', parentId: 'local_r1', x: 300, y: 0, tone: 'b', createdAt: now },
+    ],
+  }
+  saved = {
+    version: baseState.version ?? 1,
+    docs: [...baseState.docs, doc],
+    activeId: docId,
+    revision: (baseState.revision ?? 0) + 1,
+  }
+  file.managed = true
+  file.docId = docId
+  file.stale = false
+  return {
+    ok: true, docId, title, created: true, updated: false, imported: 2, skipped: 0, warnings: [],
+    format: file.format, path: file.path, importedAt: now, written: true,
+  }
+}
+
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const send = (status, payload) => {
@@ -46,6 +111,58 @@ const server = createServer(async (req, res) => {
     puts += 1
     globalThis.__lastSavedNodes = saved?.docs?.[0]?.nodes?.length ?? 0
     return send(200, { ok: true, bytes: body.length })
+  }
+  if (url.pathname === '/mind-canvas/version' && req.method === 'GET') {
+    return send(200, {
+      ok: true,
+      data: { plugin: 'dsh-mind-canvas', current: '0.5.0', latest: '0.5.0', updateAvailable: false, failed: false },
+    })
+  }
+  if (url.pathname === '/mind-canvas/files' && req.method === 'GET') {
+    libraryLog.scans += 1
+    return send(200, {
+      files: filesForClient(),
+      roots: localRoots.map(root => ({ ...root })),
+      scannedAt: new Date().toISOString(),
+      truncated: false,
+      limits: { maxFiles: 1000, maxDepth: 8 },
+      supported: [
+        { ext: '.canvas', format: 'json-canvas', label: 'JSON Canvas' },
+        { ext: '.mm', format: 'freemind', label: 'FreeMind' },
+        { ext: '.opml', format: 'opml', label: 'OPML' },
+        { ext: '.json', format: 'json', label: 'JSON' },
+      ],
+    })
+  }
+  if (url.pathname === '/mind-canvas/files/import' && req.method === 'POST') {
+    const body = await readJsonBody(req)
+    libraryLog.imports.push(body.path)
+    const file = localFiles.find(item => item.path === body.path)
+    if (!file) return send(404, { error: { message: '文件不存在', code: 'file-not-found' } })
+    return send(200, localImport(file))
+  }
+  if (url.pathname === '/mind-canvas/files/reveal' && req.method === 'POST') {
+    const body = await readJsonBody(req)
+    libraryLog.reveals.push(body.path)
+    return send(200, { ok: true, path: body.path })
+  }
+  if (url.pathname === '/mind-canvas/roots' && req.method === 'GET') {
+    return send(200, { roots: localRoots.map(root => ({ ...root })) })
+  }
+  if (url.pathname === '/mind-canvas/roots' && req.method === 'POST') {
+    const body = await readJsonBody(req)
+    libraryLog.added.push(body.path)
+    const name = String(body.path ?? '').split('/').filter(Boolean).pop() ?? 'root'
+    const root = { id: 'root_added_' + libraryLog.added.length, path: body.path, name, exists: true }
+    if (!localRoots.some(item => item.path === body.path)) localRoots.push(root)
+    return send(201, { ok: true, root, roots: localRoots.map(item => ({ ...item })), added: true })
+  }
+  if (url.pathname === '/mind-canvas/roots/remove' && req.method === 'POST') {
+    const body = await readJsonBody(req)
+    libraryLog.removed.push(body.id)
+    const index = localRoots.findIndex(item => item.id === body.id)
+    if (index >= 0) localRoots.splice(index, 1)
+    return send(200, { ok: true, roots: localRoots.map(item => ({ ...item })) })
   }
   if (url.pathname === '/mind-canvas/inspirations') return send(200, { items: seededInspirations })
   if (url.pathname === '/mind-canvas/expand') {
@@ -75,9 +192,20 @@ function check(name, ok, detail = '') {
   console.log(`${ok ? '✓' : '✗'} ${name}${detail ? ` — ${detail}` : ''}`)
 }
 
-const browser = await chromium.launch()
+// Playwright 自带浏览器没装时退回本机 Chrome，开发机上也能直接跑。
+async function launchBrowser() {
+  try {
+    return await chromium.launch()
+  } catch (error) {
+    if (!/Executable doesn't exist|Please run the following command/.test(String(error?.message))) throw error
+    return chromium.launch({ channel: 'chrome' })
+  }
+}
+const browser = await launchBrowser()
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
 const consoleErrors = []
+const notFoundUrls = []
+page.on('response', response => { if (response.status() === 404) notFoundUrls.push(response.url()) })
 page.on('console', message => {
   if (message.type() === 'error') consoleErrors.push(message.text())
 })
@@ -192,8 +320,11 @@ try {
   await page.keyboard.press('Escape')
 
   // 5. 拖拽移动节点（断言落在宿主存储的坐标上，不受相机缩放影响）
+  // 先按 data-id 锁定节点再拖：React Flow 会重排 DOM，反复用 .first() 可能换到另一颗节点，
+  // 导致断言盯的是一颗、实际拖的是另一颗（flaky）。
   const first = page.locator('.react-flow__node').first()
   const dragId = await first.getAttribute('data-id')
+  const dragNode = page.locator('.react-flow__node[data-id="' + dragId + '"]')
   const readSavedNode = () => saved?.docs?.[0]?.nodes?.find(node => node.id === dragId) ?? null
   // 等防抖把这一轮保存回宿主，再拿基线坐标。机器忙时固定 800ms 不够，轮询到出现为止。
   let posBefore = readSavedNode()
@@ -201,7 +332,7 @@ try {
     await page.waitForTimeout(100)
     posBefore = readSavedNode()
   }
-  const before = await first.boundingBox()
+  const before = await dragNode.boundingBox()
   await page.mouse.move(before.x + before.width / 2, before.y + 18)
   await page.mouse.down()
   await page.waitForTimeout(60)
@@ -296,12 +427,22 @@ try {
     check('能收起子节点', false, '没有找到折叠按钮')
   }
 
-  // 13. 返回对话（退出插件）
+  // 13. 返回对话（退出插件）：正常路径 + ctx.get 被吞时退回 ctx.layout
+  const exitCallsBefore = await page.evaluate(() => window.__selectPanelCalls)
   await page.getByRole('button', { name: /返回对话/ }).click()
   await page.waitForTimeout(150)
+  const exitState = await page.evaluate(() => ({ selected: window.__selectedPanel, calls: window.__selectPanelCalls }))
   check('能返回对话（layout.selectPanel(null) 被调用）',
-    await page.evaluate(() => window.__selectedPanel === null),
-    String(await page.evaluate(() => window.__selectedPanel)))
+    exitState.selected === null && exitState.calls === exitCallsBefore + 1,
+    JSON.stringify(exitState))
+  await page.evaluate(() => { window.__hideLayoutGet = true })
+  await page.getByRole('button', { name: /返回对话/ }).click()
+  await page.waitForTimeout(150)
+  const fallbackExitState = await page.evaluate(() => ({ selected: window.__selectedPanel, calls: window.__selectPanelCalls }))
+  check('ctx.get 被吞时仍能返回对话（ctx.layout 兜底）',
+    fallbackExitState.selected === null && fallbackExitState.calls === exitState.calls + 1,
+    JSON.stringify(fallbackExitState))
+  await page.evaluate(() => { window.__hideLayoutGet = false })
 
   // 14. 颜色可以自选，不是随机轮换
   await page.locator('.react-flow__node').first().click()
@@ -408,6 +549,109 @@ try {
   const png = await grab('png')
   check('导出 PNG 图片', png.name.endsWith('.png') && png.size > 4096, `${png.name} / ${png.size} bytes`)
 
+  // 17.5. 本地文件抽屉：扫描结果、筛选/搜索、定位、扫描范围管理、导入、打开已纳管文档
+  await page.locator('.mc-bar [data-action="local-files"]').click()
+  await page.waitForSelector('.mc-drawer', { timeout: 5000 })
+  await page.waitForFunction(() => document.querySelectorAll('.mc-file').length === 5, null, { timeout: 5000 })
+  await page.waitForSelector('.mc-count-badge', { timeout: 5000 })
+  check('本地文件抽屉列出扫描到的 5 个脑图文件', await page.locator('.mc-file').count() === 5, String(await page.locator('.mc-file').count()))
+  check('顶栏本地文件按钮显示文件数量', (await page.locator('.mc-count-badge').innerText()) === '5', await page.locator('.mc-count-badge').innerText())
+  const badges = await page.locator('.mc-file-badge').allInnerTexts()
+  check('纳管且源文件改动的文件标出「文件有更新」', badges.includes('文件有更新'), badges.join('|'))
+  check('扫描范围列出两个文件夹', await page.locator('.mc-root-row').count() === 2, String(await page.locator('.mc-root-row').count()))
+  const rootsVisible = await page.evaluate(() => {
+    const details = document.querySelector('.mc-roots')
+    const row = details?.querySelector('.mc-root-row')
+    const rect = row?.getBoundingClientRect()
+    const summary = details?.querySelector('summary')?.getBoundingClientRect()
+    return {
+      open: details?.open === true,
+      visible: Boolean(row && rect.height > 0),
+      rows: details?.querySelectorAll('.mc-root-row').length,
+      text: row?.textContent,
+      rect: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
+      summary: summary ? { y: summary.y, height: summary.height } : null,
+      detailsHeight: details?.getBoundingClientRect().height,
+      display: row ? getComputedStyle(row).display : null,
+      rowInsideDetails: Boolean(row && details && row.getBoundingClientRect().bottom <= details.getBoundingClientRect().bottom + 1),
+    }
+  })
+  check('扫描范围默认展开，根目录立即可见', rootsVisible.open && rootsVisible.visible && rootsVisible.rows === 2 && rootsVisible.rowInsideDetails, JSON.stringify(rootsVisible))
+  await shot('11-local-files.png')
+
+  await page.locator('.mc-filter-row [data-filter="freemind"]').click()
+  await page.waitForFunction(() => document.querySelectorAll('.mc-file').length === 2, null, { timeout: 3000 })
+  check('格式筛选只保留 FreeMind 文件', await page.locator('.mc-file').count() === 2, String(await page.locator('.mc-file').count()))
+  await page.locator('.mc-filter-row [data-filter="all"]').click()
+
+  await page.locator('.mc-search input').fill('读书')
+  await page.waitForFunction(() => document.querySelectorAll('.mc-file').length === 1, null, { timeout: 3000 })
+  const searchedName = await page.locator('.mc-file-name').innerText()
+  check('搜索按文件名/路径过滤', searchedName === '读书笔记.canvas', searchedName)
+  await page.locator('.mc-search input').fill('')
+  await page.waitForFunction(() => document.querySelectorAll('.mc-file').length === 5, null, { timeout: 3000 })
+
+  await page.locator('.mc-file', { hasText: '产品脑图.mm' }).locator('[data-action="reveal"]').click()
+  await page.waitForTimeout(250)
+  check('在访达中显示：请求了 reveal 接口',
+    libraryLog.reveals.includes('/Users/fuzhuo/Documents/脑图/产品脑图.mm'),
+    JSON.stringify(libraryLog.reveals))
+
+  await page.locator('.mc-root-add input').fill('/Users/fuzhuo/Documents/新脑图')
+  await page.locator('.mc-root-add button[type="submit"]').click()
+  await page.waitForFunction(() => document.querySelectorAll('.mc-root-row').length === 3, null, { timeout: 5000 })
+  check('添加扫描文件夹后列表刷新为 3 个',
+    (await page.locator('.mc-root-row').count()) === 3 && libraryLog.added.includes('/Users/fuzhuo/Documents/新脑图'),
+    JSON.stringify(libraryLog.added))
+  await page.locator('.mc-root-row', { hasText: '新脑图' }).locator('.mc-root-remove').click()
+  await page.waitForFunction(() => document.querySelectorAll('.mc-root-row').length === 2, null, { timeout: 5000 })
+  check('移除扫描文件夹后列表刷新回 2 个',
+    (await page.locator('.mc-root-row').count()) === 2 && libraryLog.removed.length === 1,
+    JSON.stringify(libraryLog.removed))
+
+  const docsBeforeLocal = saved?.docs?.length ?? 0
+  await page.locator('.mc-file', { hasText: '产品脑图.mm' }).locator('[data-action="import"]').click()
+  await page.waitForSelector('.mc-drawer', { state: 'detached', timeout: 5000 })
+  await page.waitForFunction(() => document.querySelector('.mc-toast')?.textContent?.includes('已导入'), null, { timeout: 5000 })
+  const importedToast = await page.locator('.mc-toast').innerText()
+  const selectValue = await page.locator('.mc-bar select').inputValue()
+  check('本地文件导入：抽屉关闭、切到新文档、提示已导入',
+    (saved?.docs?.length ?? 0) === docsBeforeLocal + 1 && /已导入/.test(importedToast) && selectValue === saved?.activeId,
+    JSON.stringify({ toast: importedToast, selectValue, activeId: saved?.activeId }))
+  await page.waitForSelector('.react-flow__node', { timeout: 5000 })
+
+  await page.locator('.mc-bar [data-action="local-files"]').click()
+  await page.waitForSelector('.mc-file', { timeout: 5000 })
+  await page.waitForFunction(() => document.querySelectorAll('.mc-file').length === 5, null, { timeout: 5000 })
+  await page.locator('.mc-file', { hasText: '读书笔记.canvas' }).locator('[data-action="open"]').click()
+  await page.waitForSelector('.mc-drawer', { state: 'detached', timeout: 5000 })
+  await page.waitForTimeout(200)
+  check('已纳管文件可打开原脑图',
+    (await page.locator('.mc-bar select').inputValue()) === saved?.docs?.[0]?.id,
+    JSON.stringify({ selected: await page.locator('.mc-bar select').inputValue(), expected: saved?.docs?.[0]?.id }))
+
+  await page.locator('.mc-bar [data-action="local-files"]').click()
+  await page.waitForSelector('.mc-drawer', { timeout: 5000 })
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('.mc-drawer', { state: 'detached', timeout: 5000 })
+  check('Escape 关闭本地文件抽屉', await page.locator('.mc-drawer').count() === 0)
+
+  // 17.6. macOS 顶部安全区：红绿灯压住的区域要为空出来
+  const clearance = await page.evaluate(() => {
+    const bar = document.querySelector('.mc-bar')
+    const root = document.documentElement
+    const before = getComputedStyle(bar).paddingTop
+    root.dataset.platform = 'darwin'
+    root.style.setProperty('--dsh-frame-top-clearance', '48px')
+    const after = getComputedStyle(bar).paddingTop
+    root.removeAttribute('data-platform')
+    root.style.removeProperty('--dsh-frame-top-clearance')
+    return { before, after }
+  })
+  check('darwin 顶部安全区让顶栏多留 48px',
+    Number.parseFloat(clearance.after) - Number.parseFloat(clearance.before) === 48,
+    JSON.stringify(clearance))
+
   // 18. 空态点提交按钮（不是回车）也必须用输入框里的文字建节点。
   // 旧实现固定 addNode(null, '', null)：文字留在即将消失的输入框里，节点是空的。
   await page.locator('.mc-bar button[title="新建"]').click()
@@ -419,7 +663,7 @@ try {
   check('空态点提交按钮也用输入框文字建节点', submitted === '按钮提交的选题', submitted)
   await page.keyboard.press('Escape')
 
-  check('没有未捕获的前端错误', consoleErrors.length === 0, consoleErrors.slice(0, 3).join(' | '))
+  check('没有未捕获的前端错误', consoleErrors.length === 0, [...consoleErrors.slice(0, 3), ...notFoundUrls.slice(0, 3)].join(' | '))
 } catch (error) {
   check('验证脚本自身跑完', false, error.message)
   await shot('99-failure.png')

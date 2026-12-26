@@ -11,6 +11,7 @@ import { outline, addChildren, findNode, summarize } from '../src/outline.js'
 import { toMarkdown } from '../src/export.js'
 import { buildPrompt, normalizeIdeas, extractJson } from '../src/llm.js'
 import { createTools, route, requestRejection } from '../index.js'
+import plugin from '../index.js'
 
 async function tempStore() {
   const dir = await mkdtemp(join(tmpdir(), 'mc-test-'))
@@ -246,7 +247,7 @@ function fakeRes() {
 
 async function call(ctx, store, options) {
   const res = fakeRes()
-  await route(ctx, store, fakeReq(options), res, new URL(options.url ?? '/mind-canvas/state', 'http://localhost'), options.versionChecker)
+  await route(ctx, store, fakeReq(options), res, new URL(options.url ?? '/mind-canvas/state', 'http://localhost'), options.versionChecker, options.library)
   return { status: res.statusCode, json: res.body ? JSON.parse(res.body) : null, headers: res.headers }
 }
 
@@ -334,6 +335,110 @@ test('没有模型时 /expand 返回 503，不会假装发散成功', async () =
     assert.match(result.json.error.message, /模型/)
   } finally {
     await cleanup()
+  }
+})
+
+test('本地文件路由：扫描/导入/定位/范围管理都转发到文件库', async () => {
+  const { store, cleanup } = await tempStore()
+  try {
+    await store.write(sampleState())
+    const calls = []
+    const library = {
+      async scan(options) {
+        calls.push(['scan', options])
+        return { files: [{ name: 'a.mm', format: 'freemind' }], roots: [], scannedAt: '2026-01-01T00:00:00.000Z', truncated: false, supported: [] }
+      },
+      async importFile(targetStore, path) {
+        calls.push(['import', targetStore === store, path])
+        return { docId: 'd1', title: '选题', created: false, updated: true, imported: 2, skipped: 0, warnings: [], format: 'freemind', path, importedAt: '2026-01-01T00:00:00.000Z', written: true }
+      },
+      async revealFile(path) {
+        calls.push(['reveal', path])
+        return { path }
+      },
+      async listRoots() {
+        calls.push(['listRoots'])
+        return [{ id: 'r1', path: '/tmp/maps', exists: true }]
+      },
+      async addRoot(path) {
+        calls.push(['addRoot', path])
+        return { root: { id: 'r2', path }, roots: [{ id: 'r1', path: '/tmp/maps' }, { id: 'r2', path }], added: true }
+      },
+      async removeRoot(id) {
+        calls.push(['removeRoot', id])
+        return { roots: [] }
+      },
+    }
+    const ctx = { get: () => undefined }
+
+    const scanned = await call(ctx, store, { url: '/mind-canvas/files', library })
+    assert.equal(scanned.status, 200)
+    assert.equal(scanned.json.files[0].name, 'a.mm')
+    assert.deepEqual(calls.at(-1), ['scan', { docIds: ['d1'] }])
+
+    const imported = await call(ctx, store, { method: 'POST', url: '/mind-canvas/files/import', body: { path: '/tmp/maps/a.mm' }, library })
+    assert.equal(imported.status, 200)
+    assert.equal(imported.json.ok, true)
+    assert.equal(imported.json.updated, true)
+    assert.equal(imported.json.docId, 'd1')
+    assert.deepEqual(calls.at(-1), ['import', true, '/tmp/maps/a.mm'])
+
+    const revealed = await call(ctx, store, { method: 'POST', url: '/mind-canvas/files/reveal', body: { path: '/tmp/maps/a.mm' }, library })
+    assert.equal(revealed.status, 200)
+    assert.equal(revealed.json.path, '/tmp/maps/a.mm')
+    assert.deepEqual(calls.at(-1), ['reveal', '/tmp/maps/a.mm'])
+
+    const roots = await call(ctx, store, { url: '/mind-canvas/roots', library })
+    assert.equal(roots.status, 200)
+    assert.equal(roots.json.roots[0].id, 'r1')
+
+    const added = await call(ctx, store, { method: 'POST', url: '/mind-canvas/roots', body: { path: '/tmp/new' }, library })
+    assert.equal(added.status, 201)
+    assert.equal(added.json.ok, true)
+    assert.equal(added.json.root.id, 'r2')
+    assert.equal(added.json.added, true)
+    assert.deepEqual(calls.at(-1), ['addRoot', '/tmp/new'])
+
+    const removed = await call(ctx, store, { method: 'POST', url: '/mind-canvas/roots/remove', body: { id: 'r1' }, library })
+    assert.equal(removed.status, 200)
+    assert.equal(removed.json.ok, true)
+    assert.deepEqual(removed.json.roots, [])
+    assert.deepEqual(calls.at(-1), ['removeRoot', 'r1'])
+
+  } finally {
+    await cleanup()
+  }
+})
+
+test('宿主路由包装：文件库错误映射成带 status/code 的 JSON', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'mc-route-'))
+  const previousHome = process.env.DSH_HOME
+  process.env.DSH_HOME = dir
+  const handlers = []
+  const ctx = {
+    get(name) { return name === 'connection' ? {} : undefined },
+    effect(run) { run() },
+    webServer: {
+      register(entry) {
+        handlers.push(entry)
+        return () => {}
+      },
+    },
+  }
+  try {
+    plugin.apply(ctx)
+    assert.equal(handlers.length, 1)
+    const res = fakeRes()
+    const req = fakeReq({ method: 'POST', url: '/mind-canvas/files/import', body: { path: join(dir, 'missing.mm') } })
+    await handlers[0].handler(req, res)
+    assert.equal(res.statusCode, 404)
+    const payload = JSON.parse(res.body)
+    assert.equal(payload.error.code, 'file-not-found')
+    assert.match(payload.error.message, /文件不存在/)
+  } finally {
+    if (previousHome === undefined) delete process.env.DSH_HOME
+    else process.env.DSH_HOME = previousHome
+    await rm(dir, { recursive: true, force: true })
   }
 })
 

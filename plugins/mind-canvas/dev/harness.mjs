@@ -101,8 +101,11 @@ const layout = {
   selectPanel(panelId) {
     layoutCalls.push(panelId)
     window.__selectedPanel = panelId
+    window.__selectPanelCalls = layoutCalls.length
   },
 }
+window.__selectPanelCalls = 0
+window.__layoutCalls = layoutCalls
 
 // 语音输入服务（realtime-voice 提供）：记录 attach/toggle，并允许测试直接驱动插入，
 // 这样「文字落到哪个输入框的哪个位置」这段逻辑不用真开麦克风也能验。
@@ -151,7 +154,11 @@ const ctx = {
     return dispose
   },
   inject() {},
-  get(name) { return services[name] },
+  get(name) {
+    // 测试可以通过 __hideLayoutGet 模拟 Cordis 的 get 被代理吞掉，验证 ctx.layout 兜底。
+    if (name === 'layout' && window.__hideLayoutGet) return undefined
+    return services[name]
+  },
   locale,
   slots,
   layout,

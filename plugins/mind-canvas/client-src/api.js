@@ -55,3 +55,28 @@ export function expandNode(payload, options) {
 export function version(options) {
   return request('/version', options).then(payload => payload?.data ?? payload)
 }
+
+// ---------------------------------------------------------------- 本地文件库
+export function listFiles(options) {
+  return request('/files', options)
+}
+
+export function importLocalFile(path, options) {
+  return request('/files/import', { ...options, method: 'POST', body: { path } })
+}
+
+export function revealLocalFile(path, options) {
+  return request('/files/reveal', { ...options, method: 'POST', body: { path } })
+}
+
+export function listRoots(options) {
+  return request('/roots', options)
+}
+
+export function addRoot(path, options) {
+  return request('/roots', { ...options, method: 'POST', body: { path } })
+}
+
+export function removeRoot(id, options) {
+  return request('/roots/remove', { ...options, method: 'POST', body: { id } })
+}

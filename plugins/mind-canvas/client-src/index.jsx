@@ -14,6 +14,24 @@ let exitPanel = () => {}
 let pluginCtx = null
 let stopVoice = null
 
+/** 找布局服务：宿主 0.4 正常都能 ctx.get；再留两条兜底，避免某层代理吞掉 get。 */
+function resolveLayout(ctx) {
+  if (!ctx) return null
+  try {
+    const layout = typeof ctx.get === 'function' ? ctx.get('layout') : null
+    if (layout && typeof layout.selectPanel === 'function') return layout
+  } catch { /* 继续试下一条路 */ }
+  try {
+    const layout = ctx.layout
+    if (layout && typeof layout.selectPanel === 'function') return layout
+  } catch { /* 继续试下一条路 */ }
+  try {
+    const layout = ctx.reflect?.get?.('layout')
+    if (layout && typeof layout.selectPanel === 'function') return layout
+  } catch { /* 没有 reflect 也不致命 */ }
+  return null
+}
+
 /**
  * 画布本体放在 package-local 动态 chunk 里，首次打开面板才下载/执行。
  * require.async 由宿主模块系统注入（build.mjs 的 __DSH_REQUIRE__ 定义）。
@@ -83,13 +101,20 @@ export function apply(ctx) {
     }
   })()
 
-  // 布局服务可能没注入（比如被裁掉的组合里），所以用 ctx.get 探测而不是硬依赖。
+  // 布局服务可能没注入（比如被裁掉的组合里），所以用 ctx.get 探测而不是硬依赖；
+  // 返回对话自己再兜底两层，保证按钮不会静默失效。
   exitPanel = () => {
+    const layout = resolveLayout(ctx)
+    if (!layout) {
+      console.error('[mind-canvas] 返回对话失败：没有找到 layout 服务')
+      return false
+    }
     try {
-      const layout = ctx.get('layout')
-      if (typeof layout?.selectPanel === 'function') layout.selectPanel(null)
+      layout.selectPanel(null)
+      return true
     } catch (error) {
       console.error('[mind-canvas] 返回对话失败：', error)
+      return false
     }
   }
 

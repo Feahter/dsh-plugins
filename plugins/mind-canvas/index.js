@@ -12,6 +12,7 @@ import { readInspirations } from './src/inspirations.js'
 import { buildPrompt, callModel, modelInfo, normalizeIdeas } from './src/llm.js'
 import { outline, addChildren, findNode, summarize } from './src/outline.js'
 import { importJsonCanvas, toJsonCanvas, toJsonCanvasData } from './src/export.js'
+import { Library } from './src/library.js'
 import { createVersionChecker } from './version-check.js'
 
 export const ROUTE_PREFIX = '/mind-canvas'
@@ -70,13 +71,53 @@ export function requestRejection(ctx, req) {
   return connection.requestRejection({ headers: req.headers })
 }
 
-export async function route(ctx, store, req, res, url, versionChecker) {
+export async function route(ctx, store, req, res, url, versionChecker, library) {
   const method = (req.method ?? 'GET').toUpperCase()
   const path = url.pathname.slice(ROUTE_PREFIX.length) || '/'
+  const lib = library ?? new Library()
 
   if (path === '/version' && method === 'GET') {
     const data = await versionChecker.check({ refresh: url.searchParams.get('refresh') === '1' })
     json(res, 200, { ok: true, data })
+    return
+  }
+
+  // ---- 本地脑图文件库：扫描、导入、定位、扫描范围管理
+  if (path === '/files' && method === 'GET') {
+    const state = await store.read()
+    const docIds = state?.docs?.map(doc => doc.id) ?? []
+    json(res, 200, await lib.scan({ docIds }))
+    return
+  }
+
+  if (path === '/files/import' && method === 'POST') {
+    const body = (await readBody(req)) ?? {}
+    const data = await lib.importFile(store, body.path)
+    json(res, 200, { ok: true, ...data })
+    return
+  }
+
+  if (path === '/files/reveal' && method === 'POST') {
+    const body = (await readBody(req)) ?? {}
+    const data = await lib.revealFile(body.path)
+    json(res, 200, { ok: true, ...data })
+    return
+  }
+
+  if (path === '/roots' && method === 'GET') {
+    json(res, 200, { roots: await lib.listRoots() })
+    return
+  }
+
+  if (path === '/roots' && method === 'POST') {
+    const body = (await readBody(req)) ?? {}
+    json(res, 201, { ok: true, ...(await lib.addRoot(body.path)) })
+    return
+  }
+
+  if (path === '/roots/remove' && method === 'POST') {
+    const body = (await readBody(req)) ?? {}
+    json(res, 200, { ok: true, ...(await lib.removeRoot(body.id)) })
     return
   }
 
@@ -391,6 +432,7 @@ export default {
   inject: ['webServer', 'connection'],
   apply(ctx) {
     const store = new Store()
+    const library = new Library()
     const versionChecker = createVersionChecker({ pluginName: name })
 
     for (const definition of createTools(store)) {
@@ -408,7 +450,7 @@ export default {
             return
           }
           const url = new URL(req.url ?? '/', 'http://localhost')
-          await route(ctx, store, req, res, url, versionChecker)
+          await route(ctx, store, req, res, url, versionChecker, library)
         } catch (error) {
           if (res.headersSent) {
             res.end()

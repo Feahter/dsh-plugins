@@ -120,6 +120,10 @@ const icons = {
   back: icon(['M10 3 5 8l5 5'], 13),
   palette: icon(['M8 13.5a5.5 5.5 0 1 1 0-11c3 0 5 1.7 5 3.6 0 1.4-1 2.1-2 2.1h-1.1a1.4 1.4 0 0 0-1 2.4 1.3 1.3 0 0 1-1 2.9Z', 'M6 6.2h.01', 'M5 8.6h.01', 'M6.6 10.6h.01'], 14),
   image: icon(['M2.5 4.5h11v7h-11z', 'M2.5 9.5l3-3 2.5 2.5 2-2 3.5 3.5', 'M10.5 6.6h.01'], 13),
+  folder: icon(['M2 4.6h4l1.3 1.7H14v6.2H2Z', 'M2 6.3h12'], 14),
+  file: icon(['M4 2.5h5l3 3v8H4Z', 'M9 2.5v3h3'], 14),
+  refresh: icon(['M13 8a5 5 0 1 1-1.5-3.5', 'M13 2.5v3h-3'], 13),
+  search: icon(['M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9Z', 'M10.5 10.5 13.5 13.5'], 13),
 }
 
 /** 浏览器里把一段文本/Blob 变成下载。 */
@@ -134,6 +138,32 @@ function triggerDownload(content, filename, mime) {
   link.click()
   link.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1500)
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return ''
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+}
+
+/** 界面里把用户主目录缩成 ~，完整路径留给 title 提示。 */
+function shortPath(value) {
+  return String(value ?? '')
+    .replace(/^\/Users\/[^/]+/, '~')
+    .replace(/^\/home\/[^/]+/, '~')
+    .replace(/^[A-Za-z]:\\Users\\[^\\]+/, '~')
+}
+
+function formatLocalTime(ms, lang) {
+  if (!Number.isFinite(ms)) return ''
+  try {
+    return new Date(ms).toLocaleString(lang === 'en' ? 'en-US' : 'zh-CN', {
+      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    })
+  } catch {
+    return new Date(ms).toISOString().slice(0, 16).replace('T', ' ')
+  }
 }
 
 // --------------------------------------------------------------------- 卡片
@@ -497,6 +527,17 @@ export function MindCanvasPage(props) {
   const [menu, setMenu] = React.useState(null)
   const [imports, setImports] = React.useState(null)
 
+  // 本地文件库：扫描结果、抽屉开关、筛选/搜索、根目录编辑。
+  const [localOpen, setLocalOpen] = React.useState(false)
+  const [localLibrary, setLocalLibrary] = React.useState(null)
+  const [localStatus, setLocalStatus] = React.useState('idle')
+  const [localError, setLocalError] = React.useState(null)
+  const [localBusy, setLocalBusy] = React.useState(null)
+  const [localFilter, setLocalFilter] = React.useState('all')
+  const [localQuery, setLocalQuery] = React.useState('')
+  const [rootDraft, setRootDraft] = React.useState('')
+  const [rootsBusy, setRootsBusy] = React.useState(false)
+
   const historyRef = React.useRef({ past: [], future: [] })
   const docRef = React.useRef(null)
   const stageRef = React.useRef(null)
@@ -504,6 +545,8 @@ export function MindCanvasPage(props) {
   const saveTimer = React.useRef(null)
   const savedRevRef = React.useRef(-1)
   const dirtyRef = React.useRef(false)
+  const localSeqRef = React.useRef(0)
+  const localScannedRef = React.useRef(false)
 
   const doc = React.useMemo(() => findDoc(state, state.activeId), [state])
 
@@ -589,6 +632,119 @@ export function MindCanvasPage(props) {
   stateRef.current = state
   const storageRef = React.useRef(storage)
   storageRef.current = storage
+
+  // ------------------------------------------------------------- 本地文件库
+  const scanLocal = React.useCallback(async () => {
+    const seq = ++localSeqRef.current
+    setLocalStatus('scanning')
+    setLocalError(null)
+    try {
+      const payload = await api.listFiles()
+      if (seq !== localSeqRef.current) return null
+      setLocalLibrary(payload)
+      setLocalStatus('ready')
+      return payload
+    } catch (error) {
+      if (seq !== localSeqRef.current) return null
+      setLocalStatus('error')
+      setLocalError(error)
+      return null
+    }
+  }, [])
+
+  React.useEffect(() => {
+    if (status !== 'ready' || storage !== 'host' || localScannedRef.current) return
+    localScannedRef.current = true
+    void scanLocal()
+  }, [status, storage, scanLocal])
+
+  const openLocal = React.useCallback(() => {
+    setMenu(null)
+    setLocalOpen(true)
+    void scanLocal()
+  }, [scanLocal])
+
+  const importLocal = React.useCallback(async entry => {
+    if (localBusy || rootsBusy) return
+    setLocalBusy(entry.path)
+    try {
+      await flush()
+      if (dirtyRef.current) throw new Error(t('localSaveBlocked'))
+      const result = await api.importLocalFile(entry.path)
+      const payload = await api.getState()
+      const next = normalizeState(payload?.state ?? payload)
+      savedRevRef.current = next.revision
+      dirtyRef.current = false
+      setState(next)
+      setStorage('host')
+      setSaveState('idle')
+      setSelectedId(null)
+      setEditingId(null)
+      historyRef.current = { past: [], future: [] }
+      setLocalOpen(false)
+      setLoadError(null)
+      notify(format(t(result.updated ? 'localUpdated' : 'localImported'), { title: result.title, n: result.imported }))
+      void scanLocal()
+      setTimeout(() => { stageRef.current?.__rf?.fitView?.({ padding: 0.22, duration: 320 }) }, 120)
+    } catch (error) {
+      notify(format(t('localImportFailed'), { message: error.message }), 'error')
+    } finally {
+      setLocalBusy(null)
+    }
+  }, [flush, localBusy, notify, rootsBusy, scanLocal, t])
+
+  const revealLocal = React.useCallback(async entry => {
+    try {
+      await api.revealLocalFile(entry.path)
+      notify(t('localRevealed'))
+    } catch (error) {
+      notify(format(t('localRevealFailed'), { message: error.message }), 'error')
+    }
+  }, [notify, t])
+
+  const openLocalDoc = React.useCallback(docId => {
+    if (!stateRef.current?.docs?.some(item => item.id === docId)) {
+      notify(t('localDocMissing'), 'error')
+      void scanLocal()
+      return
+    }
+    setState(previous => ({ ...previous, activeId: docId, revision: previous.revision + 1 }))
+    setSelectedId(null)
+    setEditingId(null)
+    historyRef.current = { past: [], future: [] }
+    setLocalOpen(false)
+    setTimeout(() => { stageRef.current?.__rf?.fitView?.({ padding: 0.22, duration: 320 }) }, 120)
+  }, [notify, scanLocal, t])
+
+  const addLocalRoot = React.useCallback(async () => {
+    const value = rootDraft.trim()
+    if (!value || rootsBusy) return
+    setRootsBusy(true)
+    try {
+      await api.addRoot(value)
+      setRootDraft('')
+      notify(t('localRootAdded'))
+      await scanLocal()
+    } catch (error) {
+      notify(error.message, 'error')
+    } finally {
+      setRootsBusy(false)
+    }
+  }, [notify, rootDraft, rootsBusy, scanLocal, t])
+
+  const removeLocalRoot = React.useCallback(async root => {
+    if (rootsBusy) return
+    setRootsBusy(true)
+    try {
+      await api.removeRoot(root.id)
+      notify(t('localRootRemoved'))
+      await scanLocal()
+    } catch (error) {
+      notify(error.message, 'error')
+    } finally {
+      setRootsBusy(false)
+    }
+  }, [notify, rootsBusy, scanLocal, t])
 
   React.useEffect(() => {
     if (status !== 'ready') return
@@ -925,6 +1081,11 @@ export function MindCanvasPage(props) {
       const tag = event.target?.tagName
       const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable
       const meta = event.metaKey || event.ctrlKey
+      if (event.key === 'Escape' && localOpen && !dialog) {
+        event.preventDefault()
+        setLocalOpen(false)
+        return
+      }
       if (meta && event.key.toLowerCase() === 'z') {
         if (typing) return
         event.preventDefault()
@@ -959,7 +1120,7 @@ export function MindCanvasPage(props) {
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [addNode, deleteSelected, dialog, menu, redo, selectedId, undo])
+  }, [addNode, deleteSelected, dialog, localOpen, menu, redo, selectedId, undo])
 
   // ------------------------------------------------------------- 视图
   // 空态表单的提交按钮：必须读输入框里的文字。以前这里固定 addNode(null, '', null)，
@@ -1044,45 +1205,69 @@ export function MindCanvasPage(props) {
         type: 'button',
         className: 'mc-btn mc-back',
         title: t('back'),
+        'aria-label': t('back'),
         onClick: () => onExit?.(),
-      }, icons.back, t('back')),
+      }, icons.back, h('span', { className: 'mc-btn-label' }, t('back'))),
       h('div', { className: 'mc-brand' },
-        h('b', null, t('appTitle')),
-        h('small', null, t('appSub')),
+        h('span', { className: 'mc-logo', 'aria-hidden': true }, icons.spark),
+        h('span', { className: 'mc-brand-text' },
+          h('b', null, t('appTitle')),
+          h('small', null, t('appSub')),
+        ),
       ),
-      h('select', {
-        className: 'mc-select',
-        value: state.activeId,
-        'aria-label': t('docs'),
-        onChange: event => {
-          setState(previous => ({ ...previous, activeId: event.target.value, revision: previous.revision + 1 }))
-          setSelectedId(null)
-          setEditingId(null)
-          historyRef.current = { past: [], future: [] }
-        },
-      }, state.docs.map(item => h('option', { key: item.id, value: item.id }, item.title))),
-      h('button', { type: 'button', className: 'mc-btn mc-icon', title: t('newDoc'), onClick: newDoc }, icons.plus),
-      h('button', { type: 'button', className: 'mc-btn mc-icon', title: t('rename'), onClick: renameDoc }, icons.edit),
+      h('div', { className: 'mc-doc' },
+        h('select', {
+          className: 'mc-select',
+          value: state.activeId,
+          'aria-label': t('docs'),
+          onChange: event => {
+            setState(previous => ({ ...previous, activeId: event.target.value, revision: previous.revision + 1 }))
+            setSelectedId(null)
+            setEditingId(null)
+            historyRef.current = { past: [], future: [] }
+          },
+        }, state.docs.map(item => h('option', { key: item.id, value: item.id }, item.title))),
+        h('button', { type: 'button', className: 'mc-btn mc-icon', title: t('newDoc'), 'aria-label': t('newDoc'), onClick: newDoc }, icons.plus),
+        h('button', { type: 'button', className: 'mc-btn mc-icon', title: t('rename'), 'aria-label': t('rename'), onClick: renameDoc }, icons.edit),
+      ),
       h('span', { className: 'mc-grow' }),
       h('div', { className: 'mc-split' },
         h('button', {
-          type: 'button', className: 'mc-btn', title: t('arrange'),
+          type: 'button', className: 'mc-btn', title: t('arrange'), 'aria-label': t('arrangeRight'),
           onClick: () => arrange('tree-right'),
-        }, icons.arrange, t('arrangeRight')),
+        }, icons.arrange, h('span', { className: 'mc-btn-label' }, t('arrangeRight'))),
         h('button', {
-          type: 'button', className: 'mc-btn', title: t('arrangeDown'),
+          type: 'button', className: 'mc-btn', title: t('arrangeDown'), 'aria-label': t('arrangeDown'),
           onClick: () => arrange('tree-down'),
-        }, t('arrangeDown')),
+        }, h('span', { className: 'mc-btn-label' }, t('arrangeDown'))),
       ),
-      h('button', { type: 'button', className: 'mc-btn', onClick: openImport }, icons.bulb, t('importInspiration')),
+      h('button', {
+        type: 'button',
+        className: `mc-btn mc-local${localOpen ? ' is-on' : ''}`,
+        title: t('localFilesTip'),
+        'aria-label': t('localFiles'),
+        'data-action': 'local-files',
+        onClick: openLocal,
+      },
+        icons.folder,
+        h('span', { className: 'mc-btn-label' }, t('localFiles')),
+        localStatus === 'ready' && localLibrary
+          ? h('span', { className: 'mc-count-badge' }, String(localLibrary.files?.length ?? 0))
+          : null,
+      ),
+      h('button', {
+        type: 'button', className: 'mc-btn mc-import', title: t('importInspiration'), 'aria-label': t('importInspiration'), onClick: openImport,
+      }, icons.bulb, h('span', { className: 'mc-btn-label' }, t('importInspiration'))),
 
       h('div', { className: 'mc-anchor' },
         h('button', {
           type: 'button',
-          className: `mc-btn${menu === 'theme' ? ' is-on' : ''}`,
+          className: `mc-btn mc-theme-btn${menu === 'theme' ? ' is-on' : ''}`,
+          title: t('theme'),
+          'aria-label': t('theme'),
           'aria-expanded': menu === 'theme',
           onClick: () => setMenu(menu === 'theme' ? null : 'theme'),
-        }, icons.palette, t('theme')),
+        }, icons.palette, h('span', { className: 'mc-btn-label' }, t('theme'))),
         menu === 'theme'
           ? h('div', { className: 'mc-menu', role: 'menu', 'aria-label': t('theme') },
             h('span', { className: 'mc-menu-title' }, t('themePresets')),
@@ -1115,10 +1300,12 @@ export function MindCanvasPage(props) {
       h('div', { className: 'mc-anchor' },
         h('button', {
           type: 'button',
-          className: `mc-btn${menu === 'export' ? ' is-on' : ''}`,
+          className: `mc-btn mc-export-btn${menu === 'export' ? ' is-on' : ''}`,
+          title: t('exportTitle'),
+          'aria-label': t('exportTitle'),
           'aria-expanded': menu === 'export',
           onClick: () => setMenu(menu === 'export' ? null : 'export'),
-        }, icons.download, t('exportTitle')),
+        }, icons.download, h('span', { className: 'mc-btn-label' }, t('exportTitle'))),
         menu === 'export'
           ? h('div', { className: 'mc-menu', role: 'menu', 'aria-label': t('exportTitle') },
             EXPORT_FORMATS.map(item => h('button', {
@@ -1141,15 +1328,17 @@ export function MindCanvasPage(props) {
           : null,
       ),
 
-      h('button', {
-        type: 'button', className: 'mc-btn mc-icon', title: t('undo'), onClick: undo,
-      }, icons.undo),
-      h('button', {
-        type: 'button', className: 'mc-btn mc-icon', title: t('redo'), onClick: redo,
-      }, icons.redo),
-      h('button', {
-        type: 'button', className: 'mc-btn mc-icon', title: t('deleteDoc'), onClick: () => setDialog({ kind: 'deleteDoc' }),
-      }, icons.trash),
+      h('div', { className: 'mc-bar-end' },
+        h('button', {
+          type: 'button', className: 'mc-btn mc-icon', title: t('undo'), 'aria-label': t('undo'), onClick: undo,
+        }, icons.undo),
+        h('button', {
+          type: 'button', className: 'mc-btn mc-icon', title: t('redo'), 'aria-label': t('redo'), onClick: redo,
+        }, icons.redo),
+        h('button', {
+          type: 'button', className: 'mc-btn mc-icon', title: t('deleteDoc'), 'aria-label': t('deleteDoc'), onClick: () => setDialog({ kind: 'deleteDoc' }),
+        }, icons.trash),
+      ),
       h(VersionBadge, { t, ctx }),
     ),
 
@@ -1220,6 +1409,8 @@ export function MindCanvasPage(props) {
       isEmpty
         ? h('div', { className: 'mc-empty' },
           h('div', { className: 'mc-empty-card' },
+            h('span', { className: 'mc-empty-mark', 'aria-hidden': true }, icons.spark),
+            h('span', { className: 'mc-empty-kicker' }, t('appSub')),
             h('h2', null, t('emptyTitle')),
             h('form', {
               className: 'mc-empty-row',
@@ -1256,6 +1447,9 @@ export function MindCanvasPage(props) {
             h('button', { type: 'submit', className: 'mc-btn is-primary' }, icons.plus, t('addChild')),
             ),
             h('div', { className: 'mc-empty-hint' }, t('emptyHint')),
+            h('button', {
+              type: 'button', className: 'mc-btn mc-link', 'data-action': 'local-files-empty', onClick: openLocal,
+            }, icons.folder, t('localEmptyCta')),
           ))
         : null,
 
@@ -1307,6 +1501,29 @@ export function MindCanvasPage(props) {
           onGo: runExpand,
         })
         : null,
+
+      localOpen ? h(LocalFilesDrawer, {
+        t,
+        lang,
+        library: localLibrary,
+        status: localStatus,
+        error: localError,
+        filter: localFilter,
+        setFilter: setLocalFilter,
+        query: localQuery,
+        setQuery: setLocalQuery,
+        busyPath: localBusy,
+        rootsBusy,
+        rootDraft,
+        setRootDraft,
+        onClose: () => setLocalOpen(false),
+        onRefresh: () => { void scanLocal() },
+        onImport: importLocal,
+        onReveal: revealLocal,
+        onOpenDoc: openLocalDoc,
+        onAddRoot: addLocalRoot,
+        onRemoveRoot: removeLocalRoot,
+      }) : null,
     ),
 
     loadError && storage === 'local'
@@ -1326,6 +1543,203 @@ function CanvasBridge({ stageRef }) {
     }
   }, [rf, stageRef])
   return null
+}
+
+// --------------------------------------------------------------------- 本地文件抽屉
+const LOCAL_FILTERS = [
+  { id: 'all', label: null },
+  { id: 'json-canvas', label: 'Canvas' },
+  { id: 'freemind', label: 'FreeMind' },
+  { id: 'opml', label: 'OPML' },
+  { id: 'json', label: 'JSON' },
+]
+
+function LocalFilesDrawer(props) {
+  const {
+    t, lang, library, status, error,
+    filter, setFilter, query, setQuery,
+    busyPath, rootsBusy, rootDraft, setRootDraft,
+    onClose, onRefresh, onImport, onReveal, onOpenDoc, onAddRoot, onRemoveRoot,
+  } = props
+  const [rootsOpen, setRootsOpen] = React.useState(true)
+  const files = Array.isArray(library?.files) ? library.files : []
+  const roots = Array.isArray(library?.roots) ? library.roots : []
+  const scanning = status === 'scanning'
+  const counts = React.useMemo(() => {
+    const out = {}
+    for (const file of files) out[file.format] = (out[file.format] ?? 0) + 1
+    return out
+  }, [files])
+  const needle = query.trim().toLowerCase()
+  const visible = files.filter(file => {
+    if (filter !== 'all' && file.format !== filter) return false
+    if (!needle) return true
+    return String(file.name ?? '').toLowerCase().includes(needle)
+      || String(file.path ?? '').toLowerCase().includes(needle)
+  })
+  const submitRoot = event => {
+    event.preventDefault()
+    if (!rootsBusy && rootDraft.trim()) onAddRoot()
+  }
+  const subtitle = scanning && !library
+    ? t('localScanning')
+    : library
+      ? format(t('localScanned'), { time: formatLocalTime(Date.parse(library.scannedAt), lang), n: files.length })
+      : t('localFilesTip')
+
+  return h('div', {
+    className: 'mc-drawer-wrap',
+    onMouseDown: event => { if (event.target === event.currentTarget) onClose() },
+  },
+  h('aside', { className: 'mc-drawer', role: 'dialog', 'aria-label': t('localTitle'), 'data-open': 'true' },
+    h('header', { className: 'mc-drawer-head' },
+      h('div', { className: 'mc-drawer-title' },
+        h('span', { className: 'mc-drawer-icon', 'aria-hidden': true }, icons.folder),
+        h('div', null,
+          h('h3', null, t('localTitle')),
+          h('p', null, subtitle),
+        ),
+      ),
+      h('button', {
+        type: 'button', className: 'mc-btn mc-icon', onClick: onClose, title: t('close'), 'aria-label': t('close'),
+      }, icons.close),
+    ),
+    h('div', { className: 'mc-drawer-toolbar' },
+      h('div', { className: 'mc-search' },
+        h('span', { 'aria-hidden': true }, icons.search),
+        h('input', {
+          className: 'mc-input',
+          type: 'search',
+          value: query,
+          placeholder: t('localSearch'),
+          'aria-label': t('localSearch'),
+          onChange: event => setQuery(event.target.value),
+        }),
+      ),
+      h('button', {
+        type: 'button', className: 'mc-btn', onClick: onRefresh, disabled: scanning,
+        title: t('localRescan'), 'aria-label': t('localRescan'), 'data-action': 'rescan',
+      }, icons.refresh, scanning ? t('localScanning') : t('localRescan')),
+    ),
+    h('div', { className: 'mc-drawer-scroll' },
+      error
+        ? h('div', { className: 'mc-banner is-error', role: 'alert' },
+          h('span', null, format(t('localScanFailed'), { message: error.message ?? String(error) })),
+          h('button', { type: 'button', className: 'mc-btn mc-btn-sm', onClick: onRefresh }, t('retry')))
+        : null,
+      h('details', {
+        className: 'mc-roots',
+        open: rootsOpen,
+        onToggle: event => setRootsOpen(event.currentTarget.open),
+      },
+      h('summary', null,
+        h('span', null, t('localRoots')),
+        h('span', { className: 'mc-roots-count' }, String(roots.length)),
+      ),
+      h('p', { className: 'mc-drawer-hint' }, t('localRootsHint')),
+      roots.length === 0
+        ? h('p', { className: 'mc-drawer-hint' }, t('localNoRootsHint'))
+        : h('div', { className: 'mc-root-list' }, roots.map(root => h('div', {
+          key: root.id,
+          className: `mc-root-row${root.exists === false ? ' is-missing' : ''}`,
+          'data-root-id': root.id,
+        },
+        h('span', { 'aria-hidden': true }, icons.folder),
+        h('span', { className: 'mc-root-path', title: root.path }, shortPath(root.path)),
+        root.exists === false ? h('span', { className: 'mc-root-missing' }, t('localRootMissing')) : null,
+        h('button', {
+          type: 'button', className: 'mc-root-remove', title: t('localRootRemove'), 'aria-label': t('localRootRemove') + '：' + root.path,
+          disabled: rootsBusy, onClick: () => onRemoveRoot(root),
+        }, icons.close),
+        ))),
+      h('form', { className: 'mc-root-add', onSubmit: submitRoot },
+        h('input', {
+          className: 'mc-input',
+          value: rootDraft,
+          placeholder: t('localRootPlaceholder'),
+          'aria-label': t('localRootLabel'),
+          onChange: event => setRootDraft(event.target.value),
+        }),
+        h('button', { type: 'submit', className: 'mc-btn is-primary', disabled: rootsBusy || !rootDraft.trim() },
+          rootsBusy ? t('localRootAdding') : t('localRootAdd')),
+      ),
+      ),
+      h('div', { className: 'mc-filter-row', role: 'group', 'aria-label': t('localFiles') },
+        LOCAL_FILTERS.map(item => h('button', {
+          key: item.id,
+          type: 'button',
+          className: `mc-chip${filter === item.id ? ' is-on' : ''}`,
+          'data-filter': item.id,
+          'aria-pressed': filter === item.id,
+          onClick: () => setFilter(item.id),
+        }, item.label ?? t('localAll'), h('span', { className: 'mc-chip-count' }, String(item.id === 'all' ? files.length : counts[item.id] ?? 0))))),
+      library?.truncated
+        ? h('p', { className: 'mc-drawer-note' }, format(t('localScanTruncated'), { n: files.length }))
+        : null,
+      !library && scanning
+        ? h('div', { className: 'mc-file-skeletons', 'aria-hidden': true },
+          [0, 1, 2, 3].map(index => h('div', { key: index, className: 'mc-file-skeleton' })))
+        : null,
+      library && files.length === 0
+        ? h('div', { className: 'mc-drawer-empty' },
+          h('span', { className: 'mc-drawer-empty-icon', 'aria-hidden': true }, icons.folder),
+          h('b', null, roots.length === 0 ? t('localNoRoots') : t('localNoFiles')),
+          h('p', null, roots.length === 0 ? t('localNoRootsHint') : format(t('localNoFilesHint'), { formats: '.canvas · .mm · .opml · .json' })))
+        : null,
+      library && files.length > 0 && visible.length === 0
+        ? h('div', { className: 'mc-drawer-empty' }, h('b', null, t('localNoMatch')))
+        : null,
+      visible.length > 0
+        ? h('div', { className: 'mc-file-list' }, visible.map(file => h('div', {
+          key: file.path,
+          className: `mc-file${file.managed ? ' is-managed' : ''}`,
+          'data-path': file.path,
+          'data-format': file.format,
+        },
+        h('div', { className: 'mc-file-head' },
+          h('span', { className: 'mc-file-icon', 'aria-hidden': true }, icons.file),
+          h('div', { className: 'mc-file-names' },
+            h('b', { className: 'mc-file-name', title: file.name }, file.name),
+            h('span', { className: 'mc-file-path', title: file.path }, shortPath(file.path)),
+          ),
+          h('span', { className: 'mc-file-ext', title: file.formatLabel, 'data-format': file.format }, String(file.ext ?? '').replace(/^\./, '').toUpperCase()),
+        ),
+        h('div', { className: 'mc-file-meta' },
+          h('span', null, `${formatLocalTime(file.mtimeMs, lang)} · ${formatBytes(file.size)}`),
+          file.managed
+            ? h('span', {
+              className: `mc-file-badge${file.stale ? ' is-stale' : ''}`,
+              title: file.stale ? t('localStaleTip') : t('localManaged'),
+            }, file.stale ? t('localStale') : t('localManaged'))
+            : null,
+        ),
+        h('div', { className: 'mc-file-actions' },
+          h('button', {
+            type: 'button',
+            className: 'mc-btn mc-btn-sm is-primary',
+            'data-action': 'import',
+            disabled: Boolean(busyPath) || rootsBusy,
+            onClick: () => onImport(file),
+          }, busyPath === file.path ? t('localImporting') : file.managed ? t('localUpdate') : t('localImport')),
+          file.managed && file.docId
+            ? h('button', {
+              type: 'button', className: 'mc-btn mc-btn-sm', 'data-action': 'open', onClick: () => onOpenDoc(file.docId),
+            }, t('localOpen'))
+            : null,
+          h('button', {
+            type: 'button',
+            className: 'mc-btn mc-btn-sm mc-icon-sm',
+            'data-action': 'reveal',
+            title: t('localReveal'),
+            'aria-label': t('localReveal') + '：' + file.name,
+            onClick: () => onReveal(file),
+          }, icons.folder),
+        ),
+        )))
+        : null,
+    ),
+  ),
+  )
 }
 
 // --------------------------------------------------------------------- 导入弹层
