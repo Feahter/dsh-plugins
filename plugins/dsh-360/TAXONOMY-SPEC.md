@@ -164,3 +164,76 @@ trend: { generatedAt, previousGeneratedAt, avgDelta, itemsChanged }   // 已有 
 - `classifySkill` 的项目范围使用 host 传入的扫描 `cwd`（`options.cwd`），不是进程 cwd。
 - agent 工具的 `detail="summary"` 使用紧凑版 taxonomy（`{version, axes:{axis:{id:label}}}`），并只保留注意力字段；完整 `classification`/`tags` 在 `detail="full"`、面板与报告中。
 - 分类是导航，不参与评分；关键词改动必须先更新 `test/taxonomy.test.mjs` 的固定样例。
+
+## 8. plugins surface 四轴分类（v0.4）
+
+插件面的分类由 `lib/plugins/taxonomy.js` 独立实现（`PLUGIN_TAXONOMY_VERSION = 1`），与 skills/agents 的 `classification` **结构保持一致**：`{ role, kind, scope, state, summary, tags }`（插件无 `layer` 轴）。分类是确定性的结构 + 关键词启发式，**不影响评分**；`role` 带 `confidence` 与 `evidence`，`kind/scope` 来自结构/来源，`state` 可多值。
+
+### 8.1 role — 职责（`PLUGIN_ROLES`）
+
+| id | 中文 | 说明 | 典型词 |
+|---|---|---|---|
+| `voice` | 语音交互 | 语音输入/播报/TTS/ASR | voice, speech, tts, asr, dictation, audio, 语音, 朗读, 播报, 听写 |
+| `context` | 上下文增强 | 上下文/记忆/技能/检索/资源库 | context, memory, skill, prompt, knowledge, rag, library, archive, session, search, 上下文, 记忆, 技能, 知识, 资源库, 检索, 会话 |
+| `devtools` | 开发工具 | Git/GitHub/浏览器/终端/版本/体检 | github, git, browser, terminal, inspector, debug, update, checkup, health, audit, 360, 开发, 浏览器, 终端, 更新, 体检, 审计 |
+| `creative` | 内容创作 | 小说/脑图/媒体/图片/视频 | novel, canvas, mind, media, image, video, story, creative, design, 创作, 画布, 脑图, 图片, 视频, 小说, 设计 |
+| `productivity` | 效率协作 | 任务/账本/时间线/邮件/提醒 | task, todo, ledger, timeline, mail, schedule, calendar, time, productivity, 任务, 待办, 账本, 时间线, 邮件, 提醒, 效率 |
+| `utility` | 通用工具 | 计算/图表/文档/压缩/格式 | toolbox, toolkit, calc, chart, diagram, archive, document, office, format, convert, 工具, 计算, 图表, 压缩, 文档 |
+| `interface` | 界面交互 | 侧栏/面板/主题/标签/入口 | panel, sidebar, ui, widget, theme, badge, label, entries, menu, 界面, 面板, 侧栏, 主题, 标签, 入口 |
+| `other` | 其他 | 关键词未命中任何领域 | — |
+
+判定：`name/title` 命中 ×3，`description/keywords/category` 命中 ×1；取最高分；并列按上表顺序；`evidence` 记录命中词（≤5）；命中 0 次 → `other`（confidence 0.25，evidence `['no-keyword-hit']`）；否则 `confidence = min(0.9, 0.4 + 0.1 × score)`。
+
+### 8.2 kind — 类型（`PLUGIN_KINDS`）
+
+| id | 中文 | 判定（优先级从上到下） |
+|---|---|---|
+| `preset` | 预设包 | 有 preset 行，或无宿主代码、无客户端且 loader 行 ≤1 |
+| `full` | 工具+界面 | `toolCount > 0` 且 `hasClient` |
+| `toolkit` | 工具型 | `toolCount > 0` |
+| `panel` | 界面型 | `hasClient` |
+| `bundle` | 组合包 | loader 行 > 1 |
+| `service` | 后台服务 | 有路由/server 注册，或有宿主代码但无工具/面板 |
+| `core` | 核心框架 | DSH 基础层（不参与插件评分；当前实现直接排除核心 bundle，保留词表值） |
+| `other` | 其他 | 无法判断形态 |
+
+### 8.3 scope — 范围（`PLUGIN_SCOPES`）
+
+| id | 中文 | 来源映射 |
+|---|---|---|
+| `builtin` | 官方内置 | `source === 'official-builtin'`（`@deepseek-ai/*` 或 app `node_modules` 提供） |
+| `profile` | profile 全局 | `source === 'profile'`（装在 profile `node_modules` 的 registry 包） |
+| `workspace` | 本地工作区 | `source === 'local-link'`（`link:`/`file:` 指向本地目录） |
+| `other` | 其他 | 来源不明 / 包找不到 |
+
+### 8.4 state — 状态（`PLUGIN_STATES`，可多值）
+
+| id | 中文 | 条件 |
+|---|---|---|
+| `enabled` | 已启用 | 插件当前启用（bundle 已选且 loader 行未全停用，且未被 profile override 停用） |
+| `disabled` | 已停用 | 已安装但当前未启用 |
+| `active` | 近期在用 | 已启用且使用证据可观测、样本充分、窗口内调用数 > 0 |
+| `idle` | 闲置 | 已启用、可观测且样本充分，但窗口内 0 次调用 |
+| `unobserved` | 未观测 | 已启用，但无可观测入口或样本不足 |
+| `update` | 有更新 | 市场最新版本高于当前版本 |
+| `superseded` | 已被取代 | 市场描述声明被其他插件取代 |
+| `heavy` | 高占用 | context 可用且 score < 12（max 25 的 50% 以下），或 resource 可用且 score < 8（max 20 的 50% 以下） |
+| `overlap` | 功能重叠 | 存在 `overlap.score ≥ 0.6` 的已装插件 |
+| `critical` | 严重问题 | findings 含 `severity === 'critical'`（如疑似密钥、市场标注取代） |
+
+注意：`update` / `superseded` 可在未启用时仍出现；`enabled/disabled` 必定二选一；`unobserved/active/idle` 仅在启用时给出。
+
+### 8.5 数据结构（与既有 surface 一致）
+
+```js
+classification: {
+  role:  { id: 'devtools', label: '开发工具', confidence: 0.8, evidence: ['360', '审计', '体检'] },
+  kind:  { id: 'full', label: '工具+界面' },
+  scope: { id: 'profile', label: 'profile 全局' },
+  state: [{ id: 'enabled', label: '已启用' }, { id: 'active', label: '近期在用' }, { id: 'overlap', label: '功能重叠' }],
+  summary: '开发工具 · 工具+界面 · v0.4.0 · 12 个工具 · 窗口内调用 5 次', // ≤60 字
+  tags: ['role:devtools', 'kind:full', 'scope:profile', 'state:enabled', 'state:active', 'state:overlap'] // axis:value，稳定 id
+}
+```
+
+portfolio 增加：`taxonomy: { version: 1, axes: [{ id, label, values: [{ id, label, description }] }] }`（四个轴：role/kind/scope/state，由 `pluginTaxonomyCatalog()` 生成）、`totals.byRole/byKind/byScope`；`tags` 与 `classification` 同源，UI 不得自行推断标签。分类只用于导航与筛选，不进入六维评分。

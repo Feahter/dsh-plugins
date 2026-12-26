@@ -1,7 +1,8 @@
-# dsh-360 接口契约（v1，冻结）
+# dsh-360 接口契约（v1 冻结 + v0.2/v0.4 增量）
 
-合并 `skills-360` + `agents-360` 为一个插件：**一个包、一套宿主、一个面板、两个体检面（surface）**，
-并统一 **S~E × ±（18 档）** 等级制。本文件是 core / host / ui / packaging 四方并行开发的唯一事实源。
+合并 `skills-360` + `agents-360` 为一个插件：**一个包、一套宿主、一个面板、两个体检面（surface）**；
+v0.4 新增第三个只读体检面 `plugins`（已安装插件），三面统一 **S~E × ±（18 档）** 等级制。
+本文件是 core / host / ui / packaging 四方并行开发的唯一事实源；v0.2/v0.4 增量见 §9/§10，不破坏 v1 契约。
 
 插件根：`/Users/fuzhuo/Documents/deepseek-harness/dsh-plugins/plugins/dsh-360`
 来源（只读，供移植）：
@@ -16,7 +17,8 @@
 | `lib/skills/**`、`lib/agents/**`、`lib/usage.js`、`lib/util.js`、`lib/similarity.js`、`lib/frontmatter.js`、`test/{grade,skills,agents}.test.mjs` | core | 两套评分内核 + 共享工具 + 单测 |
 | `lib/host-skills.js`、`lib/host-agents.js`、`index.js`、`test/verify-host.mjs` | host | 两个 surface 的宿主实现与统一入口 |
 | `client.js`、`test/verify-client.mjs` | ui | 单面板 + 双 tab |
-| `package.json`、`cordis.patch.yml`、`README.md`、`RUBRIC.md`、`INTERFACE.md`、`icon.svg`、`test/run-all.mjs`、`scripts/**` | packaging | 打包、文档、仓库登记 |
+| `package.json`、`cordis.patch.yml`、`README.md`、`RUBRIC.md`、`INTERFACE.md`、`TAXONOMY-SPEC.md`、`icon.svg`、`test/run-all.mjs`、`scripts/**` | packaging | 打包、文档、仓库登记 |
+| `lib/plugins/**`、`lib/host-plugins.js`、`test/plugins.test.mjs` | plugins（v0.4） | 插件面发现/静态扫描/市场/评分/报告/分类 + 只读宿主与单测 |
 
 只写自己范围内的文件。
 
@@ -63,8 +65,11 @@ dsh-360/
     grade.js util.js similarity.js frontmatter.js usage.js
     skills/{analyze,metrics,score,fixes,evolution,report}.js
     agents/{collect,analyze,metrics,score,fixes,evolution,report,conflicts}.js
-    host-skills.js host-agents.js
-  test/{run-all.mjs, grade.test.mjs, skills.test.mjs, agents.test.mjs, verify-host.mjs, verify-client.mjs}
+    plugins/{collect,market,score,analyze,report,taxonomy}.js
+    taxonomy.js client-cache.js
+    host-skills.js host-agents.js host-plugins.js
+  state.plugins.json / cache/plugins-portfolio.json / cache/market-cache.json（运行时数据）
+  test/{run-all.mjs, grade.test.mjs, skills.test.mjs, agents.test.mjs, plugins.test.mjs, taxonomy.test.mjs, verify-host.mjs, verify-client.mjs}
   scripts/
 ```
 
@@ -87,7 +92,7 @@ export async function collectUsage({ sessionsDir, windowDays = 30, now = Date.no
 import { gradeFor, gradeCode, compareGrades, GRADE_CODES, GRADE_LETTERS } from './grade.js';
 ```
 
-`lib/taxonomy.js`（四轴分类，v0.2）与 `lib/client-cache.js`（快照/效果，v0.2）是新增共享模块；`lib/util.js` / `similarity.js` / `frontmatter.js` 直接复用 skills-360 版本（agents 需要的
+`lib/taxonomy.js`（skills/agents 四轴分类，v0.2）、`lib/plugins/taxonomy.js`（plugins 四轴分类，v0.4）与 `lib/client-cache.js`（快照/效果，v0.2，v0.4 起三面共用）是共享模块；`lib/util.js` / `similarity.js` / `frontmatter.js` 直接复用 skills-360 版本（agents 需要的
 `parseSkillMarkdown`、`overlapTokens`、`jaccard` 已覆盖）；如需补 helpers 只允许新增导出。
 
 ## 4. Surface 宿主契约（host 实现）
@@ -220,3 +225,146 @@ effect: {
 ### 9.5 性能
 
 `lib/usage.js` 的 `collectUsage` 进程内单飞 + 30s TTL（两 surface 共用一次解析）；冲突检测预计算，见 README「性能」。
+
+## 10. v0.4 增量（`plugins` 只读体检面）
+
+v0.4 不破坏 v1/v0.2 契约：新增第三个 surface `plugins`，增加配置键、路由前缀、工具 enum 值与数据文件。**plugins 全程只读**：不写 profile、不写插件目录、不安装/卸载/停用，不执行插件代码，没有 apply/apply-undo 类路由与工具入口。
+
+### 10.1 文件与模块
+
+| 路径 | 职责 |
+|---|---|
+| `lib/plugins/collect.js` | profile 解析（`package.json` + `cordis.patch.yml` + bundle patch）、`parsePatch`、排除核心 bundle、有界静态源码扫描、工具名提取、`assignTools`、`toolTokenCost` |
+| `lib/plugins/market.js` | 读取 `plugin-market` 索引、投影条目、24h 缓存（`.cache/market-cache.json`）、失败回退 stale、semver 比较、`findAlternatives` 相似度/采用度、`marketInfoFor` 更新与取代判定 |
+| `lib/plugins/score.js` | 纯函数六维评分、N/A 与总分归一、置信度、findings/suggestions、verdict |
+| `lib/plugins/analyze.js` | 组装每个插件的 report 与 portfolio（totals/overlaps/quickWins/issues/trend）；`summarizePortfolio` |
+| `lib/plugins/report.js` | 中文 Markdown 报告（8 节） |
+| `lib/plugins/taxonomy.js` | 插件四轴分类与 `taxonomyCatalog` 取值 |
+| `lib/host-plugins.js` | 插件面宿主：profile 解析、60s 缓存、快照/state 持久化、只读路由、导出、报告筛选 |
+| `test/plugins.test.mjs` | 插件面单测（发现/静态扫描/评分/市场/分类/路由/只读契约） |
+
+### 10.2 配置（`index.js` 的 `normalizeConfig`）
+
+在 v1 原有键（`windowDays=30`、`catalogDescriptionMaxLength=500`、`backupsKeep=20`、`evolution=true`、`roots=[]`、`maxDepth=6`、`warmup=true`）之上新增：
+
+| 键 | 类型/范围 | 默认 | 说明 |
+|---|---|---|---|
+| `profileDir` | string \| null | `null` | 指定 profile 目录；空则解析顺序：`DSH_PROFILE_DIR` 环境变量 → `DSH_PROFILE`（`<home>/profiles/<name>`）→ `<home>/profiles/desktop` |
+| `scanSource` | boolean | `true` | 是否对插件包做静态源码扫描（false 时只用 manifest/patch） |
+| `marketIndexes` | string[] | `[]` | 覆盖从 profile patch 解析出的 `plugin-market.indexes`；空数组表示用 profile 配置 |
+| `marketTtlMs` | 正整数 ≤ 30 天 | `86400000`（24h） | 市场索引缓存 TTL |
+| `marketTimeoutMs` | 正整数 ≤ 60000 | `8000` | 单个索引拉取超时 ms |
+| `windowDays` | 1–3650 | `30` | 会话使用证据窗口（三面共用） |
+
+宿主另从 `process.env.DSH_INSTALL_DIR` 推导 app `node_modules`（补全官方/内置插件依赖解析），不配置时不影响 profile 内安装的插件。
+
+### 10.3 路由契约
+
+```
+前缀 /api/dsh-360/plugins   （只读，无 apply / apply-all / undo / backups / evolve）
+GET  /scan?quick=1           读上次列表快照（stale: true, cachedAt）；没有快照 404 not-found
+GET  /scan?refresh=1         跳过 60s 进程内缓存强制重扫
+GET  /scan?windowDays=N      会话窗口 1–3650（默认 config.windowDays）；非法 → 400 invalid-argument
+GET  /scan?view=list         返回 toSnapshot(portfolio) 精简列表（无 findings/suggestions/完整 metrics）
+GET  /scan                   以上参数都不带 → 完整 portfolio（与 dsh360_scan detail="full" 同形）
+GET  /plugin?name=<pkg>      单个插件完整 report；缺 name → 400；未安装/未知 → 404
+POST /export                 生成 Markdown 写入 <DSH_HOME>/dsh-360/reports/plugins-360-<stamp>.md
+                             返回 { ok: true, data: { path, markdown } }
+```
+
+- `<stamp>` 为本地时间 `YYYYMMDD-HHmmss`，由原始秒级时间戳/系统时间生成（与 skills/agents 的 `dsh-360-<stamp>.md` 区分）。
+- 未知子路由 → 404 `not-found`（如 `GET /backups`、`POST /apply` 均 404）；PUT/PATCH/DELETE → 405，`allow: GET, HEAD, POST`。
+- 请求体：`POST /export` 允许空 body 或 JSON 对象（上限 256KB）；非对象/JSON 解析失败 → 400；超限 → 413。`body.portfolio` 可传已有 portfolio 跳过重扫（不传则用当前缓存/新扫结果）。
+- **鉴权顺序**与其他面一致：缺 `connection` 服务 → 503 `unavailable`；`connection.requestRejection({headers})` 返回状态（通常 401）→ 该状态 `unauthorized`；之后才做路由匹配与参数校验。
+- 错误码：`invalid-argument`（400/405/413）、`not-found`（404，含无 profile、未知插件、无快照）、`unavailable`（503）、`unauthorized`（401）、`aborted`（499）、`internal`（500）。
+- 响应统一 HTTP JSON envelope：成功 `{ ok: true, data }`，失败 `{ ok: false, error: { message, code } }`；`GET /scan` 的 `data` 即完整 portfolio 或 snapshot。
+
+健康检查：`GET /api/dsh-360/health` 返回 `{ ok: true, data: { version: '0.4.0', surfaces: ['skills','agents','plugins'] } }`。
+
+### 10.4 tools enum 与默认值
+
+- `dsh360_scan` / `dsh360_report` 的 `surface` enum：`['skills','agents','plugins','both','all']`。
+  - 默认值仍为 `'both'`；`'both'` **仍只 = skills + agents**（向后兼容）；`'all'` = skills + agents + plugins；`'plugins'` 单独跑插件面。
+  - 非法值 → 400 `invalid-argument`。
+  - `dsh360_scan` 对 plugins 面忽略 `cwd`/`kind`（插件面只按 profile 扫描）；`windowDays`、`refresh`、`detail` 生效。
+  - `dsh360_report` 的 `names` 在 plugins 面按**包名**筛选，返回子集报告（未知包名 → 404 `not-found`）；`save=true` 仍写合并报告 `dsh-360-<stamp>.md`。
+- `dsh360_optimize` / `dsh360_evolve` 的 `surface` **只接受** `'skills' | 'agents'`（必填），传 `plugins` → 400 `invalid-argument`（插件面只读）。
+- 插件面工具结果：`dsh360_scan` summary 走 `summarizePortfolio`（surface、totals、market、top 12），detail="full" 返回完整 portfolio。
+
+### 10.5 Portfolio / report 数据形状（plugins）
+
+```js
+{
+  surface: 'plugins',
+  generatedAt, rubricVersion: '1.0', windowDays, sessionsScanned, usageAvailable,
+  runtimeToolsAvailable, runtimeToolsCount, runtimeToolsSource, unassignedTools: [name],
+  profileDir, roots: [profileDir], warnings: [...],
+  taxonomy: { version: 1, axes: [{ id, label, values: [{ id, label, description }] }] }, // role/kind/scope/state
+  market: { available, fetchedAt, sources: [{ url, ok, cached, stale?, fetchedAt, count, error? }] },
+  totals: {
+    plugins, enabled, disabled, avgScore,
+    grades: { S, A, B, C, D, E }, gradeCodes: { 'A+': n },
+    residentTokens, tokenBreakdown: { tools, guidance, preset, skills },
+    heavy, idle, byRole, byKind, byScope, marketAvailable
+  },
+  previous: { generatedAt, avgScore } | null,
+  deltaAvg, trend: { generatedAt, previousGeneratedAt, avgDelta, itemsChanged },
+  subjects: [PluginReport],
+  overlaps: [{ a, b, score, sharedTerms }],   // 仅 ≥0.4，最多 40 条
+  quickWins: [{ id, name, actionId, title, gain }], // 最多 8 条
+  issues: { secrets: [...], superseded: [...], updates: [...], errors: [...] }
+}
+```
+
+`PluginReport` 关键字段：
+
+```js
+{
+  id, name, kind: 'plugin', title, scope/source, version, enabled, official, license, author,
+  keywords, description, path/dir, mtime, coverage: 'full' | 'partial', error,
+  rows: [{ id, name, disabled }], presetIds: [],
+  metrics: { enabled, toolCount, toolNames, toolTokens, toolTokensEstimated, guidanceTokens,
+             presetTokens, promptTokens, skillCount, skillTokens, contextTokens,
+             hostIntervals, clientIntervals, timeouts, watchers, childProcesses, networkCalls,
+             servers, routes, dependencies, heavyDeps, codeBytes, clientBytes, totalBytes,
+             backupFiles, evalCalls, secrets, promptHints, presetPromptChars, presetRows, rows,
+             hasClient, hasHostCode, onlyClientCode, hasTests, hasReadme, truncated,
+             exposureDays, source, installKind },
+  usage: { observable, sufficient, kinds, calls, toolCalls, presetSessions, skillCalls, errors,
+           lastUsedAt, sessionsScanned, spanDays, windowDays, available },
+  market: { matched, available, expected, entry, latestVersion, latestTimestamp,
+            updateAvailable, ahead, supersededBy, supersededMinVersion, category, source,
+            downloads, stars, description, alternatives: [{ name, title, description, category,
+            latestVersion, similarity, sharedKeywords, downloads, stars, outranksByAdoption,
+            bestSimilarity, source }] },
+  overlaps: [{ id, name, score, sharedTerms }],
+  score: { total, grade, letter, tier, rank, confidence, delta,
+           dimensions: [{ id, label, score, max, applicable, detail?, items: [{
+             id, label, score, max, applicable, detail, evidence?
+           }] }] },
+  verdict: { code: 'remove'|'replace'|'update'|'trim'|'watch'|'keep', label, reason },
+  findings: [{ id: 'plugin.<item>', dimension, severity, title, detail, evidence, suggestion, actionIds: [] }],
+  suggestions: [{ id: 'suggest.<item>', kind: 'manual', title, detail, deduction, findingId }],
+  summary: string,
+  classification: { role: { id, label, confidence, evidence }, kind: { id, label },
+                    scope: { id, label }, state: [{ id, label }], summary, tags: [axis:value] }
+}
+```
+
+无 apply/undo/backups/evolve 字段与路由；`lastApply` 永不出现。
+
+### 10.6 快照与持久化
+
+- 列表快照：`<DSH_HOME>/dsh-360/cache/plugins-portfolio.json`，由 `lib/client-cache.js` 的 `toSnapshot` 裁剪（allow-list：subjects 只留列表/摘要字段，metrics 只留白名单，market 去掉 entry/候选详情，overlaps 最多 60，quickWins 最多 20）；仅默认 `windowDays === config.windowDays` 的扫描写快照。
+- `GET /scan?quick=1` / `view=list` 读同一结构；`stale: true` + `cachedAt` 只在读旧快照路径添加。
+- `state.plugins.json`：`{ generatedAt, avgScore, rubricVersion, totals }`，用于下次扫描的 `deltaAvg/trend`；不存任何可执行配置。
+- 市场缓存：`<DSH_HOME>/dsh-360/cache/market-cache.json`，`{ version: 1, sources: { [url]: { fetchedAt, title, plugins: [...] } } }`；TTL 内直接用缓存，过期后拉取失败回退 stale 并在 `market.sources` 标记 `stale: true`。
+- 报告导出：`<DSH_HOME>/dsh-360/reports/plugins-360-<stamp>.md`（`POST /export` 与 `dsh360_report` 中 plugins 小节不同文件：合并报告仍为 `dsh-360-<stamp>.md`）。
+
+### 10.7 只读保证与测试覆盖
+
+- 发现/扫描只读 `profileDir` 与插件目录（`readFile`/`stat`/`readdir`/`realpath`），静态扫描有上限；不执行插件代码、不加载插件模块。
+- 唯一写入：`state.plugins.json`、`cache/plugins-portfolio.json`、`cache/market-cache.json`、`reports/plugins-360-*.md`（均为 dsh-360 自己的数据目录）。
+- 路由白名单仅 `GET /scan`、`GET /plugin`、`POST /export`；其它路径/方法返回 404/405。
+- `test/plugins.test.mjs` 覆盖：`parsePatch`、核心 bundle 排除、静态扫描上限/跳过目录/工具名提取、`assignTools`、评分各维度与 N/A/归一/置信度/verdict、市场缓存与离线回退、`findAlternatives` 相似度与采用度阈值、四轴分类、路由只读契约（无 apply/undo 等）。
+- `node --test test/plugins.test.mjs` 可单独运行；`node test/run-all.mjs` 统一跑全部面。

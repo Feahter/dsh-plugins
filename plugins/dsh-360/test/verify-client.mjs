@@ -567,13 +567,82 @@ const agentsPortfolio = {
 
 const synthesisDetail = { ...synthesis, raw: '---\nname: synthesis_agent\n---\n\n# synthesis_agent\n' + Array.from({ length: 250 }, (_, i) => 'line ' + (i + 1)).join('\n'), backup: null };
 
-// useState seed order — MUST match Dsh360Page exactly (47 useState calls).
+// --- plugins surface fixtures -------------------------------------------
+const PLUGIN_TAX = {
+  version: 1,
+  axes: [
+    { id: 'role', label: '职责', values: [{ id: 'devtools', label: '开发工具' }, { id: 'utility', label: '效率工具' }] },
+    { id: 'kind', label: '类型', values: [{ id: 'full', label: '完整插件' }, { id: 'toolkit', label: '工具包' }] },
+    { id: 'scope', label: '范围', values: [{ id: 'workspace', label: '工作区' }, { id: 'profile', label: '配置' }, { id: 'builtin', label: '内置' }] },
+    { id: 'state', label: '状态', values: [{ id: 'enabled', label: '已启用' }, { id: 'active', label: '近期在用' }, { id: 'update', label: '有更新' }, { id: 'heavy', label: '高占用' }] },
+  ],
+};
+const pluginDims = (scores = {}) => [
+  ['useful', '有用度', 20, 18], ['context', '上下文占用', 25, 21], ['resource', '设备资源', 20, 16],
+  ['alternatives', '市场替代', 15, 15], ['governance', '治理', 10, 10], ['hygiene', '维护卫生', 10, 8],
+].map(([id, label, max, score]) => ({
+  id, label, max, score: scores[id] ?? score, weight: max, applicable: true,
+  items: [{ id: `${id}.item`, label: '示例项', score: Math.min(max, score), max, applicable: true, detail: '示例明细', evidence: null }],
+}));
+const makePlugin = ({ id, name, title, version = '1.0.0', enabled = true, total, grade, letter, verdict, update = false, latestVersion = version, tokens = 450, calls = 12, findings = [], alternatives = [], dimensions = null, summary = '' }) => ({
+  id, kind: 'plugin', name, title: title || name, version, enabled, source: 'local-link', official: false,
+  description: `${title || name} fixture plugin.`, license: 'MIT', author: 'Feahter', keywords: ['github'], path: `/tmp/${name}`, error: null,
+  classification: {
+    role: { id: 'devtools', label: '开发工具' },
+    kind: { id: 'full', label: '完整插件' },
+    scope: { id: 'workspace', label: '工作区' },
+    state: enabled ? [{ id: 'enabled', label: '已启用' }, { id: 'active', label: '近期在用' }] : [{ id: 'disabled', label: '已停用' }],
+    summary: summary || `开发工具 · 完整插件 · v${version}`,
+  },
+  metrics: {
+    toolCount: 1, toolNames: ['good_tool'], toolTokens: tokens, guidanceTokens: 30, presetTokens: 0, promptTokens: 30,
+    skillCount: 0, skillTokens: 0, contextTokens: tokens + 30, contextTokensEstimated: false,
+    hostIntervals: 0, clientIntervals: 0, watchers: 0, timeouts: 2, childProcesses: 1, networkCalls: 0, servers: 0, routes: 1,
+    dependencies: 0, heavyDeps: [], codeBytes: 125000, clientBytes: 9000, totalBytes: 134000, backupFiles: 0,
+    evalCalls: 0, secrets: 0, promptHints: 0, presetRows: 0, rows: 1, hasClient: true, hasHostCode: true,
+    onlyClientCode: false, hasTests: true, hasReadme: true, truncated: false, exposureDays: 80, source: 'local-link', installKind: 'local-link',
+  },
+  usage: { observable: true, sufficient: true, kinds: ['tool'], calls, toolCalls: calls, presetSessions: 0, skillCalls: 0, errors: 0, lastUsedAt: NOW - DAY, sessionsScanned: 68, spanDays: 30, windowDays: 30, available: true },
+  market: { matched: true, available: true, expected: null, latestVersion, latestTimestamp: NOW, updateAvailable: update, ahead: false, supersededBy: null, supersededMinVersion: null, category: 'git', source: 'index', downloads: 10, stars: 1, description: `${title || name} market entry`, alternatives },
+  overlaps: [],
+  score: { total, grade, letter, tier: '-', rank: 3, confidence: 0.85, delta: null, dimensions: dimensions || pluginDims() },
+  verdict: { code: verdict.code, label: verdict.label, reason: verdict.reason || 'fixture verdict' },
+  findings, suggestions: [],
+});
+const pluginGoodDetail = makePlugin({
+  id: 'plug-good', name: 'plug-good', title: 'GitHub Helper', total: 88, grade: 'A+', letter: 'A',
+  verdict: { code: 'keep', label: '保留' },
+  findings: [{ id: 'plugin.ctx.tools', dimension: 'context', severity: 'minor', title: '工具定义占用上下文偏多', detail: '1 个工具约 450 tokens。', evidence: { file: 'index.js', line: 1 }, suggestion: '精简工具 schema。', actionIds: [] }],
+  alternatives: [{ name: 'better-git', title: 'Better Git', similarity: 0.5, outranksByAdoption: false, downloads: 50, stars: 3, latestVersion: '2.0.0' }],
+  summary: '开发工具 · 完整插件 · v1.0.0 · 1 个工具 · 窗口内调用 12 次',
+});
+const pluginUpdate = makePlugin({
+  id: 'plug-update', name: 'plug-update', title: 'Update Fixture', total: 78, grade: 'B', letter: 'B', version: '1.0.0', latestVersion: '2.0.0', update: true, calls: 0,
+  verdict: { code: 'update', label: '更新', reason: '市场已有更新 2.0.0' }, tokens: 0, dimensions: pluginDims({ resource: 12 }),
+});
+const pluginsPortfolio = {
+  surface: 'plugins', generatedAt: NOW, windowDays: 30, sessionsScanned: 68, usageAvailable: true,
+  runtimeToolsAvailable: false, runtimeToolsCount: 0, runtimeToolsSource: null, profileDir: '/tmp/profile',
+  taxonomy: PLUGIN_TAX,
+  market: { available: true, fetchedAt: NOW, sources: [{ url: 'https://example.com/index.json', ok: true, cached: true, stale: false, count: 12 }] },
+  totals: {
+    plugins: 2, enabled: 2, disabled: 0, avgScore: 83, grades: { S: 0, A: 1, B: 1, C: 0, D: 0, E: 0 },
+    residentTokens: 480, tokenBreakdown: { tools: 450, guidance: 30, preset: 0, skills: 0 },
+    heavy: 0, idle: 0, marketAvailable: true, byRole: { devtools: 2 }, byKind: { full: 2 }, byScope: { workspace: 2 },
+  },
+  subjects: [pluginGoodDetail, pluginUpdate],
+  overlaps: [], issues: { secrets: [], superseded: [], updates: [{ name: 'plug-update', current: '1.0.0', latest: '2.0.0' }], errors: [] },
+  quickWins: [], previous: null, deltaAvg: null, trend: null,
+};
+const pluginGoodFull = { ...pluginGoodDetail };
+
+// useState seed order — MUST match Dsh360Page exactly (67 useState calls).
 // 0 tab
-// 1..23 skills surface (23): requested, loading, portfolio, loadError, refreshKey,
+// 1..25 skills surface (25)
+// 26..49 agents surface (24)
+// 50..66 plugins surface (17): requested, loading, portfolio, loadError, refreshKey,
 //      selected, detail, detailLoading, detailError, detailVersion, query,
-//      roleFilter, kindFilter, scopeFilter, gradeFilter, verdictFilter, sourceFilter,
-//      onlyProblems, notice, busy, lastBackupIds, evolveEditor, effect
-// 24..46 agents surface (23): same shape with agentsRoleFilter
+//      filtersOpen, gradeFilter, verdictFilter, statusFilter, notice, busy
 const IDX = {
   tab: 0,
   skillsRequested: 1, skillsLoading: 2, skillsPortfolio: 3, skillsLoadError: 4, skillsRefreshKey: 5,
@@ -587,8 +656,12 @@ const IDX = {
   agentsQuery: 36, agentsFiltersOpen: 37, agentsRoleFilter: 38, agentsKindFilter: 39, agentsScopeFilter: 40,
   agentsGradeFilter: 41, agentsVerdictFilter: 42, agentsOnlyProblems: 43, agentsOnlyEvolution: 44,
   agentsNotice: 45, agentsBusy: 46, agentsLastBackupIds: 47, agentsEvolveEditor: 48, agentsEffect: 49,
+  pluginsRequested: 50, pluginsLoading: 51, pluginsPortfolio: 52, pluginsLoadError: 53, pluginsRefreshKey: 54,
+  pluginsSelected: 55, pluginsDetail: 56, pluginsDetailLoading: 57, pluginsDetailError: 58, pluginsDetailVersion: 59,
+  pluginsQuery: 60, pluginsFiltersOpen: 61, pluginsGradeFilter: 62, pluginsVerdictFilter: 63, pluginsStatusFilter: 64,
+  pluginsNotice: 65, pluginsBusy: 66,
 };
-const HOOK_COUNT = 50;
+const HOOK_COUNT = 67;
 
 function baseSeeds(tab) {
   const s = new Array(HOOK_COUNT).fill(null);
@@ -639,6 +712,45 @@ function baseSeeds(tab) {
   s[IDX.agentsLastBackupIds] = null;
   s[IDX.agentsEvolveEditor] = null;
   s[IDX.agentsEffect] = null;
+  s[IDX.pluginsRequested] = tab === 'plugins';
+  s[IDX.pluginsLoading] = false;
+  s[IDX.pluginsPortfolio] = null;
+  s[IDX.pluginsLoadError] = '';
+  s[IDX.pluginsRefreshKey] = 0;
+  s[IDX.pluginsSelected] = '';
+  s[IDX.pluginsDetail] = null;
+  s[IDX.pluginsDetailLoading] = false;
+  s[IDX.pluginsDetailError] = '';
+  s[IDX.pluginsDetailVersion] = 0;
+  s[IDX.pluginsQuery] = '';
+  s[IDX.pluginsFiltersOpen] = false;
+  s[IDX.pluginsGradeFilter] = 'all';
+  s[IDX.pluginsVerdictFilter] = 'all';
+  s[IDX.pluginsStatusFilter] = 'all';
+  s[IDX.pluginsNotice] = null;
+  s[IDX.pluginsBusy] = false;
+  return s;
+}
+
+function pluginSeeds() {
+  const s = baseSeeds('plugins');
+  s[IDX.pluginsRequested] = true;
+  s[IDX.pluginsLoading] = false;
+  s[IDX.pluginsPortfolio] = pluginsPortfolio;
+  s[IDX.pluginsLoadError] = '';
+  s[IDX.pluginsRefreshKey] = 0;
+  s[IDX.pluginsSelected] = 'plug-good';
+  s[IDX.pluginsDetail] = pluginGoodFull;
+  s[IDX.pluginsDetailLoading] = false;
+  s[IDX.pluginsDetailError] = '';
+  s[IDX.pluginsDetailVersion] = 0;
+  s[IDX.pluginsQuery] = '';
+  s[IDX.pluginsFiltersOpen] = true;
+  s[IDX.pluginsGradeFilter] = 'all';
+  s[IDX.pluginsVerdictFilter] = 'all';
+  s[IDX.pluginsStatusFilter] = 'all';
+  s[IDX.pluginsNotice] = null;
+  s[IDX.pluginsBusy] = false;
   return s;
 }
 
@@ -660,20 +772,21 @@ assert.ok(elementsBy(loadingTree, (el) => el.props
 'skeleton has placeholder bars');
 console.log('PASS 2/13  initial render defaults to the skills tab (skeleton + skills subtitle + title)');
 
-// tab bar: two buttons, badges = item counts, switching via seed.
+// tab bar: three buttons, badges = item counts, switching via seed.
 let tree = treeOf(baseSeeds('skills'));
 let tabButtons = elementsBy(tree, (el) => el.type === 'button' && el.props && el.props['data-tab']);
-assert.equal(tabButtons.length, 2, 'two tab buttons');
+assert.equal(tabButtons.length, 3, 'three tab buttons');
 assert.equal(tabButtons[0].props['data-tab'], 'skills');
 assert.equal(tabButtons[1].props['data-tab'], 'agents');
+assert.equal(tabButtons[2].props['data-tab'], 'plugins');
 const badgeTexts = elementsBy(tree, (el) => el.props && String(el.props.className || '').includes('d360-tabBadge')).map((el) => textOf(el));
-assert.deepEqual(badgeTexts, ['3', '3'], 'tab badges show skills=3, agents=3');
+assert.deepEqual(badgeTexts, ['3', '3', '—'], 'tab badges show skills=3, agents=3, plugins=— until loaded');
 
 text = render(baseSeeds('agents'));
 assert.match(text, /注入命中 \/ 分层与精简/); // agents surface active
 assert.match(text, /synthesis_agent/);
 assert.doesNotMatch(text, /按需加载 \/ 渐进披露/); // skills surface not rendered
-console.log('PASS 3/13 tab switching + badge counts (skills=3, agents=3)');
+console.log('PASS 3/13 tab switching + badge counts (skills=3, agents=3, plugins=—)');
 
 // 4. Skills tab: list (S+/B-/E- badges), detail, S~E grade filter, apply toast, evolve editor.
 text = render(baseSeeds('skills'));
@@ -814,6 +927,8 @@ function payloadFor(url) {
   if (url.endsWith('/undo')) return { backupId: 'bk-apply', restored: ['x'], removed: [] };
   if (url.endsWith('/export')) return { path: '/tmp/dsh-360-report.md', markdown: '# report' };
   if (url.endsWith('/evolve')) return { dryRun: false, backupId: 'bk-evolve', changed: true, beforeTotal: 73, afterTotal: 80, lesson: { trigger: 't', rule: 'r', evidence: 'e' }, report: { score: { total: 80 } } };
+  if (url.includes('/plugins/plugin?')) return pluginGoodFull;
+  if (url.includes('/plugins/scan')) return pluginsPortfolio;
   if (url.includes('/subject')) return synthesisDetail;
   if (url.includes('/skill')) return bravoDetail;
   if (url.includes('/scan')) return url.includes('/agents') ? agentsPortfolio : skillsPortfolio;
@@ -1254,6 +1369,21 @@ assert.ok(clearBtn, 'clear-all affordance appears when a filter is active');
 clearBtn.props.onClick();
 assert.equal(stateStore.get(IDX.skillsRoleFilter), 'all', 'clear-all resets the axes');
 console.log('PASS 13/13  filters collapsed behind icon, active count and clear-all');
+
+// 14. Plugins tab renders portfolio + detail (read-only surface).
+resetState();
+const pluginTree = treeOf(pluginSeeds());
+const pluginText = textOf(pluginTree);
+const pluginTabs = elementsBy(pluginTree, (el) => el.type === 'button' && el.props && el.props['data-tab']);
+assert.equal(pluginTabs.length, 3, 'three tab buttons');
+assert.equal(pluginTabs[2].props['data-tab'], 'plugins');
+assert.match(pluginText, /已安装插件体检/, 'plugins subtitle renders');
+assert.match(pluginText, /GitHub Helper/, 'plugins detail title renders');
+assert.match(pluginText, /plug-update/, 'plugins list row renders');
+assert.match(pluginText, /better-git/, 'market alternative renders');
+assert.match(pluginText, /工具定义占用上下文偏多/, 'finding title renders');
+assert.match(pluginText, /六维评分/, 'dimension section renders');
+console.log('PASS 14  plugins tab: portfolio, detail, findings, market alternatives and six dimensions');
 
 function sealedEffectSeeds() {
   return seededWithStore(baseSeeds('skills'), [

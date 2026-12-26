@@ -6,7 +6,7 @@
  * context (`ctx.tools` / `ctx.webServer` / `ctx.get` / `ctx.skills`), imports
  * the real plugin, and drives it end to end:
  *
- *   1. registration (3 routes: skills/agents prefix + health; 4 dsh360_* tools)
+ *   1. registration (4 routes: skills/agents/plugins prefix + health; 4 dsh360_* tools)
  *   2. health route ({ version, surfaces })
  *   3. skills + agents scan/detail (scores, findings, usage evidence)
  *   4. apply + undo byte-for-byte restore on BOTH surfaces
@@ -46,6 +46,9 @@ const agentsBackupRoot = join(dataDir, 'backups', 'agents');
 const reportDir = join(dataDir, 'reports');
 
 process.env.DSH_HOME = dshHome;
+// Pin the profile to the temp fixture so a real DSH_PROFILE_DIR cannot leak in.
+const fixtureProfile = join(dshHome, 'profiles', 'desktop');
+process.env.DSH_PROFILE_DIR = fixtureProfile;
 
 const captured = {
   tools: new Map(),
@@ -233,6 +236,9 @@ async function writeFixtures() {
   // profile preset
   await mkdir(join(dshHome, 'profiles', 'desktop'), { recursive: true });
   await writeFile(join(dshHome, 'profiles', 'desktop', 'cordis.patch.yml'), PROFILE_PATCH, 'utf8');
+  await writeFile(join(dshHome, 'profiles', 'desktop', 'package.json'), JSON.stringify({
+    name: 'verify-profile', private: true, dependencies: {}, dsh: { profile: { bundles: [] } },
+  }), 'utf8');
 
   // shared usage sessions: drive both surfaces.
   const now = Date.now();
@@ -388,7 +394,7 @@ assert.deepEqual(
 );
 
 const routePaths = captured.routes.map((route) => route.path).sort();
-assert.deepEqual(routePaths, ['/api/dsh-360/agents', '/api/dsh-360/health', '/api/dsh-360/skills', '/api/dsh-360/version']);
+assert.deepEqual(routePaths, ['/api/dsh-360/agents', '/api/dsh-360/health', '/api/dsh-360/plugins', '/api/dsh-360/skills', '/api/dsh-360/version']);
 for (const route of captured.routes) {
   const expectedKind = route.path === '/api/dsh-360/version' ? 'exact' : 'prefix';
   assert.equal(route.kind, expectedKind, `${route.path} is a ${expectedKind} route`);
@@ -404,6 +410,7 @@ assert.equal(response.status, 200);
 assert.equal(response.body.ok, true);
 assert.equal(response.body.data.surfaces[0], 'skills');
 assert.equal(response.body.data.surfaces[1], 'agents');
+assert.equal(response.body.data.surfaces[2], 'plugins');
 assert.equal(typeof response.body.data.version, 'string');
 console.log('PASS 2 health:', JSON.stringify(response.body.data));
 
@@ -423,6 +430,8 @@ if (response.status !== 404) console.error('quick body', JSON.stringify(response
 assert.equal(response.status, 404, 'no snapshot before the first scan');
 response = await request('GET', '/api/dsh-360/agents/scan?quick=1');
 assert.equal(response.status, 404, 'no agents snapshot before the first scan');
+response = await request('GET', '/api/dsh-360/plugins/scan?quick=1');
+assert.equal(response.status, 404, 'no plugins snapshot before the first scan');
 console.log('PASS 2b quick snapshot: 404 before first scan');
 
 // 3. skills scan/detail ---------------------------------------------------
@@ -506,6 +515,20 @@ assert.ok(response.body.data.body.includes('项目说明书'), 'subject body ret
 console.log('PASS 4 agents scan/detail:', agentsPortfolio.subjects.length, 'subjects |',
   'instruction + agent + preset discovered');
 
+// 4b. plugins scan/detail (read-only, empty profile) ----------------------
+response = await request('GET', '/api/dsh-360/plugins/scan');
+assert.equal(response.status, 200, JSON.stringify(response.body));
+const pluginsPortfolio = response.body.data;
+assert.equal(pluginsPortfolio.surface, 'plugins');
+assert.equal(pluginsPortfolio.totals.plugins, 0, 'empty profile has no plugins');
+assert.equal(pluginsPortfolio.market.available, false, 'no market indexes configured');
+response = await request('GET', '/api/dsh-360/plugins/scan?quick=1');
+assert.equal(response.status, 200, 'plugins snapshot served after first scan');
+response = await request('GET', '/api/dsh-360/plugins/plugin?name=not-installed');
+assert.equal(response.status, 404);
+assert.equal(response.body.error.code, 'not-found');
+console.log('PASS 4b plugins scan/detail: read-only empty profile, snapshot + 404');
+
 // 5. tools (read-only) ----------------------------------------------------
 const scanTool = captured.tools.get('dsh360_scan');
 const reportTool = captured.tools.get('dsh360_report');
@@ -530,6 +553,14 @@ assert.deepEqual(skillsScan.surfaces.skills.taxonomy.axes.layer && Object.keys(s
 const agentsScan = await scanTool.execute({ surface: 'agents' });
 assert.deepEqual(Object.keys(agentsScan.surfaces), ['agents']);
 assert.ok(Array.isArray(agentsScan.surfaces.agents.subjects));
+
+const pluginsScan = await scanTool.execute({ surface: 'plugins' });
+assert.deepEqual(Object.keys(pluginsScan.surfaces), ['plugins']);
+assert.equal(pluginsScan.surfaces.plugins.surface, 'plugins');
+assert.equal(pluginsScan.surfaces.plugins.totals.plugins, 0);
+const allScan = await scanTool.execute({ surface: 'all' });
+assert.deepEqual(Object.keys(allScan.surfaces).sort(), ['agents', 'plugins', 'skills']);
+assert.equal(allScan.surfaces.plugins.surface, 'plugins');
 
 const fullScan = await scanTool.execute({ surface: 'skills', detail: 'full' });
 assert.doesNotThrow(() => JSON.stringify(fullScan), 'full scan is JSON-serializable');
@@ -812,6 +843,9 @@ assert.ok(response.body.data.path.startsWith(reportDir), 'skills export lands in
 response = await request('POST', '/api/dsh-360/agents/export', {});
 assert.equal(response.status, 200);
 assert.ok(response.body.data.path.startsWith(reportDir), 'agents export lands in dsh-360/reports');
+response = await request('POST', '/api/dsh-360/plugins/export', {});
+assert.equal(response.status, 200);
+assert.ok(response.body.data.path.startsWith(reportDir), 'plugins export lands in dsh-360/reports');
 console.log('PASS 10 export: reports under', reportDir.replace(root, '<tmp>'));
 
 // cleanup

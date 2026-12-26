@@ -16,6 +16,8 @@ const PORTFOLIO_KEYS = [
   'generatedAt', 'windowDays', 'sessionsScanned', 'usageAvailable', 'rubricVersion',
   'totals', 'deltaAvg', 'taxonomy', 'trend', 'lastApply',
   'overlaps', 'quickWins', 'conflicts', 'issues', 'roots',
+  'surface', 'market', 'profileDir', 'runtimeToolsAvailable', 'runtimeToolsCount',
+  'runtimeToolsSource', 'warnings',
 ];
 
 function pick(source, keys) {
@@ -37,6 +39,7 @@ function trimUsage(usage) {
     'count', 'sessions', 'lastUsedAt', 'sufficient', 'perWeek', 'windowDays', 'exposureDays',
     'firstSeen', 'catalogSessions', 'sessionsInjected', 'sessionsSeen', 'subagentRuns',
     'presetSessions', 'byPreset', 'available',
+    'observable', 'kinds', 'calls', 'toolCalls', 'skillCalls', 'errors', 'sessionsScanned', 'spanDays',
   ]);
 }
 
@@ -74,11 +77,37 @@ function topSeverityOf(report) {
 function trimItem(report) {
   const out = pick(
     report,
-    ['id', 'name', 'kind', 'scope', 'source', 'owner', 'coverage', 'title', 'description', 'path', 'mtime', 'rawError'],
+    ['id', 'name', 'kind', 'scope', 'source', 'owner', 'coverage', 'title', 'description', 'path', 'mtime', 'rawError',
+      'version', 'enabled', 'official', 'license', 'author', 'keywords', 'error'],
   );
   out.score = trimScore(report.score);
   out.verdict = report.verdict;
   if (report.usage !== undefined) out.usage = trimUsage(report.usage);
+  // Plugin list rows render token/context figures; skills/agents rows do not,
+  // and their snapshots stay free of the heavy metrics bag.
+  if (report.kind === 'plugin' && report.metrics !== undefined && report.metrics && typeof report.metrics === 'object') {
+    out.metrics = pick(report.metrics, [
+      'enabled', 'toolCount', 'toolTokens', 'toolTokensEstimated', 'guidanceTokens', 'presetTokens',
+      'promptTokens', 'skillCount', 'skillTokens', 'contextTokens', 'hostIntervals', 'clientIntervals',
+      'timeouts', 'watchers', 'childProcesses', 'networkCalls', 'servers', 'routes', 'dependencies',
+      'heavyDeps', 'codeBytes', 'clientBytes', 'totalBytes', 'backupFiles', 'evalCalls', 'secrets',
+      'promptHints', 'presetPromptChars', 'presetRows', 'rows', 'hasClient', 'hasHostCode',
+      'onlyClientCode', 'hasTests', 'hasReadme', 'truncated', 'exposureDays', 'installKind',
+    ]);
+  }
+  if (report.market !== undefined && report.market && typeof report.market === 'object') {
+    const market = pick(report.market, [
+      'matched', 'available', 'expected', 'latestVersion', 'latestTimestamp', 'updateAvailable', 'ahead',
+      'supersededBy', 'supersededMinVersion', 'category', 'downloads', 'stars', 'source', 'description',
+    ]);
+    if (Array.isArray(report.market.alternatives)) {
+      market.alternatives = report.market.alternatives.map((alt) => pick(alt, [
+        'name', 'title', 'similarity', 'outranksByAdoption', 'downloads', 'stars', 'latestVersion',
+      ]));
+    }
+    out.market = market;
+  }
+  if (Array.isArray(report.overlaps) && report.overlaps.length > 0) out.overlaps = report.overlaps.slice(0, 8);
   if (report.evolution !== undefined) out.evolution = trimEvolution(report.evolution);
   if (report.classification !== undefined) out.classification = trimClassification(report.classification);
   if (report.injection !== undefined) out.injection = pick(report.injection, ['sessionsSeen', 'sessionsInjected']);

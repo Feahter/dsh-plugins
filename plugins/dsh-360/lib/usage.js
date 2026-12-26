@@ -217,7 +217,7 @@ async function listSessionFiles(root, depth = 0) {
  * @returns {Promise<{
  *   sessionsScanned:number, spanDays:number, available:boolean, skipped:number,
  *   sessions: object[], bySkill: object, signalsBySkill: object, promptsBySkill: object,
- *   signalsByPath: object, byPreset: object, catalog: object
+ *   signalsByPath: object, byPreset: object, byTool: object, catalog: object
  * }>}
  */
 async function collectUsageUncached({ sessionsDir, windowDays = 30, now = Date.now() }) {
@@ -229,6 +229,7 @@ async function collectUsageUncached({ sessionsDir, windowDays = 30, now = Date.n
     promptsBySkill: Object.create(null),
     signalsByPath: Object.create(null),
     byPreset: Object.create(null),
+    byTool: Object.create(null),
     catalog: Object.create(null),
   };
   if (!sessionsDir) return empty;
@@ -241,6 +242,7 @@ async function collectUsageUncached({ sessionsDir, windowDays = 30, now = Date.n
   const promptsBySkill = Object.create(null);
   const signalsByPath = Object.create(null);
   const byPreset = Object.create(null);
+  const byTool = Object.create(null);
   const catalog = Object.create(null);
   let sessionsScanned = 0;
   let skipped = 0;
@@ -397,6 +399,11 @@ async function collectUsageUncached({ sessionsDir, windowDays = 30, now = Date.n
           callNames.set(callId, callName);
           if (callNames.size > MAX_TRACKED_CALLS) callNames.delete(callNames.keys().next().value);
         }
+        if (typeof callName === 'string' && callName) {
+          const toolRecord = byTool[callName] || (byTool[callName] = { count: 0, errors: 0, lastUsedAt: null });
+          toolRecord.count += 1;
+          if (time && (toolRecord.lastUsedAt === null || time > toolRecord.lastUsedAt)) toolRecord.lastUsedAt = time;
+        }
         if (callName === 'skill') {
           let args;
           try {
@@ -450,6 +457,10 @@ async function collectUsageUncached({ sessionsDir, windowDays = 30, now = Date.n
             const resultMessage = entry.data?.message || {};
             const callId = resultMessage.toolCallId || resultMessage.source?.callId;
             const toolName = callId ? callNames.get(callId) : null;
+            if (toolName) {
+              const toolRecord = byTool[toolName] || (byTool[toolName] = { count: 0, errors: 0, lastUsedAt: null });
+              toolRecord.errors += 1;
+            }
             sig.postLoadErrors += 1;
             pushSample(sig, 'error', time, sessionId, toolName ? `[${toolName}] ${errorText}` : errorText);
           }
@@ -538,6 +549,7 @@ async function collectUsageUncached({ sessionsDir, windowDays = 30, now = Date.n
     promptsBySkill,
     signalsByPath,
     byPreset,
+    byTool,
     catalog,
   };
 }

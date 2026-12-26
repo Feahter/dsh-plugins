@@ -1,12 +1,14 @@
 /**
- * dsh-360 — one bundle, one host, two health-check surfaces (skills + agents).
+ * dsh-360 — one bundle, one host, three health-check surfaces (skills + agents
+ * + plugins).
  *
  * This is the unified entry point: it validates configuration, builds the
- * `paths` the two surfaces share, registers both surface route prefixes plus a
+ * `paths` the three surfaces share, registers every surface route prefix plus a
  * `/api/dsh-360/health` route, and exposes four agent tools (`dsh360_scan`,
  * `dsh360_report`, `dsh360_optimize`, `dsh360_evolve`) that dispatch to the
- * matching surface. All business logic lives in `lib/host-skills.js` and
- * `lib/host-agents.js`; this file only composes and validates.
+ * matching surface. All business logic lives in `lib/host-skills.js`,
+ * `lib/host-agents.js` and `lib/host-plugins.js`; this file only composes and
+ * validates. The plugins surface is read-only.
  */
 
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -15,9 +17,10 @@ import { isAbsolute, join, resolve } from 'node:path';
 
 import { createSkillsSurface } from './lib/host-skills.js';
 import { createAgentsSurface } from './lib/host-agents.js';
+import { createPluginsSurface } from './lib/host-plugins.js';
 import { createVersionChecker, createVersionRoute } from './version-check.js';
 
-const VERSION = '0.3.2';
+const VERSION = '0.4.0';
 const HEALTH_PREFIX = '/api/dsh-360/health';
 const VERSION_ROUTE = '/api/dsh-360/version';
 const versionChecker = createVersionChecker({ pluginName: 'dsh-360' });
@@ -74,6 +77,14 @@ function normalizeConfig(config) {
     evolution: raw.evolution === false ? false : true,
     roots: normalizeRoots(raw.roots),
     maxDepth: positiveInteger(raw.maxDepth, 6, 16),
+    // plugins surface (read-only)
+    profileDir: typeof raw.profileDir === 'string' && raw.profileDir.trim() ? raw.profileDir.trim() : null,
+    scanSource: raw.scanSource !== false,
+    marketIndexes: Array.isArray(raw.marketIndexes)
+      ? raw.marketIndexes.filter((value) => typeof value === 'string' && value.trim())
+      : [],
+    marketTtlMs: positiveInteger(raw.marketTtlMs, 24 * 60 * 60 * 1000, 30 * 24 * 60 * 60 * 1000),
+    marketTimeoutMs: positiveInteger(raw.marketTimeoutMs, 8000, 60_000),
     // Pre-scan in the background so the panel's first open paints the snapshot
     // immediately instead of paying the cold scan. Tests/probes pass
     // warmup:false to stay deterministic; users can opt out with `warmup: false`.
@@ -158,8 +169,9 @@ function stampFor(date) {
 function resolveSurfaceNames(value) {
   const surface = value === undefined || value === null ? 'both' : String(value);
   if (surface === 'both') return ['skills', 'agents'];
-  if (surface === 'skills' || surface === 'agents') return [surface];
-  throw new HarnessError('Argument "surface" must be one of skills, agents, or both.', {
+  if (surface === 'all') return ['skills', 'agents', 'plugins'];
+  if (surface === 'skills' || surface === 'agents' || surface === 'plugins') return [surface];
+  throw new HarnessError('Argument "surface" must be one of skills, agents, plugins, both, or all.', {
     code: 'invalid-argument',
     status: 400,
   });
@@ -179,11 +191,11 @@ function requireSingleSurface(value) {
 function createTools(surfaces, reportDir) {
   const scanTool = defineTool(
     'dsh360_scan',
-    'Score the current DeepSeek Harness surface end to end. The "surface" argument selects which side to audit: "skills" (the skill catalog: SKILL.md trigger surface, real usage, overlap, progressive disclosure, actionability, boundary/governance, maintenance hygiene, continuous evolution) or "agents" (resident instruction files AGENTS.md/CLAUDE.md/instructions.md, subagent definitions agents/*.md, and per-profile agent presets). Default "both" scans both. Call it when the user asks to audit, score, inventory, or clean up their skills or 说明书/子代理定义; asks why a skill never triggers or an AGENTS.md never gets injected; complains a description is too long or subjects overlap; or wants to know what to merge/archive. detail="summary" (default) returns a compact per-item list (score, grade, verdict, classification, top finding, delta) with totals; detail="full" returns whole portfolios with metrics, findings and suggestions. Every item carries a four-axis `classification` (role / kind / scope / state) plus a one-line summary; `detail="full"`, the report and the panel also expose stable `tags` ids.',
+    'Score the current DeepSeek Harness surface end to end. The "surface" argument selects which side to audit: "skills" (the skill catalog: SKILL.md trigger surface, real usage, overlap, progressive disclosure, actionability, boundary/governance, maintenance hygiene, continuous evolution), "agents" (resident instruction files AGENTS.md/CLAUDE.md/instructions.md, subagent definitions agents/*.md, and per-profile agent presets), or "plugins" (every installed profile bundle: whether it is enabled/useful, how much model context its tool schemas + guidance + preset prefixes + skill catalog consume, its static device-resource footprint, and whether the plugin market lists an update, a superseded notice, or a more adopted alternative). "both" (default) scans skills+agents; "all" scans all three. detail="summary" (default) returns a compact per-item list (score, grade, verdict, classification, top finding, delta) with totals; detail="full" returns whole portfolios with metrics, findings and suggestions. Every item carries a four-axis `classification` (role / kind / scope / state) plus a one-line summary; `detail="full"`, the report and the panel also expose stable `tags` ids. The plugins surface is read-only and never edits the profile.',
     {
       type: 'object',
       properties: {
-        surface: { type: 'string', enum: ['skills', 'agents', 'both'], description: 'Which surface to scan. Defaults to "both".' },
+        surface: { type: 'string', enum: ['skills', 'agents', 'plugins', 'both', 'all'], description: 'Which surface to scan. "both" = skills+agents (default); "all" = skills+agents+plugins.' },
         windowDays: { type: 'integer', description: 'Usage window in days (1-3650). Defaults to the plugin config (30).' },
         refresh: { type: 'boolean', description: 'Bypass the 60s scan cache and rescan now.' },
         cwd: { type: 'string', description: 'Absolute workspace path: skills scans its .dsh/skills + .agents/skills; agents adds it as a scan root.' },
@@ -211,12 +223,12 @@ function createTools(surfaces, reportDir) {
 
   const reportTool = defineTool(
     'dsh360_report',
-    'Render the dsh-360 health report as Chinese Markdown, with one section per surface (skills, then agents): per-item scores, dimensions, findings, suggestions, overlaps, resident-token cost and quick wins. Call it when the user wants a readable/shareable audit, a before/after summary, or asks to export the report to a file (save=true writes it under <DSH_HOME>/dsh-360/reports and returns the path). Pass names (skills) and/or ids (agents) to report on a subset; detail=false for the short table form.',
+    'Render the dsh-360 health report as Chinese Markdown, with one section per surface (skills, then agents, then plugins): per-item scores, dimensions, findings, suggestions, overlaps, resident-token cost and quick wins. The plugins section covers installed-plugin usefulness, context cost, device-resource signals, and market updates/supersession/alternatives. Call it when the user wants a readable/shareable audit, a before/after summary, or asks to export the report to a file (save=true writes it under <DSH_HOME>/dsh-360/reports and returns the path). Pass names (skills or plugin package names) and/or ids (agents) to report on a subset; detail=false for the short table form.',
     {
       type: 'object',
       properties: {
-        surface: { type: 'string', enum: ['skills', 'agents', 'both'], description: 'Which surface to report. Defaults to "both".' },
-        names: { type: 'array', items: { type: 'string' }, description: 'Skill names to include (skills surface).' },
+        surface: { type: 'string', enum: ['skills', 'agents', 'plugins', 'both', 'all'], description: 'Which surface to report. "both" = skills+agents (default); "all" = skills+agents+plugins.' },
+        names: { type: 'array', items: { type: 'string' }, description: 'Skill names (skills surface) or package names (plugins surface) to include.' },
         ids: { type: 'array', items: { type: 'string' }, description: 'Subject ids to include (agents surface).' },
         detail: { type: 'boolean', description: 'Include per-item detail. Defaults to true.' },
         save: { type: 'boolean', description: 'Also write the Markdown to a file. Defaults to false.' },
@@ -377,7 +389,7 @@ function createHealthHandler(ctx) {
       }
       return sendJson(res, method, 200, {
         ok: true,
-        data: { version: VERSION, surfaces: ['skills', 'agents'] },
+        data: { version: VERSION, surfaces: ['skills', 'agents', 'plugins'] },
       });
     } catch (error) {
       return sendJson(res, method, 500, {
@@ -425,9 +437,17 @@ export function apply(ctx, config = {}) {
       statePath: join(dataDir, 'state.agents.json'),
     },
   });
-  const surfaces = { skills: skillsSurface, agents: agentsSurface };
+  const pluginsSurface = createPluginsSurface({
+    ctx,
+    config: normalized,
+    paths: {
+      ...base,
+      statePath: join(dataDir, 'state.plugins.json'),
+    },
+  });
+  const surfaces = { skills: skillsSurface, agents: agentsSurface, plugins: pluginsSurface };
 
-  for (const surface of [skillsSurface, agentsSurface]) {
+  for (const surface of [skillsSurface, agentsSurface, pluginsSurface]) {
     for (const route of surface.routes) {
       ctx.effect(() => ctx.webServer.register(route));
     }
@@ -458,7 +478,7 @@ export function apply(ctx, config = {}) {
   if (normalized.warmup) {
     const timer = setTimeout(() => {
       (async () => {
-        for (const surface of [skillsSurface, agentsSurface]) {
+        for (const surface of [skillsSurface, agentsSurface, pluginsSurface]) {
           try {
             await surface.scan({});
           } catch {

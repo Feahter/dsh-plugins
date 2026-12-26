@@ -10,6 +10,7 @@ window.__ModuleLoader__.load({
     const PANEL_KEY = 'dsh-360';
     const SKILLS_API = '/api/dsh-360/skills';
     const AGENTS_API = '/api/dsh-360/agents';
+    const PLUGINS_API = '/api/dsh-360/plugins';
 
     // ------------------------------------------------------------------ locale
     // One dictionary for both surfaces. Shared-meaning keys are shared; keys that
@@ -19,9 +20,10 @@ window.__ModuleLoader__.load({
       // top level
       panelTitle: '360 体检',
       title: '360 体检',
-      subtitle: '技能与 Agent 配置的六维体检 · 统一 S~E × ±（18 档）等级',
+      subtitle: '插件、技能与 Agent 配置的六维体检 · 统一 S~E × ±（18 档）等级',
       tabSkills: '技能',
       tabAgents: 'Agents',
+      tabPlugins: '插件',
       // shared
       refresh: '刷新',
       retry: '重试',
@@ -314,14 +316,110 @@ window.__ModuleLoader__.load({
       emptyRoots: '扫描根：{roots}',
       emptyNoRoots: '未配置 roots（默认 cwd、~/.agents、~/.deepseek）',
       signalSessions: '会话',
+      // plugins surface
+      pluginsSubtitle: '已安装插件体检 · 上下文占用 / 设备资源 / 使用证据 / 市场更新（只读）',
+      pluginsEmptyTitle: '没有发现已安装插件',
+      pluginsEmptyHint: '当前 profile 的扩展列表为空；安装插件后再刷新。',
+      pluginsNoMatch: '没有匹配的插件',
+      pluginsNoMatchHint: '换个关键词或清空筛选。',
+      pluginsNoSelection: '选择一个插件查看详情',
+      pluginsNoSelectionHint: '在左侧点选插件，查看六维评分、发现与市场信息。',
+      pluginsSearchPlaceholder: '搜索插件（名称 / 标题 / 描述）',
+      pluginsCount: '{count} 个插件',
+      pluginsEnableBreakdown: '启用 {enabled} · 停用 {disabled}',
+      pluginsTokenBreakdown: '常驻上下文拆分：工具 schema {tools} · 引导 {guidance} · preset 前缀 {preset} · 技能目录 {skills}',
+      pluginsRuntimeHint: '运行时工具表不可用：工具数量与 schema token 为静态估算（按 200 tokens/工具），置信度已下调。',
+      pluginsRuntimeSource: '运行时工具来源：{source}（{count} 个工具）',
+      pluginsMarketSources: '市场索引：{sources}',
+      pluginsMarketOnline: '可用',
+      pluginsMarketOffline: '不可用',
+      pluginsMarketSourceItem: '{url}（{count} 条{flags}）',
+      pluginsMarketSourceCached: '，缓存',
+      pluginsMarketSourceStale: '，离线回退',
+      pluginsMarketSourceFailed: '，失败',
+      statPlugins: '已安装插件',
+      statHeavyIdle: '高占用 / 闲置',
+      statMarket: '市场索引',
+      filterStatus: '启用状态',
+      pluginsStatusEnabled: '启用',
+      pluginsStatusDisabled: '停用',
+      pluginsVerdictRemove: '卸载',
+      pluginsVerdictReplace: '替换',
+      pluginsVerdictUpdate: '更新',
+      pluginsVerdictTrim: '精简',
+      pluginsVerdictWatch: '观察',
+      pluginsVerdictKeep: '保留',
+      pluginsDimUseful: '实用与使用',
+      pluginsDimContext: '上下文占用',
+      pluginsDimResource: '设备资源',
+      pluginsDimAlternatives: '市场替代与更新',
+      pluginsDimGovernance: '边界与治理',
+      pluginsDimHygiene: '维护卫生',
+      pluginsNotScored: '不评分',
+      pluginsTokenEstimated: '（静态估算）',
+      pluginsUsageUnobservable: '未观测',
+      pluginsUsageInsufficient: '样本不足',
+      pluginsSummaryLabel: '摘要',
+      pluginsErrorTitle: '插件读取错误',
+      metricTools: '工具数',
+      metricToolTokens: '工具 schema tokens',
+      metricGuidanceTokens: '引导 tokens',
+      metricPresetTokens: 'preset tokens',
+      metricSkillTokens: '技能目录 tokens',
+      metricSkillCount: '技能数',
+      metricHostIntervals: '宿主 setInterval',
+      metricClientIntervals: '客户端 setInterval',
+      metricWatchers: '文件监听',
+      metricChildProcesses: '子进程',
+      metricDependencies: '依赖',
+      metricHeavyDeps: '重型依赖',
+      metricTotalBytes: '体积',
+      metricBackupFiles: '备份残留',
+      metricSecrets: '疑似密钥',
+      metricPresetCount: 'preset 数',
+      metricRows: 'loader 行',
+      metricToolNames: '工具名',
+      metricContextTotal: '上下文合计',
+      metricUsageObservable: '可观测入口',
+      metricUsageCalls: '窗口调用',
+      metricUsageErrors: '报错',
+      metricUsageLastUsed: '最近使用',
+      metricUsageSessionsScanned: '扫描会话',
+      pluginsContextTotal: '常驻上下文合计',
+      pluginsMarketTitle: '市场信息',
+      pluginsMarketMatched: '市场收录',
+      pluginsMarketUnmatched: '未收录',
+      pluginsMarketLatest: '最新版本',
+      pluginsMarketUpdateAvailable: '有更新',
+      pluginsMarketUpToDate: '已是最新',
+      pluginsMarketAhead: '领先市场',
+      pluginsMarketDownloads: '下载',
+      pluginsMarketStars: '星标',
+      pluginsMarketSupersededBy: '已被取代',
+      pluginsMarketAlternatives: '同类替代候选',
+      pluginsNoAlternatives: '没有同类替代候选。',
+      pluginsMarketSimilarity: '相似度 {value}',
+      pluginsMarketAdoption: '下载 {downloads} · 星标 {stars}',
+      pluginsMarketOutranks: '采用度更高',
+      pluginsOverlapsTitle: '功能重叠',
+      pluginsNoOverlaps: '没有与其他已安装插件重叠。',
+      pluginsSharedTerms: '共同关键词：{terms}',
+      summaryPlugins: '{count} 个插件，{need} 个待处理；最该先看 {top}',
+      summaryOkPlugins: '{count} 个插件，全部状态良好',
+      pluginsMarketStatus: '收录状态',
+      pluginsMarketUpdate: '更新状态',
+      pluginsAuthor: '作者',
+      pluginsLicense: '许可证',
+      pluginsOfficial: '官方内置',
     };
 
     const en = {
       panelTitle: '360 Checkup',
       title: '360 Checkup',
-      subtitle: 'Six-dimension checkup for skills and agent configs · unified S~E × ± (18 grades)',
+      subtitle: 'Six-dimension checkup for plugins, skills and agent configs · unified S~E × ± (18 grades)',
       tabSkills: 'Skills',
       tabAgents: 'Agents',
+      tabPlugins: 'Plugins',
       refresh: 'Refresh',
       retry: 'Retry',
       updateLabel: 'Update',
@@ -608,6 +706,101 @@ window.__ModuleLoader__.load({
       emptyRoots: 'Scan roots: {roots}',
       emptyNoRoots: 'No roots configured (defaults: cwd, ~/.agents, ~/.deepseek)',
       signalSessions: 'Sessions',
+      // plugins surface
+      pluginsSubtitle: 'Installed plugin checkup · context use / device resources / usage evidence / market updates (read-only)',
+      pluginsEmptyTitle: 'No installed plugins found',
+      pluginsEmptyHint: 'The current profile has an empty extension list; install plugins and refresh.',
+      pluginsNoMatch: 'No matching plugins',
+      pluginsNoMatchHint: 'Try another keyword or clear the filters.',
+      pluginsNoSelection: 'Select a plugin to see details',
+      pluginsNoSelectionHint: 'Pick a plugin on the left to inspect its six dimensions, findings and market info.',
+      pluginsSearchPlaceholder: 'Search plugins (name / title / description)',
+      pluginsCount: '{count} plugins',
+      pluginsEnableBreakdown: '{enabled} enabled · {disabled} disabled',
+      pluginsTokenBreakdown: 'Resident context split: tool schema {tools} · guidance {guidance} · preset prefix {preset} · skill catalog {skills}',
+      pluginsRuntimeHint: 'Runtime tool table unavailable: tool counts and schema tokens are static estimates (200 tokens/tool), confidence lowered.',
+      pluginsRuntimeSource: 'Runtime tools from: {source} ({count} tools)',
+      pluginsMarketSources: 'Market indexes: {sources}',
+      pluginsMarketOnline: 'Available',
+      pluginsMarketOffline: 'Unavailable',
+      pluginsMarketSourceItem: '{url} ({count} entries{flags})',
+      pluginsMarketSourceCached: ', cached',
+      pluginsMarketSourceStale: ', stale fallback',
+      pluginsMarketSourceFailed: ', failed',
+      statPlugins: 'Installed plugins',
+      statHeavyIdle: 'Heavy / idle',
+      statMarket: 'Market index',
+      filterStatus: 'Enabled state',
+      pluginsStatusEnabled: 'Enabled',
+      pluginsStatusDisabled: 'Disabled',
+      pluginsVerdictRemove: 'Uninstall',
+      pluginsVerdictReplace: 'Replace',
+      pluginsVerdictUpdate: 'Update',
+      pluginsVerdictTrim: 'Trim',
+      pluginsVerdictWatch: 'Watch',
+      pluginsVerdictKeep: 'Keep',
+      pluginsDimUseful: 'Usefulness & usage',
+      pluginsDimContext: 'Context footprint',
+      pluginsDimResource: 'Device resources',
+      pluginsDimAlternatives: 'Market alternatives & updates',
+      pluginsDimGovernance: 'Boundary & governance',
+      pluginsDimHygiene: 'Maintenance hygiene',
+      pluginsNotScored: 'Not scored',
+      pluginsTokenEstimated: '(static estimate)',
+      pluginsUsageUnobservable: 'Not observable',
+      pluginsUsageInsufficient: 'Insufficient sample',
+      pluginsSummaryLabel: 'Summary',
+      pluginsErrorTitle: 'Plugin read error',
+      metricTools: 'Tools',
+      metricToolTokens: 'Tool schema tokens',
+      metricGuidanceTokens: 'Guidance tokens',
+      metricPresetTokens: 'Preset tokens',
+      metricSkillTokens: 'Skill catalog tokens',
+      metricSkillCount: 'Skills',
+      metricHostIntervals: 'Host setInterval',
+      metricClientIntervals: 'Client setInterval',
+      metricWatchers: 'File watchers',
+      metricChildProcesses: 'Child processes',
+      metricDependencies: 'Dependencies',
+      metricHeavyDeps: 'Heavy deps',
+      metricTotalBytes: 'Size',
+      metricBackupFiles: 'Backup leftovers',
+      metricSecrets: 'Suspected secrets',
+      metricPresetCount: 'Presets',
+      metricRows: 'Loader rows',
+      metricToolNames: 'Tool names',
+      metricContextTotal: 'Context total',
+      metricUsageObservable: 'Observable entry',
+      metricUsageCalls: 'Calls in window',
+      metricUsageErrors: 'Errors',
+      metricUsageLastUsed: 'Last used',
+      metricUsageSessionsScanned: 'Sessions scanned',
+      pluginsContextTotal: 'Resident context total',
+      pluginsMarketTitle: 'Market',
+      pluginsMarketMatched: 'Listed in market',
+      pluginsMarketUnmatched: 'Not listed',
+      pluginsMarketLatest: 'Latest version',
+      pluginsMarketUpdateAvailable: 'Update available',
+      pluginsMarketUpToDate: 'Up to date',
+      pluginsMarketAhead: 'Ahead of market',
+      pluginsMarketDownloads: 'Downloads',
+      pluginsMarketStars: 'Stars',
+      pluginsMarketSupersededBy: 'Superseded by',
+      pluginsMarketAlternatives: 'Similar alternatives',
+      pluginsNoAlternatives: 'No similar alternatives.',
+      pluginsMarketSimilarity: 'similarity {value}',
+      pluginsMarketAdoption: 'downloads {downloads} · stars {stars}',
+      pluginsMarketOutranks: 'Higher adoption',
+      pluginsOverlapsTitle: 'Feature overlap',
+      pluginsNoOverlaps: 'No overlap with other installed plugins.',
+      pluginsSharedTerms: 'Shared keywords: {terms}',
+      summaryPlugins: '{count} plugins, {need} need attention; start with {top}',
+      summaryOkPlugins: '{count} plugins, all healthy',
+      pluginsMarketStatus: 'Listing',
+      pluginsMarketUpdate: 'Update',
+      pluginsAuthor: 'Author',
+      pluginsLicense: 'License',
+      pluginsOfficial: 'Official',
     };
 
     let runtime = null;
@@ -977,7 +1170,10 @@ window.__ModuleLoader__.load({
 
     // "Needs action" is the only aggregation the summary line performs; it is
     // deliberately wider than one verdict so a broken C-grade item still shows up.
-    const ACTION_VERDICTS = { watch: true, merge: true, archive: true };
+    const ACTION_VERDICTS = {
+      watch: true, merge: true, archive: true,
+      remove: true, replace: true, update: true, trim: true,
+    };
 
     function itemNeedsAction(item) {
       const code = item && item.verdict && item.verdict.code;
@@ -1241,13 +1437,19 @@ window.__ModuleLoader__.load({
       if (!items.length) return null;
       const needs = items.filter(itemNeedsAction);
       const top = topFixOf(items);
+      const summaryNeedsKey = props.kind === 'skills'
+        ? 'summarySkills'
+        : (props.kind === 'plugins' ? 'summaryPlugins' : 'summaryAgents');
+      const summaryOkKey = props.kind === 'skills'
+        ? 'summaryOkSkills'
+        : (props.kind === 'plugins' ? 'summaryOkPlugins' : 'summaryOkAgents');
       const line = needs.length && top
-        ? props.t(props.kind === 'skills' ? 'summarySkills' : 'summaryAgents', {
+        ? props.t(summaryNeedsKey, {
           count: items.length,
           need: needs.length,
           top: displayNameOf(top),
         })
-        : props.t(props.kind === 'skills' ? 'summaryOkSkills' : 'summaryOkAgents', {
+        : props.t(summaryOkKey, {
           count: items.length,
         });
       const meta = [
@@ -2775,6 +2977,373 @@ window.__ModuleLoader__.load({
           h('pre', { className: 'a360-sourcePre' }, rawLines || '')));
     }
 
+    // ============================================================== plugins (a360- reused)
+
+    const PLUGIN_DIM_ORDER = ['useful', 'context', 'resource', 'alternatives', 'governance', 'hygiene'];
+    const PLUGIN_DIM_KEY = {
+      useful: 'pluginsDimUseful',
+      context: 'pluginsDimContext',
+      resource: 'pluginsDimResource',
+      alternatives: 'pluginsDimAlternatives',
+      governance: 'pluginsDimGovernance',
+      hygiene: 'pluginsDimHygiene',
+    };
+    const PLUGIN_VERDICT_KEY = {
+      remove: 'pluginsVerdictRemove',
+      replace: 'pluginsVerdictReplace',
+      update: 'pluginsVerdictUpdate',
+      trim: 'pluginsVerdictTrim',
+      watch: 'pluginsVerdictWatch',
+      keep: 'pluginsVerdictKeep',
+    };
+
+    function pluginsVerdictKeyOf(code) {
+      return PLUGIN_VERDICT_KEY[code] || null;
+    }
+
+    function pluginsTopSeverity(subject) {
+      if (subject && subject.topSeverity) return subject.topSeverity;
+      const findings = (subject && subject.findings) || [];
+      if (findings.some((f) => f.severity === 'critical')) return 'critical';
+      if (findings.some((f) => f.severity === 'major')) return 'major';
+      if (findings.some((f) => f.severity === 'minor')) return 'minor';
+      if (findings.some((f) => f.severity === 'info')) return 'info';
+      return null;
+    }
+
+    function formatBytes(value) {
+      if (value == null || !Number.isFinite(Number(value))) return '—';
+      const n = Number(value);
+      if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+      if (n >= 1024) return Math.round(n / 1024) + ' KB';
+      return Math.round(n) + ' B';
+    }
+
+    function PluginsRow(props) {
+      const subject = props.subject;
+      const t = props.t;
+      const score = (subject && subject.score) || {};
+      const verdict = (subject && subject.verdict) || {};
+      const usage = (subject && subject.usage) || {};
+      const metrics = (subject && subject.metrics) || {};
+      const sev = pluginsTopSeverity(subject);
+      const verdictKey = pluginsVerdictKeyOf(verdict.code);
+      const states = stateEntriesOf(subject, props.taxonomy, null);
+      const title = subject.title && subject.title !== subject.name ? subject.title : '';
+      const summary = classificationSummaryOf(subject)
+        || clip(title || subject.description || subject.path || '', 84);
+      const calls = numberOr(usage.calls, 0);
+      const usageText = !usage.observable
+        ? t('pluginsUsageUnobservable')
+        : (usage.sufficient ? labeled(t, 'metricUsageCalls', String(calls)) : t('pluginsUsageInsufficient'));
+      const selected = subject.name === props.selected || subject.id === props.selected;
+      return h('button', {
+        type: 'button',
+        className: 'a360-row',
+        'data-selected': selected ? 'true' : 'false',
+        'data-enabled': subject.enabled ? 'true' : 'false',
+        onClick: () => props.onSelect(subject.name),
+        title: subject.path || subject.name,
+      },
+        h('span', { className: gradeBadgeClass('a360-', score) }, score.grade || '—'),
+        h('div', { className: 'a360-rowMain' },
+          h('div', { className: 'a360-rowTitleLine' },
+            h('span', { className: 'a360-rowName' }, subject.name),
+            subject.version ? h('span', { className: 'a360-metaText' }, 'v' + subject.version) : null,
+            h('span', { className: 'a360-rowScore' }, fmt1(score.total)),
+            h(DeltaText, { delta: score.delta, className: 'd360-rowDelta' })),
+          summary ? h('div', { className: 'a360-rowDesc', title: summary }, clip(summary, 84)) : null,
+          h('div', { className: 'a360-rowMeta' },
+            h(ClassificationPills, { item: subject, taxonomy: props.taxonomy, t, limit: 2 }),
+            verdict.label || verdictKey
+              ? h(Chip, { prefix: 'a360-', tone: verdict.code }, verdict.label || t(verdictKey))
+              : null),
+          h('div', { className: 'a360-rowFoot' },
+            h(StateBadgeList, { entries: states, limit: 3 }),
+            h('span', { className: 'a360-metaText' },
+              subject.enabled ? t('pluginsStatusEnabled') : t('pluginsStatusDisabled')),
+            h('span', { className: 'a360-metaText' },
+              formatTokens(metrics.contextTokens) + ' ' + t('tokensUnit')),
+            h('span', { className: 'a360-metaText' }, usageText),
+            sev
+              ? h('span', { className: 'a360-sevText', 'data-sev': sev },
+                h('span', { className: 'd360-sevGlyph', 'aria-hidden': true }, '▲'),
+                t(skillsSevKey(sev)))
+              : null)));
+    }
+
+    function PluginsDimensionBlock(props) {
+      const dim = props.dim;
+      const t = props.t;
+      const max = dim.max || 1;
+      const notScored = dim.applicable === false;
+      const pct = notScored ? 0 : Math.max(0, Math.min(100, Math.round(((dim.score || 0) / max) * 100)));
+      const items = dim.items || [];
+      const dimKey = PLUGIN_DIM_KEY[dim.id];
+      const label = dim.label || (dimKey ? t(dimKey) : dim.id);
+      const scoreText = notScored ? 'N/A' : fmtPoints(dim.score) + ' / ' + fmtPoints(dim.max);
+      return h('details', {
+        className: 'a360-dim',
+        'data-dim': dim.id,
+        'data-applicable': notScored ? 'false' : 'true',
+      },
+        h('summary', { className: 'a360-dimSummary' },
+          h('div', { className: 'a360-dimTop' },
+            h('span', { className: 'a360-dimLabel' }, label),
+            notScored ? h(Chip, { prefix: 'a360-', tone: 'na' }, t('pluginsNotScored')) : null),
+          h('div', { className: 'a360-dimBarRow' },
+            h('div', {
+              className: 'a360-bar',
+              role: 'img',
+              'aria-label': scoreText,
+            }, h('div', { className: 'a360-barFill', style: { width: pct + '%' } })),
+            h('span', { className: 'a360-dimScore' }, scoreText))),
+        items.length
+          ? h('ul', { className: 'a360-dimItems' },
+            items.map((item) => h('li', { className: 'a360-dimItem', key: item.id },
+              h('div', { className: 'a360-dimItemTop' },
+                h('span', { className: 'a360-dimItemLabel' }, item.label),
+                h('span', { className: 'a360-dimItemScore' },
+                  notScored || item.applicable === false
+                    ? 'N/A'
+                    : fmtPoints(item.score) + ' / ' + fmtPoints(item.max))),
+              item.detail ? h('div', { className: 'a360-dimItemDetail' }, item.detail) : null)))
+          : null);
+    }
+
+    function pluginsEvidenceNode(evidence) {
+      if (!evidence) return null;
+      if (typeof evidence === 'string') {
+        return h('div', { className: 'a360-findingEvidence' }, evidence);
+      }
+      if (typeof evidence !== 'object') return null;
+      const loc = evidence.file || evidence.path || '';
+      const line = evidence.line != null ? ':' + evidence.line : '';
+      const excerpt = evidence.excerpt || evidence.text || '';
+      if (!loc && !excerpt) return null;
+      return h('div', { className: 'a360-findingEvidence' },
+        loc ? h('code', { className: 'a360-code' }, String(loc) + line) : null,
+        excerpt ? h('div', { className: 'a360-evExcerpt' }, clip(String(excerpt), 300)) : null);
+    }
+
+    function PluginsFindingsList(props) {
+      const findings = props.findings || [];
+      const t = props.t;
+      if (findings.length === 0) {
+        return h('div', { className: 'a360-muted' }, t('noFindings'));
+      }
+      const sorted = findings.slice().sort(
+        (a, b) => (SEV_RANK[a.severity] ?? 9) - (SEV_RANK[b.severity] ?? 9),
+      );
+      return h('ul', { className: 'a360-findings' },
+        sorted.map((f) => h('li', { className: 'a360-finding', key: f.id || f.title, 'data-sev': f.severity },
+          h('div', { className: 'a360-findingHead' },
+            h('span', { className: 'a360-sev a360-sev-' + f.severity }, t(skillsSevKey(f.severity))),
+            h('span', { className: 'a360-findingTitle' }, f.title)),
+          f.detail ? h('div', { className: 'a360-findingDetail' }, f.detail) : null,
+          pluginsEvidenceNode(f.evidence),
+          f.suggestion ? h('div', { className: 'a360-findingSug' }, labeled(t, 'suggestionLabel', f.suggestion)) : null)));
+    }
+
+    function PluginsMetricsGrid(props) {
+      const metrics = props.metrics || {};
+      const usage = props.usage || {};
+      const presetIds = Array.isArray(props.presetIds) ? props.presetIds : [];
+      const t = props.t;
+      const observable = !!usage.observable;
+      const calls = numberOr(usage.calls, 0);
+      const toolNames = Array.isArray(metrics.toolNames) ? metrics.toolNames : [];
+      const heavyDeps = Array.isArray(metrics.heavyDeps) ? metrics.heavyDeps : [];
+      const kinds = Array.isArray(usage.kinds) && usage.kinds.length ? usage.kinds.join('/') : t('yes');
+      const rows = [
+        [t('metricTools'), countOf(metrics.toolCount) + (metrics.toolTokensEstimated ? ' ' + t('pluginsTokenEstimated') : '')],
+        [t('metricContextTotal'), formatTokens(metrics.contextTokens)],
+        [t('metricToolTokens'), formatTokens(metrics.toolTokens)],
+        [t('metricGuidanceTokens'), formatTokens(metrics.guidanceTokens)],
+        [t('metricPresetTokens'), formatTokens(metrics.presetTokens)],
+        [t('metricSkillTokens'), formatTokens(metrics.skillTokens)],
+        [t('metricSkillCount'), countOf(metrics.skillCount)],
+        [t('metricHostIntervals'), countOf(metrics.hostIntervals)],
+        [t('metricClientIntervals'), countOf(metrics.clientIntervals)],
+        [t('metricWatchers'), countOf(metrics.watchers)],
+        [t('metricChildProcesses'), countOf(metrics.childProcesses)],
+        [t('metricDependencies'), countOf(metrics.dependencies)
+          + (heavyDeps.length ? ' (' + t('metricHeavyDeps') + ': ' + heavyDeps.join(', ') + ')' : '')],
+        [t('metricTotalBytes'), formatBytes(metrics.totalBytes)],
+        [t('metricBackupFiles'), countOf(metrics.backupFiles)],
+        [t('metricSecrets'), countOf(metrics.secrets)],
+        [t('metricPresetCount'), countOf(presetIds.length)],
+        [t('metricRows'), countOf(metrics.rows)],
+        [t('metricUsageObservable'), observable ? kinds : t('pluginsUsageUnobservable')],
+        [t('metricUsageCalls'), observable ? (usage.sufficient ? String(calls) : t('pluginsUsageInsufficient')) : '—'],
+        [t('metricUsageErrors'), observable ? countOf(usage.errors) : '—'],
+        [t('metricUsageLastUsed'), usage.lastUsedAt ? formatDateTime(usage.lastUsedAt) : '—'],
+        [t('metricUsageSessionsScanned'), countOf(usage.sessionsScanned)],
+      ];
+      if (toolNames.length) rows.push([t('metricToolNames'), toolNames.join(', ')]);
+      return h('div', { className: 'a360-metrics' },
+        rows.map((row, index) => h('div', { className: 'a360-metric', key: row[0] + ':' + index },
+          h('div', { className: 'a360-metricLabel' }, row[0]),
+          h('div', { className: 'a360-metricValue' }, row[1]))));
+    }
+
+    function PluginsMarketSection(props) {
+      const market = props.market || {};
+      const t = props.t;
+      const alternatives = Array.isArray(market.alternatives) ? market.alternatives : [];
+      const matched = !!market.matched;
+      const listing = matched
+        ? t('pluginsMarketMatched')
+        : (market.available === false ? t('pluginsMarketOffline') : t('pluginsMarketUnmatched'));
+      const updateText = market.updateAvailable
+        ? t('pluginsMarketUpdateAvailable')
+        : (market.ahead ? t('pluginsMarketAhead') : t('pluginsMarketUpToDate'));
+      const rows = [
+        [t('pluginsMarketStatus'), listing],
+        [t('pluginsMarketLatest'), market.latestVersion ? 'v' + market.latestVersion : '—'],
+        [t('pluginsMarketUpdate'), updateText],
+        [t('pluginsMarketDownloads'), formatInt(market.downloads)],
+        [t('pluginsMarketStars'), formatInt(market.stars)],
+      ];
+      if (market.supersededBy) {
+        rows.push([t('pluginsMarketSupersededBy'),
+          String(market.supersededBy) + (market.supersededMinVersion ? ' ≥ ' + market.supersededMinVersion : '')]);
+      }
+      return h('div', { className: 'a360-injection' },
+        h('div', { className: 'a360-metrics' },
+          rows.map((row) => h('div', { className: 'a360-metric', key: row[0] },
+            h('div', { className: 'a360-metricLabel' }, row[0]),
+            h('div', { className: 'a360-metricValue' }, row[1])))),
+        h('div', { className: 'a360-subLabel' }, t('pluginsMarketAlternatives')),
+        alternatives.length
+          ? h('ul', { className: 'a360-overlaps' },
+            alternatives.map((alt) => h('li', { className: 'a360-overlap', key: alt.name || alt.title },
+              h('div', { className: 'a360-findingHead' },
+                h('span', { className: 'a360-overlapName' }, alt.name || alt.title || '—'),
+                h('span', { className: 'a360-overlapScore' },
+                  t('pluginsMarketSimilarity', { value: formatPercent(alt.similarity) })),
+                alt.outranksByAdoption
+                  ? h(Chip, { prefix: 'a360-', tone: 'keep' }, t('pluginsMarketOutranks'))
+                  : null),
+              h('div', { className: 'a360-overlapTriggers' },
+                t('pluginsMarketAdoption', {
+                  downloads: formatInt(alt.downloads),
+                  stars: formatInt(alt.stars),
+                }) + (alt.latestVersion ? ' · v' + alt.latestVersion : ''))))) 
+          : h('div', { className: 'a360-muted' }, t('pluginsNoAlternatives')));
+    }
+
+    function PluginsOverlapsList(props) {
+      const overlaps = props.overlaps || [];
+      const t = props.t;
+      if (overlaps.length === 0) {
+        return h('div', { className: 'a360-muted' }, t('pluginsNoOverlaps'));
+      }
+      return h('ul', { className: 'a360-overlaps' },
+        overlaps.map((o) => h('li', { className: 'a360-overlap', key: o.id || o.name },
+          h('button', {
+            type: 'button',
+            className: 'a360-overlapBtn',
+            onClick: () => props.onJump(o.name || o.id),
+          },
+            h('span', { className: 'a360-overlapName' }, o.name || o.id || '—'),
+            h('span', { className: 'a360-overlapScore' }, formatPercent(o.score))),
+          Array.isArray(o.sharedTerms) && o.sharedTerms.length
+            ? h('span', { className: 'a360-overlapTriggers' },
+              t('pluginsSharedTerms', { terms: o.sharedTerms.join(', ') }))
+            : null)));
+    }
+
+    function PluginsDetailView(props) {
+      const detail = props.detail;
+      const t = props.t;
+      const score = detail.score || {};
+      const verdict = detail.verdict || {};
+      const dimensions = Array.isArray(score.dimensions) ? score.dimensions : [];
+      const findings = detail.findings || [];
+      const overlaps = detail.overlaps || [];
+      const verdictKey = pluginsVerdictKeyOf(verdict.code);
+      const delta = score.delta;
+      const metaParts = [];
+      if (detail.author) metaParts.push(labeled(t, 'pluginsAuthor', detail.author));
+      if (detail.license) metaParts.push(labeled(t, 'pluginsLicense', detail.license));
+      if (detail.official) metaParts.push(t('pluginsOfficial'));
+      const sortedDims = dimensions.slice().sort((a, b) => {
+        const ia = PLUGIN_DIM_ORDER.indexOf(a.id);
+        const ib = PLUGIN_DIM_ORDER.indexOf(b.id);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      });
+      return h('div', { className: 'a360-detailBody' },
+        h('div', { className: 'a360-detailHead' },
+          h('div', { className: 'a360-detailTop' },
+            h('div', { className: 'a360-detailTitleLine' },
+              h('h2', { className: 'a360-detailName' }, detail.name),
+              detail.version ? h('span', { className: 'a360-metaText' }, 'v' + detail.version) : null,
+              h(Chip, { prefix: 'a360-', tone: detail.enabled ? 'keep' : 'archive' },
+                detail.enabled ? t('pluginsStatusEnabled') : t('pluginsStatusDisabled')),
+              h('span', { className: gradeBadgeClass('a360-', score) }, score.grade || '—'),
+              verdict.label || verdictKey
+                ? h(Chip, { prefix: 'a360-', tone: verdict.code }, verdict.label || t(verdictKey))
+                : null)),
+          detail.title && detail.title !== detail.name
+            ? h('p', { className: 'a360-detailDesc' }, detail.title)
+            : null,
+          detail.description ? h('p', { className: 'a360-detailDesc' }, detail.description) : null,
+          h('div', { className: 'a360-detailScoreRow' },
+            h('div', { className: 'a360-bigScore' },
+              h('span', { className: 'a360-bigScoreNum' }, fmt1(score.total)),
+              h('span', { className: 'a360-bigScoreLabel' }, t('scoreLabel'))),
+            h('div', { className: 'a360-scoreMeta' },
+              h('span', { className: 'a360-scoreMetaItem' },
+                labeled(t, 'confidenceLabel', fmt1(score.confidence))),
+              delta != null
+                ? h('span', {
+                  className: 'a360-scoreMetaItem',
+                  'data-delta': delta > 0 ? 'up' : delta < 0 ? 'down' : 'flat',
+                }, labeled(t, 'deltaLabel', (delta > 0 ? '+' : '') + fmt1(delta)))
+                : null)),
+          verdict.reason
+            ? h('div', { className: 'a360-verdictReason' }, labeled(t, 'verdictLabel', verdict.reason))
+            : null,
+          detail.summary
+            ? h('div', { className: 'a360-coverage' }, labeled(t, 'pluginsSummaryLabel', detail.summary))
+            : null,
+          detail.path ? h('div', { className: 'a360-path' }, labeled(t, 'pathLabel', detail.path)) : null,
+          metaParts.length ? h('div', { className: 'a360-coverage' }, metaParts.join(' · ')) : null,
+          detail.error
+            ? h('div', { className: 'a360-errorText' }, labeled(t, 'pluginsErrorTitle', detail.error))
+            : null),
+
+        h('section', { className: 'a360-section' },
+          h('h3', { className: 'a360-sectionTitle' }, t('classificationTitle')),
+          h(ClassificationCard, { item: detail, taxonomy: props.taxonomy, t })),
+
+        h('section', { className: 'a360-section' },
+          h('h3', { className: 'a360-sectionTitle' }, t('dimensionsTitle')),
+          sortedDims.map((dim) => h(PluginsDimensionBlock, { dim, t, key: dim.id }))),
+
+        h('section', { className: 'a360-section' },
+          h('h3', { className: 'a360-sectionTitle' }, t('metricsTitle')),
+          h(PluginsMetricsGrid, {
+            metrics: detail.metrics,
+            usage: detail.usage,
+            presetIds: detail.presetIds,
+            t,
+          })),
+
+        h('section', { className: 'a360-section' },
+          h('h3', { className: 'a360-sectionTitle' }, t('findingsTitle')),
+          h(PluginsFindingsList, { findings, t })),
+
+        h('section', { className: 'a360-section' },
+          h('h3', { className: 'a360-sectionTitle' }, t('pluginsMarketTitle')),
+          h(PluginsMarketSection, { market: detail.market, t })),
+
+        h('section', { className: 'a360-section' },
+          h('h3', { className: 'a360-sectionTitle' }, t('pluginsOverlapsTitle')),
+          h(PluginsOverlapsList, { overlaps, t, onJump: props.onJump })));
+    }
+
     // -------------------------------------------------------------------- page
 
     function Dsh360Page() {
@@ -2839,8 +3408,29 @@ window.__ModuleLoader__.load({
       const [agentsEvolveEditor, setAgentsEvolveEditor] = React.useState(null);
       const [agentsEffect, setAgentsEffect] = React.useState(null);
 
+      // plugins surface (appended after the agents group so existing hook indices
+      // stay stable for test/verify-client.mjs seeds).
+      const [pluginsRequested, setPluginsRequested] = React.useState(tab === 'plugins');
+      const [pluginsLoading, setPluginsLoading] = React.useState(true);
+      const [pluginsPortfolio, setPluginsPortfolio] = React.useState(null);
+      const [pluginsLoadError, setPluginsLoadError] = React.useState('');
+      const [pluginsRefreshKey, setPluginsRefreshKey] = React.useState(0);
+      const [pluginsSelected, setPluginsSelected] = React.useState('');
+      const [pluginsDetail, setPluginsDetail] = React.useState(null);
+      const [pluginsDetailLoading, setPluginsDetailLoading] = React.useState(false);
+      const [pluginsDetailError, setPluginsDetailError] = React.useState('');
+      const [pluginsDetailVersion, setPluginsDetailVersion] = React.useState(0);
+      const [pluginsQuery, setPluginsQuery] = React.useState('');
+      const [pluginsFiltersOpen, setPluginsFiltersOpen] = React.useState(false);
+      const [pluginsGradeFilter, setPluginsGradeFilter] = React.useState('all');
+      const [pluginsVerdictFilter, setPluginsVerdictFilter] = React.useState('all');
+      const [pluginsStatusFilter, setPluginsStatusFilter] = React.useState('all');
+      const [pluginsNotice, setPluginsNotice] = React.useState(null);
+      const [pluginsBusy, setPluginsBusy] = React.useState(false);
+
       const skillsForceRefresh = React.useRef(false);
       const agentsForceRefresh = React.useRef(false);
+      const pluginsForceRefresh = React.useRef(false);
       const skillsUndoIds = Array.isArray(skillsLastBackupIds)
         ? skillsLastBackupIds
         : (skillsLastBackupIds ? [skillsLastBackupIds] : []);
@@ -3009,6 +3599,77 @@ window.__ModuleLoader__.load({
         return () => { alive = false; };
       }, [agentsSelected, agentsDetailVersion, agentsRequested]);
 
+      // ---- plugins scan effect (lazy surface + stale-while-revalidate)
+      React.useEffect(() => {
+        if (!pluginsRequested) return undefined;
+        if (pluginsPortfolio && !pluginsForceRefresh.current) return undefined;
+        let alive = true;
+        const forced = pluginsForceRefresh.current;
+        pluginsForceRefresh.current = false;
+        setPluginsLoading(true);
+        setPluginsLoadError('');
+        (async () => {
+          let quick = null;
+          if (!forced) {
+            try {
+              const snapshot = await api(PLUGINS_API, '/scan?quick=1');
+              if (snapshot && Array.isArray(snapshot.subjects)) {
+                quick = snapshot.stale === false
+                  ? snapshot
+                  : { ...snapshot, stale: true, cachedAt: snapshot.cachedAt || Date.now() };
+              }
+            } catch (_error) {
+              quick = null; // no snapshot yet (404) or a snapshot read failure: full scan
+            }
+            if (!alive) return;
+            if (quick) {
+              setPluginsPortfolio(quick);
+              setPluginsSelected((previous) => {
+                const subjects = quick.subjects || [];
+                if (previous && subjects.some((s) => s.name === previous || s.id === previous)) return previous;
+                return subjects.length ? subjects[0].name : '';
+              });
+              setPluginsLoading(false);
+            }
+          }
+          try {
+            const data = await api(PLUGINS_API, '/scan?refresh=1');
+            if (!alive) return;
+            setPluginsPortfolio(data);
+            setPluginsSelected((previous) => {
+              const subjects = (data && data.subjects) || [];
+              if (previous && subjects.some((s) => s.name === previous || s.id === previous)) return previous;
+              return subjects.length ? subjects[0].name : '';
+            });
+          } catch (error) {
+            if (alive) setPluginsLoadError(errMessage(error));
+          } finally {
+            if (alive) setPluginsLoading(false);
+          }
+        })();
+        return () => { alive = false; };
+      }, [pluginsRefreshKey, pluginsRequested]);
+
+      // ---- plugins detail effect (only after the surface was requested)
+      React.useEffect(() => {
+        if (!pluginsSelected) {
+          setPluginsDetail(null);
+          setPluginsDetailError('');
+          return undefined;
+        }
+        if (!pluginsRequested) return undefined;
+        let alive = true;
+        setPluginsDetailLoading(true);
+        setPluginsDetailError('');
+        api(PLUGINS_API, '/plugin?name=' + encodeURIComponent(pluginsSelected)).then(
+          (data) => {
+            if (alive) setPluginsDetail(data);
+          },
+          (error) => { if (alive) setPluginsDetailError(errMessage(error)); },
+        ).finally(() => { if (alive) setPluginsDetailLoading(false); });
+        return () => { alive = false; };
+      }, [pluginsSelected, pluginsDetailVersion, pluginsRequested]);
+
       // ---- toast auto-dismiss (one per surface)
       React.useEffect(() => {
         if (!skillsNotice) return undefined;
@@ -3021,6 +3682,12 @@ window.__ModuleLoader__.load({
         const timer = window.setTimeout(() => setAgentsNotice(null), 6500);
         return () => window.clearTimeout(timer);
       }, [agentsNotice]);
+
+      React.useEffect(() => {
+        if (!pluginsNotice) return undefined;
+        const timer = window.setTimeout(() => setPluginsNotice(null), 6500);
+        return () => window.clearTimeout(timer);
+      }, [pluginsNotice]);
 
       // ---- skills memos
       const skillsItems = React.useMemo(
@@ -3157,6 +3824,42 @@ window.__ModuleLoader__.load({
         });
       }, [agentsSubjects, agentsQuery, agentsRoleFilter, agentsKindFilter, agentsScopeFilter,
         agentsGradeFilter, agentsVerdictFilter, agentsOnlyProblems, agentsOnlyEvolution]);
+
+      // ---- plugins memos
+      const pluginsSubjects = React.useMemo(
+        () => (pluginsPortfolio && Array.isArray(pluginsPortfolio.subjects) ? pluginsPortfolio.subjects : []),
+        [pluginsPortfolio],
+      );
+
+      const pluginsTax = React.useMemo(
+        () => taxonomyIndex(pluginsPortfolio && pluginsPortfolio.taxonomy),
+        [pluginsPortfolio],
+      );
+
+      const pluginsCounts = React.useMemo(() => {
+        const totals = (pluginsPortfolio && pluginsPortfolio.totals) || {};
+        return {
+          grade: (totals.grades && typeof totals.grades === 'object')
+            ? totals.grades
+            : gradeCountsOf(pluginsSubjects),
+        };
+      }, [pluginsSubjects, pluginsPortfolio]);
+
+      const pluginsVisible = React.useMemo(() => {
+        const needle = pluginsQuery.trim().toLowerCase();
+        return pluginsSubjects.filter((s) => {
+          if (pluginsGradeFilter !== 'all' && gradeLetterOf(s.score) !== pluginsGradeFilter) return false;
+          if (pluginsVerdictFilter !== 'all' && (s.verdict && s.verdict.code) !== pluginsVerdictFilter) return false;
+          if (pluginsStatusFilter === 'enabled' && !s.enabled) return false;
+          if (pluginsStatusFilter === 'disabled' && s.enabled) return false;
+          if (needle) {
+            const hay = [s.name, s.title, s.description, classificationSummaryOf(s)]
+              .filter(Boolean).join(' ').toLowerCase();
+            if (!hay.includes(needle)) return false;
+          }
+          return true;
+        });
+      }, [pluginsSubjects, pluginsQuery, pluginsGradeFilter, pluginsVerdictFilter, pluginsStatusFilter]);
 
       // ---- skills handlers
       function skillsNameOf(key) {
@@ -3596,6 +4299,38 @@ window.__ModuleLoader__.load({
 
       function agentsRetryDetail() {
         setAgentsDetailVersion((value) => value + 1);
+      }
+
+      // ---- plugins handlers (read-only surface)
+      const pluginsRefresh = React.useCallback(() => {
+        pluginsForceRefresh.current = true;
+        setPluginsRefreshKey((value) => value + 1);
+      }, []);
+
+      async function pluginsExportReport() {
+        setPluginsBusy(true);
+        try {
+          const res = await api(PLUGINS_API, '/export', { method: 'POST', body: {} });
+          setPluginsNotice({ kind: 'success', text: t('exportDone', { path: (res && res.path) || '—' }) });
+        } catch (error) {
+          setPluginsNotice({ kind: 'error', text: t('opFailed', { message: errMessage(error) }) });
+        } finally {
+          setPluginsBusy(false);
+        }
+      }
+
+      function pluginsClearFilters() {
+        setPluginsGradeFilter('all');
+        setPluginsVerdictFilter('all');
+        setPluginsStatusFilter('all');
+      }
+
+      function pluginsJumpTo(name) {
+        if (name) setPluginsSelected(name);
+      }
+
+      function pluginsRetryDetail() {
+        setPluginsDetailVersion((value) => value + 1);
       }
 
       // ---- render helpers
@@ -4082,8 +4817,275 @@ window.__ModuleLoader__.load({
         return h('div', { className: 'd360-tabBody' }, toolbar, body, h(Notice, { prefix: 'a360-', notice: agentsNotice }));
       }
 
+      function renderPluginsTab() {
+        const stale = !!(pluginsPortfolio && pluginsPortfolio.stale);
+        const backgroundRefresh = pluginsLoading && !!pluginsPortfolio;
+        const toolbar = h('div', { className: 'a360-header' },
+          h('p', { className: 'a360-subtitle' }, t('pluginsSubtitle')),
+          h('div', { className: 'a360-headerActions' },
+            h('button', {
+              type: 'button',
+              className: 'a360-btn a360-btnGhost',
+              onClick: pluginsRefresh,
+              disabled: pluginsLoading || pluginsBusy || (stale && !pluginsLoadError),
+              title: t('refresh'),
+              'aria-label': t('refresh'),
+            }, backgroundRefresh ? h(Spinner, { prefix: 'a360-' }) : h(RefreshIcon, { size: 14 }), h('span', null, t('refresh'))),
+            h('button', {
+              type: 'button',
+              className: 'a360-btn',
+              onClick: pluginsExportReport,
+              disabled: pluginsBusy || !pluginsPortfolio,
+            }, h(ExportIcon, { size: 14 }), h('span', null, t('export')))));
+
+        const pluginsEmpty = pluginsPortfolio
+          && Array.isArray(pluginsPortfolio.subjects)
+          && pluginsPortfolio.subjects.length === 0;
+
+        let body;
+        if (pluginsLoading && !pluginsPortfolio) {
+          body = h(LoadingSkeleton, { surface: 'plugins', label: t('loading') });
+        } else if (pluginsLoadError && !pluginsPortfolio) {
+          body = h('div', { className: 'a360-center' },
+            h('div', { className: 'a360-errorText' }, t('loadFailed', { message: pluginsLoadError })),
+            h('button', { type: 'button', className: 'a360-btn a360-btnPrimary', onClick: pluginsRefresh }, t('retry')));
+        } else if (pluginsEmpty) {
+          body = h('div', { className: 'a360-center' },
+            h(EmptyState, {
+              prefix: 'a360-',
+              icon: h(ChartIcon, { size: 26 }),
+              title: t('pluginsEmptyTitle'),
+              hint: t('pluginsEmptyHint'),
+            }),
+            h('button', { type: 'button', className: 'a360-btn a360-btnPrimary', onClick: pluginsRefresh }, t('refresh')));
+        } else {
+          const portfolio = pluginsPortfolio || {};
+          const totals = portfolio.totals || {};
+          const market = portfolio.market || {};
+          const breakdown = totals.tokenBreakdown || {};
+          const available = market.available === true;
+          const sources = Array.isArray(market.sources) ? market.sources : [];
+          const sourceText = sources.map((src) => {
+            const flags = (src.cached ? t('pluginsMarketSourceCached') : '')
+              + (src.stale ? t('pluginsMarketSourceStale') : '')
+              + (!src.ok ? t('pluginsMarketSourceFailed') : '');
+            return t('pluginsMarketSourceItem', {
+              url: src.url || '—',
+              count: numberOr(src.count, 0),
+              flags,
+            });
+          }).join('；');
+
+          const statsBar = h('div', { className: 'a360-stats', role: 'group', 'aria-label': t('tabPlugins') },
+            h(StatCard, {
+              prefix: 'a360-',
+              label: t('statPlugins'),
+              value: String(totals.plugins ?? pluginsSubjects.length),
+              unit: t('pluginsEnableBreakdown', {
+                enabled: numberOr(totals.enabled, 0),
+                disabled: numberOr(totals.disabled, 0),
+              }),
+            }),
+            h(StatCard, { prefix: 'a360-', label: t('statAvg'), value: fmt1(totals.avgScore) }),
+            h(StatCard, {
+              prefix: 'a360-',
+              label: t('statGrades'),
+              kind: 'grades',
+              value: gradeTokens(pluginsCounts.grade),
+              ariaLabel: gradeDistribution(pluginsCounts.grade),
+            }),
+            h(StatCard, {
+              prefix: 'a360-',
+              label: t('statResidentTokens'),
+              value: formatTokens(totals.residentTokens),
+              unit: t('tokensUnit'),
+            }),
+            h(StatCard, {
+              prefix: 'a360-',
+              label: t('statHeavyIdle'),
+              value: numberOr(totals.heavy, 0) + ' / ' + numberOr(totals.idle, 0),
+            }),
+            h(StatCard, {
+              prefix: 'a360-',
+              label: t('statMarket'),
+              value: available ? t('pluginsMarketOnline') : t('pluginsMarketOffline'),
+            }));
+
+          const activeFilters = [pluginsGradeFilter, pluginsVerdictFilter, pluginsStatusFilter]
+            .filter((value) => value !== 'all').length;
+          const statusOptions = [
+            { id: 'enabled', label: t('pluginsStatusEnabled'), count: numberOr(totals.enabled, 0) },
+            { id: 'disabled', label: t('pluginsStatusDisabled'), count: numberOr(totals.disabled, 0) },
+          ];
+          const verdictOptions = Object.keys(PLUGIN_VERDICT_KEY).map((code) => ({
+            id: code,
+            label: t(PLUGIN_VERDICT_KEY[code]),
+          }));
+
+          const listPane = h('aside', { className: 'a360-listPane', 'aria-label': t('tabPlugins') },
+            h('div', { className: 'a360-listHead' },
+              h('div', { className: 'd360-filterBar' },
+                h('div', { className: 'a360-searchWrap' },
+                  h(SearchIcon, { size: 14 }),
+                  h('input', {
+                    type: 'search',
+                    className: 'a360-input a360-search',
+                    value: pluginsQuery,
+                    placeholder: t('pluginsSearchPlaceholder'),
+                    'aria-label': t('pluginsSearchPlaceholder'),
+                    onChange: (event) => setPluginsQuery(event.target.value),
+                  })),
+                h('button', {
+                  type: 'button',
+                  className: 'd360-filterBtn',
+                  'data-open': pluginsFiltersOpen ? 'true' : 'false',
+                  'aria-expanded': pluginsFiltersOpen ? 'true' : 'false',
+                  'aria-controls': 'p360-filter-panel',
+                  title: t('filters'),
+                  onClick: () => setPluginsFiltersOpen((value) => !value),
+                },
+                  h(FilterIcon, { size: 14 }),
+                  h('span', { className: 'd360-filterBtnLabel' }, t('filters')),
+                  activeFilters > 0
+                    ? h('span', { className: 'd360-filterCount', 'aria-label': String(activeFilters) }, String(activeFilters))
+                    : null),
+                activeFilters > 0
+                  ? h('button', { type: 'button', className: 'd360-clearFilters', onClick: pluginsClearFilters }, t('clearFilters'))
+                  : null),
+              h('div', {
+                className: 'd360-filterPanel',
+                id: 'p360-filter-panel',
+                hidden: !pluginsFiltersOpen,
+                role: 'group',
+                'aria-label': t('filters'),
+              },
+                h('div', { className: 'd360-filterPanelHead' },
+                  h('span', { className: 'd360-filterPanelTitle' }, t('filters')),
+                  h('button', {
+                    type: 'button',
+                    className: 'd360-filterClose',
+                    onClick: () => setPluginsFiltersOpen(false),
+                  }, t('closeFilters'))),
+                h(AxisFilter, {
+                  axis: 'grade',
+                  title: t('axisGrade'),
+                  values: gradeOptionsFor(pluginsCounts.grade),
+                  current: pluginsGradeFilter,
+                  onSelect: setPluginsGradeFilter,
+                  t,
+                }),
+                h(AxisFilter, {
+                  axis: 'verdict',
+                  title: t('filterVerdict'),
+                  values: verdictOptions,
+                  current: pluginsVerdictFilter,
+                  onSelect: setPluginsVerdictFilter,
+                  t,
+                }),
+                h(AxisFilter, {
+                  axis: 'status',
+                  title: t('filterStatus'),
+                  values: statusOptions,
+                  current: pluginsStatusFilter,
+                  onSelect: setPluginsStatusFilter,
+                  t,
+                })),
+              h('div', { className: 'a360-listMeta' }, t('pluginsCount', { count: pluginsVisible.length }))),
+            h('div', { className: 'a360-list' },
+              pluginsVisible.length === 0
+                ? h(EmptyState, {
+                  prefix: 'a360-',
+                  icon: h(SearchIcon, { size: 22 }),
+                  title: t('pluginsNoMatch'),
+                  hint: t('pluginsNoMatchHint'),
+                })
+                : pluginsVisible.map((subject) => h(PluginsRow, {
+                  key: subject.name || subject.id,
+                  subject,
+                  taxonomy: pluginsTax,
+                  t,
+                  selected: pluginsSelected,
+                  onSelect: pluginsJumpTo,
+                }))));
+
+          const currentDetail = pluginsDetail
+            && (pluginsDetail.name === pluginsSelected || pluginsDetail.id === pluginsSelected)
+            ? pluginsDetail
+            : null;
+          let detailPane;
+          if (!pluginsSelected) {
+            detailPane = h('section', { className: 'a360-detail' },
+              h(EmptyState, {
+                prefix: 'a360-',
+                icon: h(ChartIcon, { size: 26 }),
+                title: t('pluginsNoSelection'),
+                hint: t('pluginsNoSelectionHint'),
+              }));
+          } else if (pluginsDetailLoading && !currentDetail) {
+            detailPane = h('section', { className: 'a360-detail' },
+              h('div', { className: 'a360-center' }, h(Spinner, { prefix: 'a360-' }), h('span', null, t('loading'))));
+          } else if (pluginsDetailError && !currentDetail) {
+            detailPane = h('section', { className: 'a360-detail' },
+              h('div', { className: 'a360-center' },
+                h('div', { className: 'a360-errorText' }, t('detailLoadFailed', { message: pluginsDetailError })),
+                h('button', { type: 'button', className: 'a360-btn a360-btnPrimary', onClick: pluginsRetryDetail }, t('retry'))));
+          } else if (currentDetail) {
+            detailPane = h('section', { className: 'a360-detail' },
+              h(PluginsDetailView, {
+                detail: currentDetail,
+                taxonomy: pluginsTax,
+                t,
+                onJump: pluginsJumpTo,
+              }));
+          } else {
+            detailPane = h('section', { className: 'a360-detail' },
+              h('div', { className: 'a360-center' }, h(Spinner, { prefix: 'a360-' }), h('span', null, t('loading'))));
+          }
+
+          let runtimeBanner = null;
+          if (portfolio.runtimeToolsAvailable === false) {
+            const sourceNote = portfolio.runtimeToolsSource
+              ? ' · ' + t('pluginsRuntimeSource', {
+                source: portfolio.runtimeToolsSource,
+                count: numberOr(portfolio.runtimeToolsCount, 0),
+              })
+              : '';
+            runtimeBanner = h('div', { className: 'a360-banner', 'data-kind': 'info' },
+              t('pluginsRuntimeHint') + sourceNote);
+          } else if (portfolio.runtimeToolsSource) {
+            runtimeBanner = h('div', { className: 'a360-banner', 'data-kind': 'info' },
+              t('pluginsRuntimeSource', {
+                source: portfolio.runtimeToolsSource,
+                count: numberOr(portfolio.runtimeToolsCount, 0),
+              }));
+          }
+
+          body = h('div', { className: 'a360-content' },
+            h(StaleBanner, { portfolio: pluginsPortfolio, t, error: pluginsLoadError }),
+            runtimeBanner,
+            pluginsLoadError && !stale
+              ? h('div', { className: 'a360-banner', 'data-kind': 'error' }, t('loadFailed', { message: pluginsLoadError }))
+              : null,
+            h(SummaryLine, { kind: 'plugins', items: pluginsSubjects, portfolio: pluginsPortfolio, t }),
+            statsBar,
+            h('p', { className: 'd360-summaryMeta' }, t('pluginsTokenBreakdown', {
+              tools: formatTokens(breakdown.tools),
+              guidance: formatTokens(breakdown.guidance),
+              preset: formatTokens(breakdown.preset),
+              skills: formatTokens(breakdown.skills),
+            })),
+            sources.length
+              ? h('p', { className: 'd360-summaryMeta' },
+                t('pluginsMarketSources', { sources: sourceText }))
+              : null,
+            h('div', { className: 'a360-body' }, listPane, detailPane));
+        }
+
+        return h('div', { className: 'd360-tabBody' }, toolbar, body, h(Notice, { prefix: 'a360-', notice: pluginsNotice }));
+      }
       const skillsCount = skillsItems.length;
       const agentsCount = agentsSubjects.length;
+      const pluginsCount = pluginsSubjects.length;
 
       const header = h('div', { className: 'd360-header' },
         h('div', { className: 'd360-heading' },
@@ -4116,9 +5118,23 @@ window.__ModuleLoader__.load({
             setTab('agents');
             setAgentsRequested(true);
           },
-        }, t('tabAgents'), h('span', { className: 'd360-tabBadge' }, agentsPortfolio ? String(agentsCount) : '—')));
+        }, t('tabAgents'), h('span', { className: 'd360-tabBadge' }, agentsPortfolio ? String(agentsCount) : '—')),
+        h('button', {
+          type: 'button',
+          role: 'tab',
+          className: 'd360-tab' + (tab === 'plugins' ? ' d360-tabActive' : ''),
+          'data-tab': 'plugins',
+          'data-active': tab === 'plugins' ? 'true' : 'false',
+          'aria-selected': tab === 'plugins' ? 'true' : 'false',
+          onClick: () => {
+            setTab('plugins');
+            setPluginsRequested(true);
+          },
+        }, t('tabPlugins'), h('span', { className: 'd360-tabBadge' }, pluginsPortfolio ? String(pluginsCount) : '—')));
 
-      const activeTab = tab === 'skills' ? renderSkillsTab() : renderAgentsTab();
+      const activeTab = tab === 'skills'
+        ? renderSkillsTab()
+        : (tab === 'agents' ? renderAgentsTab() : renderPluginsTab());
 
       return h('div', { className: 'd360-page' }, header, tabbar, activeTab);
     }

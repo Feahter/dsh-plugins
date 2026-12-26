@@ -21,9 +21,9 @@ const steps = [
   ['syntax index.js', ['--check', join(root, 'index.js')], [join(root, 'index.js')]],
   ['syntax client.js', ['--check', join(root, 'client.js')], [join(root, 'client.js')]],
   [
-    'core tests (grade + skills + agents + client cache + sections)',
-    ['--test', join(here, 'grade.test.mjs'), join(here, 'skills.test.mjs'), join(here, 'agents.test.mjs'), join(here, 'client-cache.test.mjs'), join(here, 'taxonomy.test.mjs'), join(here, 'perf.test.mjs'), join(here, 'backup-retention.test.mjs'), join(here, 'sections.test.mjs')],
-    [join(here, 'grade.test.mjs'), join(here, 'skills.test.mjs'), join(here, 'agents.test.mjs'), join(here, 'client-cache.test.mjs'), join(here, 'taxonomy.test.mjs'), join(here, 'perf.test.mjs'), join(here, 'backup-retention.test.mjs'), join(here, 'sections.test.mjs')],
+    'core tests (grade + skills + agents + plugins + client cache + sections)',
+    ['--test', join(here, 'grade.test.mjs'), join(here, 'skills.test.mjs'), join(here, 'agents.test.mjs'), join(here, 'plugins.test.mjs'), join(here, 'client-cache.test.mjs'), join(here, 'taxonomy.test.mjs'), join(here, 'perf.test.mjs'), join(here, 'backup-retention.test.mjs'), join(here, 'sections.test.mjs')],
+    [join(here, 'grade.test.mjs'), join(here, 'skills.test.mjs'), join(here, 'agents.test.mjs'), join(here, 'plugins.test.mjs'), join(here, 'client-cache.test.mjs'), join(here, 'taxonomy.test.mjs'), join(here, 'perf.test.mjs'), join(here, 'backup-retention.test.mjs'), join(here, 'sections.test.mjs')],
   ],
   ['host verify', [join(here, 'verify-host.mjs')], [join(here, 'verify-host.mjs')]],
   ['client verify', [join(here, 'verify-client.mjs')], [join(here, 'verify-client.mjs')]],
@@ -54,4 +54,4 @@ if (failed > 0) {
   console.error(`\n${failed} verification step(s) failed`);
   process.exit(1);
 }
-console.log('\n✓ all dsh-360 verification steps passed (skills + agents surfaces)');
+console.log('\n✓ all dsh-360 verification steps passed (skills + agents + plugins surfaces)');

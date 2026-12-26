@@ -1,14 +1,14 @@
 # dsh-360 评分口径（合并版 Rubric）
 
-> **一个插件，两面体检。** `skills` surface 判「技能目录的加载路径」，`agents` surface 判「常驻说明书 / 子代理定义 / agent 预设的注入路径」。两面维度权重一致（20 / 25 / 20 / 15 / 10 / 10），总分都落到同一张 18 档等级表，因此跨 surface 的分数可以直接比较。
+> **一个插件，三面体检。** `skills` surface 判「技能目录的加载路径」，`agents` surface 判「常驻说明书 / 子代理定义 / agent 预设的注入路径」，v0.4 新增的 `plugins` surface 判「当前 profile 已安装插件的实用性、上下文与设备成本、市场状态与治理」（**只读**）。三面维度权重一致（20 / 25 / 20 / 15 / 10 / 10），总分都落到同一张 18 档等级表，因此跨 surface 的分数可以直接比较。
 >
 > 铁律：**所有扣分必须落到一条可复核证据**（行号 / 原文 / 统计 / 会话信号）。分数是启发式，不是精确测量；报告必须展示口径与置信度，禁止用分数掩盖证据缺失。
 >
-> 两套 rubric 的版本谱系：skills 沿用 Rubric 2.0（`lib/skills/analyze.js` 的 `RUBRIC_VERSION = '2.0'`），agents 沿用 Rubric 1.0（`lib/agents/analyze.js` 的 `RUBRIC_VERSION = '1.0'`），合并后只在等级制与输出形状上统一，评分口径不动。
+> 三套 rubric 的版本谱系：skills 沿用 Rubric 2.0（`lib/skills/analyze.js` 的 `RUBRIC_VERSION = '2.0'`），agents 沿用 Rubric 1.0（`lib/agents/analyze.js` 的 `RUBRIC_VERSION = '1.0'`），plugins 为 Rubric 1.0（`lib/plugins/collect.js` 与 `lib/plugins/score.js` 的 `RUBRIC_VERSION = '1.0'`）；三者在等级制与输出形状上统一，评分口径各自独立。
 
 ## 0. 分类不是评分（v0.2）
 
-每个对象另有四轴分类（职责 / 类型 / 范围 / 状态；技能多一轴「层级」区分元技能与任务技能，见 [TAXONOMY-SPEC.md](TAXONOMY-SPEC.md)）。分类只用于导航与筛选，**不进入六维、不加分也不减分**；`role.confidence` 与 `role.evidence` 必须随报告展示，「其他」是关键词未命中的诚实兜底，不得为了好看手工改标签。任何新关键词先改 `lib/taxonomy.js` 与词表测试，再谈 UI。
+每个对象（含插件）另有四轴分类（职责 / 类型 / 范围 / 状态；技能多一轴「层级」区分元技能与任务技能，见 [TAXONOMY-SPEC.md](TAXONOMY-SPEC.md)）。分类只用于导航与筛选，**不进入六维、不加分也不减分**；`role.confidence` 与 `role.evidence` 必须随报告展示，「其他」是关键词未命中的诚实兜底，不得为了好看手工改标签。任何新关键词先改 `lib/taxonomy.js` 与词表测试，再谈 UI。
 
 ## 1. 统一等级制（S~E × ±，18 档）
 
@@ -54,7 +54,7 @@ score: {
 }
 ```
 
-`Portfolio.totals.grades` 按字母计数 `{ S, A, B, C, D, E }`；`Portfolio.totals.gradeCodes` 可选，按 18 档计数。**verdict 判定仍走数值阈值**（§4），不因 18 档细分而改变。
+`Portfolio.totals.grades` 按字母计数 `{ S, A, B, C, D, E }`；`Portfolio.totals.gradeCodes` 可选，按 18 档计数。**verdict 判定仍走数值阈值**（§5），不因 18 档细分而改变。
 
 ## 2. skills surface 六维（技能目录）
 
@@ -181,7 +181,109 @@ frontmatter 完整 5（可解析 1、`description` 非空 1、kebab-case 1、与
 | `fix.resolve-stale` | manual | 失效路径引用，只给建议 |
 | `fix.secret` | manual | 疑似密钥，只提示轮换 |
 
-## 4. verdict 与置信度
+## 4. plugins surface 六维（已安装插件，只读）
+
+对象：当前 profile 已安装的插件 bundle（profile `dependencies`/`devDependencies` 与 `dsh.profile.bundles` 的并集；排除三个 DSH 核心 bundle `@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`、`@deepseek-ai/dsh-desktop-host`）。评分纯函数，只读静态扫描结果，不执行插件代码。
+
+| 维度 | id | 权重 | 回答什么问题 |
+|---|---|---|---|
+| 实用与使用 | `useful` | 20 | 启用了吗？提供什么能力？窗口内被调用过吗？是否被取代/与已装插件重叠？ |
+| 上下文占用 | `context` | 25 | agent 工具 schema、工具 guidance 与 preset 前缀、随包技能目录描述占多少模型上下文？ |
+| 设备资源 | `resource` | 20 | 定时器/监听/网络、子进程、依赖、代码体积、常驻服务（**静态代理，不是运行时采样**） |
+| 市场替代与更新 | `alternatives` | 15 | 市场收录/更新/被取代/更受采用的同类候选 |
+| 边界与治理 | `governance` | 10 | 透明度（描述/README/许可证/仓库）、密钥泄漏、eval/子进程风险 |
+| 维护卫生 | `hygiene` | 10 | 安装形态、测试、包内备份残留、manifest 完整度 |
+
+### 4.1 实用与使用（useful，20）
+
+- **启用状态 `use.enabled`（4）**：已启用 → 4；未启用 → 0（`detail` 区分“未加入 profile bundles”与“bundle 已安装但当前行被停用”）。
+- **能力价值 `use.capability`（5）**：按优先级取一项——包信息不可读（`plugin.error`）→ 1；注册 agent 工具（`toolCount > 0`）→ 5；提供 agent preset（`presetIds.length > 0`）→ 5；随包技能 → 4；带客户端界面与宿主服务 → 4；仅客户端界面 → 3；有宿主代码或 loader 行 → 3；仅配置补丁 → 2。
+- **使用证据 `use.evidence`（7）**：以下情况**整项 N/A**（不进分母）——未启用；没有可观测入口（无 agent 工具 / preset / 技能）；会话日志不可用；样本不足（`sessionsScanned < 3` 或 `spanDays < 2`）。可评分时：窗口内调用 `calls ≥ 5 → 7`；`≥ 1 → 6`；0 次且 `exposureDays < 14 → 4`；否则 1。`calls = toolCalls + presetSessions + skillCalls`。
+- **取代与重叠 `use.redundancy`（4）**：市场标注 `supersededBy` → 0；与已装插件重叠 `overlapMax ≥ 0.75` → 1；`≥ 0.55` → 2；否则 4。
+
+样本充分性：`observable && digest.available && sessionsScanned ≥ 3 && spanDays ≥ 2`。`exposureDays = round((now - plugin.mtime) / 86400000)`（取插件 `package.json` 的 mtime）。
+
+### 4.2 上下文占用（context，25）
+
+插件**停用**时本维度整维 N/A（当前不占上下文），各 item 的 `detail` 仍给出“启用后预计 N tokens”。
+
+- **工具 schema `ctx.tools`（12）**：`toolTokens`（运行时工具表可用时按工具定义 name+description+parameters 估算，否则按 200 tokens/工具静态估算）；`≤200 → 12`，`≤600 → 11`，`≤1200 → 9`，`≤2000 → 6`，`≤3000 → 3`，否则 1。
+- **引导与前缀 `ctx.prompt`（8）**：`promptTokens = guidanceTokens + presetTokens`（preset 前缀取 patch 中 `prefix: |-` 文本长度）；`≤100 → 8`，`≤400 → 7`，`≤1000 → 5`，`≤2000 → 3`，否则 1。
+- **技能目录 `ctx.skills`（5）**：无随包技能 → 5；否则 `skillTokens`（每个 `SKILL.md` 的 description token + 12）`≤100 → 5`，`≤300 → 4`，`≤600 → 2`，否则 1。
+
+`contextTokens = schemaTokens + guidanceTokens + presetTokens + skillTokens`。
+
+### 4.3 设备资源（resource，20）
+
+插件**停用**时本维度整维 N/A。所有指标来自静态源码扫描（跳过 `node_modules`/`test`/`docs` 等，上限 500 文件 / 单文件 512KB / 总计 12MB，注释与字符串已净化）。
+
+- **定时器与监听 `res.runtime`（6）**：`loadUnits = hostIntervals + 0.5 × clientIntervals + 2 × watchers + 0.1 × min(timeouts, 30) + 0.05 × min(networkCalls, 30)`；`≤0 → 6`，`≤1 → 5`，`≤3 → 4`，`≤6 → 2.5`，`≤12 → 1.5`，否则 0.5。
+- **子进程 `res.processes`（3）**：`child_process/spawn/exec/fork` 出现次数；`≤0 → 3`，`≤2 → 2`，`≤5 → 1`，否则 0。
+- **依赖 `res.deps`（3）**：含重型依赖（onnxruntime / playwright / puppeteer / sharp / sqlite / whisper 等正则匹配）→ 0.5；无运行时依赖 → 3；`≤3 → 2.5`；`≤8 → 1.5`；否则 0.5。
+- **代码体积 `res.size`（5）**：宿主代码 + 客户端代码字节数；`≤100KB → 5`，`≤300KB → 4`，`≤800KB → 3`，`≤2MB → 1.5`，否则 0.5。
+- **常驻服务 `res.services`（3）**：`servers + routes`（`createServer`/`listen` 与 `webServer.register` 计数）；`≤0 → 3`，`≤2 → 2`，`≤5 → 1`，否则 0.5。
+
+**口径提示**：这是静态代码代理，不采样真实 CPU/内存/磁盘，可能高估或低估实际开销。
+
+### 4.4 市场替代与更新（alternatives，15）
+
+市场索引不可用（无索引、全部拉取失败且无缓存，`market.available === false`）时，本维度四个 item **整维 N/A**。
+
+- **市场收录 `alt.matched`（3）**：已收录 → 3；未收录 → 1（本地/私有插件）。
+- **版本更新 `alt.version`（4）**：未收录或缺可比较版本信息 → **N/A**；`updateAvailable`（当前 < 最新）→ 0；否则 4（已是最新或领先市场）。
+- **取代与重叠 `alt.superseded`（4）**：`supersededBy` → 0；`overlapMax ≥ 0.75` → 2；否则 4。
+- **同类替代 `alt.alternatives`（4）**：满足强替代（`outranksByAdoption && similarity ≥ 0.45`）→ 1；满足替代（`outranksByAdoption && similarity ≥ 0.4`）→ 2；存在相似候选但采用度未明显更高 → 3；无候选 → 4。
+
+**替代候选相似度**：`similarity = 0.5 × 描述 token Jaccard + 0.35 × 关键词 Jaccard + 0.15 × 分类相同（1/0）`，保留 3 位小数；**候选阈值 `similarity ≥ 0.3`**，最多返回 3 个。候选必须共享关键词、分类或名称片段；描述中带 `superseded by` / `replaced by` / `已被…取代` 的条目不作为候选。
+
+**采用度门槛（`outranksByAdoption`）**：若已装插件也被市场收录，则候选`下载 ≥ 2 × max(已装下载, 50)` 或 `星标 ≥ 2 × max(已装星标, 20)`；若未收录，则`下载 ≥ 500` 或 `星标 ≥ 200`。排序分 = `similarity × 0.55 + min(1, 采用度分) × 0.45`，采用度明显更高再 +0.05。
+
+**市场更新与取代判定**：
+
+- 版本比较用 semver（`compareSemver`）：当前 < 最新 → `updateAvailable=true`；当前 > 最新 → `ahead=true`。
+- 取代声明从市场条目的 title / titleEn / description / descriptionEn 匹配 `superseded by X [≥ ver]`、`replaced by X [≥ ver]`、`已被 X [≥ ver] 取代`、`由 X [≥ ver] 取代` 四种写法。
+- 市场索引默认 24h 缓存（`marketTtlMs`），拉取失败回退 stale 缓存，不致命。
+
+### 4.5 边界与治理（governance，10）
+
+- **透明度 `gov.transparency`（4）**：四项各 1 分——描述长度 ≥20、有 README、有 license、有 repository 或 homepage。
+- **密钥泄漏 `gov.secrets`（3）**：源码扫描到的疑似密钥/私钥字面量 + patch 配置中的疑似密钥；>0 → 0；否则 3。
+- **动态执行风险 `gov.code`（3）**：基准 3；出现 `eval`/`new Function` 每处 −2；`child_process` 调用 >8 处 −1；最低 0。
+
+### 4.6 维护卫生（hygiene，10）
+
+- **安装形态 `hyg.install`（4）**：registry/profile 依赖或官方内置 → 4；`link:`/`file:` 本地链接或来源不明 → 2。
+- **测试 `hyg.tests`（2）**：纯配置/预设包（无宿主代码也无客户端）→ **N/A**；否则有 test 脚本或 test 目录 → 2，无 → 0。
+- **包内卫生 `hyg.clean`（2）**：无 `.bak`/`.old` 备份残留 → 2；1–3 个 → 1；>3 → 0。
+- **manifest 完整度 `hyg.manifest`（2）**：version、非空 description、license/keywords/market 三项各占 1/3，合计 `命中数 × 2/3`。
+
+### 4.7 维度折算、总分与置信度
+
+- **维度分**：维度内只对 `applicable !== false` 的 item 求和：`scaled = earned / possible × dim.max`，保留 1 位小数。全部 item 不适用 → 该维度 `applicable: false`、`score: 0`，不进总分。
+- **总分**：`total = round1(sum(适用维度 score) / sum(适用维度 max) × 100)`。——停用时 context/resource 整维 N/A、市场不可用时 alternatives 整维 N/A，总分按剩余适用维度重新归一。等级走 `gradeFor(total)`。
+- **置信度**：基准 0.85；工具 token 为静态估算 −0.15；市场不可用 −0.15；会话日志不可用 −0.10；包信息不可读 −0.30；夹在 `[0.2, 0.95]` 并保留 1 位小数。
+- **发现与严重度**：每个扣分项（`max - score ≥ 0.5`，`use.enabled`/`alt.matched` 需 ≥1）生成一条 finding：密钥泄漏或市场标注取代 → `critical`；有更新 → `major`；`use.enabled` 与未收录 `alt.matched` → `info`；`hyg.*` 按 0 分与否给 minor/info；其余 ≤ 满分一半 → `major`，否则 `minor`。另有两条不映射到 item 的高信号 finding：强替代候选（major）、市场有更新（major）。建议全部是 `manual`。
+
+### 4.8 plugins verdict 判定顺序
+
+按以下优先级**命中即停**：
+
+1. **未启用** → `remove`（卸载）；reason 附带取代/更新信息。
+2. **市场标注已被取代** → `replace`（替换到 `supersededBy`）。
+3. **存在强替代**（`outranksByAdoption && similarity ≥ 0.45`）→ `replace`。
+4. **市场有更新** → `update`。
+5. **高占用**：context 可用且 `score < max × 0.5`，或 resource 可用且 `score < max × 0.5` → `trim`（精简）。
+6. **闲置**：已启用且有可观测入口、样本充分、窗口内 0 次调用、`exposureDays ≥ 14` → `remove`（卸载）。
+7. **总分 < 70** → `watch`（观察）。
+8. **其余** → `keep`（保留）。
+
+`summary`：未启用 → “当前未启用”；`total ≥ 85` → “表现良好，建议保留”；`keep` → “基本健康，可保留”；否则取 verdict.reason。
+
+### 4.9 plugins 的只读保证
+
+所有建议 `actionIds: []`、`kind: 'manual'`；插件面没有 apply/apply-all/undo/backups/evolve 路由与工具入口，不写 profile、不写插件目录、不安装/卸载。插件面唯一写盘是自身数据：`state.plugins.json`、`cache/plugins-portfolio.json`、`cache/market-cache.json` 与 `reports/plugins-360-*.md`。
+
+## 5. verdict 与置信度
 
 **verdict 按数值阈值判定**（不看等级 code），`reason` 必须引用具体证据：
 
@@ -197,7 +299,7 @@ frontmatter 完整 5（可解析 1、`description` 非空 1、kebab-case 1、与
 
 **跨 surface 汇总**：面板与报告里的等级一律用 `score.grade`（18 档），筛选与分布用 `score.letter`；颜色 S 金 / A 绿 / B 蓝 / C 琥珀 / D 橙 / E 红。两个 surface 的分数可比，但**权重口径不同**（加载路径 vs 注入路径），不要拿一个 surface 的维度分直接对另一个的维度分。
 
-## 5. 已知局限（合并后仍成立）
+## 6. 已知局限（合并后仍成立）
 
 - 分数是启发式，不能替代人读；`partial` 覆盖或会话样本不足时置信度下调。
 - 使用统计只覆盖 `skill` 工具调用与 `subagent/catalog` label 匹配：`/name` 直接唤起不计入，label 由父 agent 自由撰写，存在漏配。
@@ -209,3 +311,5 @@ frontmatter 完整 5（可解析 1、`description` 非空 1、kebab-case 1、与
 - 描述上限 500 是 DSH 默认，不同 profile / agent preset 可能不同，报告按插件配置口径。
 - 撤销是“恢复备份”，会覆盖 apply 之后你手工做的改动；面板确认框会提示。
 - 两套 rubric 的历史分数不可比（skills 2.0 之前的 `demand` 维度已更名为 `load`）；升级后的首次扫描不显示与历史分数的 delta。
+- plugins 的设备资源维度是静态代码代理（不采样真实 CPU/内存/磁盘）；工具 schema token 在运行时工具表不可用时按 200 tokens/工具估算并下调置信度；`promptHints` 只统计注入点、未量化；`exposureDays` 取插件 `package.json` mtime，本地 link 插件近期改文件会显得“新”；市场索引可能离线/过期（使用缓存）；工具归属基于工具名/源码引用匹配，运行时不可用可能漏归属；只读不执行插件代码。
+- plugins 的市场替代候选只按相似度与采用度排序，不是“替代结论”；是否替换/卸载需人工在插件中心确认。
