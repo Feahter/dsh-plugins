@@ -215,7 +215,7 @@
       <li><a href="#voice-control">Voice control</a> <span class="cn" lang="zh-CN">语音控制</span></li>
       <li><a href="#github-manager">GitHub project manager</a> <span class="cn" lang="zh-CN">GitHub 项目管理</span></li>
       <li><a href="#archive-rsi">Session archive + PDCA alchemy</a> <span class="cn" lang="zh-CN">归档会话与 PDCA 炼金</span></li>
-      <li><a href="#dsh-360">dsh-360</a> <span class="cn" lang="zh-CN">两面体检</span></li>
+      <li><a href="#dsh-360">dsh-360</a> <span class="cn" lang="zh-CN">三面体检</span></li>
       <li><a href="#mind-canvas">Mind canvas</a> <span class="cn" lang="zh-CN">脑图创意画布</span></li>
       <li><a href="#context-lib">Context library</a> <span class="cn" lang="zh-CN">上下文资源库</span></li>
       <li><a href="#task-ledger">Task ledger</a> <span class="cn" lang="zh-CN">任务账本</span></li>
@@ -325,18 +325,19 @@
   </section>
 
   <section id="dsh-360" class="plugin" aria-labelledby="dsh-360-h">
-    <h2 id="dsh-360-h">dsh-360 — two health checks in one <span class="cn" lang="zh-CN">dsh-360 两面体检</span></h2>
-    <p class="def">dsh-360 scores two health surfaces — the skills catalog and everything injected into agent context — on one shared 18-bucket S~E grade scale.</p>
-    <p class="def-zh" lang="zh-CN">一个面板两份体检：技能目录按需加载这条路走不走得通，以及 AGENTS.md、子代理定义、agent preset 这些每轮都注入的内容值不值这个 token。四轴分类，同一套 S~E 等级。</p>
+    <h2 id="dsh-360-h">dsh-360 — three health checks in one <span class="cn" lang="zh-CN">dsh-360 三面体检</span></h2>
+    <p class="def">dsh-360 scores three health surfaces — the skills catalog, everything injected into agent context, and the plugins installed in your profile — on one shared 18-bucket S~E grade scale.</p>
+    <p class="def-zh" lang="zh-CN">一个面板三面体检：技能目录按需加载这条路走不走得通，AGENTS.md、子代理定义、agent preset 这些每轮都注入的内容值不值这个 token，以及当前 profile 已安装插件是否真的有用、占多少上下文与设备资源线索、市场有没有更新或更受采用的替代。四轴分类，同一套 S~E 等级。</p>
     <ul>
       <li>The skills surface scores each catalog entry's on-demand loading path: catalog selectability, real load evidence, trigger uniqueness, progressive disclosure, actionability, boundaries, hygiene and evolution.</li>
       <li>The agents surface scores everything injected into context — <code>AGENTS.md</code> / <code>CLAUDE.md</code>, subagent definitions and agent presets — for injection hit rate, resident token cost, layering, imperative rules with verification commands, scope and cross-file conflicts.</li>
+      <li><strong>Plugins surface (read-only).</strong> Audits installed profile plugins for usefulness and real usage, model-context cost (tool schemas, guidance, preset prefixes, skill catalog), static device-resource signals and plugin-market updates, supersession notices and more adopted alternatives — without editing the profile.</li>
       <li>Every item gets a four-axis classification (role / kind / scope / state) plus, for skills, a split between meta skills and task skills.</li>
       <li>The panel paints the last snapshot before revalidating, keeps filters behind one icon, and shows optimization cards with what changed and a real undo.</li>
-      <li>Four <code>dsh360_*</code> tools take a <code>surface</code> parameter (<code>skills</code>, <code>agents</code> or <code>both</code>); every write is backed up and undoable.</li>
+      <li>Four <code>dsh360_*</code> tools take a <code>surface</code> parameter (<code>skills</code>, <code>agents</code>, <code>plugins</code>, <code>both</code> or <code>all</code>; optimize/evolve stay skills/agents); plugin checks are read-only and every skills/agents write is backed up and undoable.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.3.2</code></span>
+      <span><b>Version</b> <code>0.4.0</code></span>
       <span><b>Data</b> <code>~/.dsh/dsh-360/</code> (backups, reports, state, cache)</span>
       <span><b>Requires</b> Node ≥ 22.15</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/dsh-360">plugins/dsh-360</a></span>

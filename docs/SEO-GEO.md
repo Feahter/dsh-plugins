@@ -147,7 +147,7 @@ GitHub README 能被搜到，但索引深度有限，也没有独立 URL 承接�
 | voice-companion | voice assistant for AI agent, TTS companion, push to talk AI | 语音对话、语音播报、按住说话、AI 看板娘 |
 | github-manager | manage GitHub issues from AI agent, GitHub panel in IDE | AI 管 GitHub、在对话里提 issue、GitHub 插件 |
 | archive-rsi | AI agent session analytics, self-improving agent context, PDCA prompt optimization | 会话归档、上下文优化、prompt 自我改进、agent 复盘 |
-| dsh-360 | AGENTS.md audit, skill catalog quality, context bloat | 技能体检、AGENTS.md 检查、上下文膨胀、说明书审查 |
+| dsh-360 | AGENTS.md audit, skill catalog quality, context bloat, installed plugin audit | 技能体检、AGENTS.md 检查、上下文膨胀、说明书审查、已安装插件体检 |
 | mind-canvas | AI mind map, mindmap for developers, opml export | AI 脑图、思维导图插件、大纲导出 XMind |
 | context-lib | local document index for AI, RAG without cloud | 本地知识库、文档检索、不上传的 RAG、上下文资源库 |
 | task-ledger | persistent task state for AI agents, agent memory across sessions | 任务账本、跨会话记忆、任务持久化 |

@@ -86,7 +86,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | [GitHub 项目管理](./plugins/github-manager) | 开发者工具 | 侧栏 GitHub 面板加 `github_*` agent 工具：仓库、分支、issue、PR、评论。复用你已有的 `gh` 登录。 |
 | [接管浏览器](./plugins/browser-takeover) | 开发者工具 | 让 agent 直接操作你已登录的 Chrome：四个 `browser_*` 工具、后台无焦点、任务结束自动收尾，控制权胶囊只有你能解锁。 |
 | [归档会话与 PDCA 炼金](./plugins/archive-rsi) | 上下文工程 | 整理 DSH 会话历史（标签、笔记、搜索、回收站），并用 PDCA 循环从中挖出可度量的上下文修复。 |
-| [dsh-360](./plugins/dsh-360) | 上下文工程 | 一个面板两面体检：技能目录，以及一切被注入上下文的内容（`AGENTS.md`、子代理定义、agent 预设）。 |
+| [dsh-360](./plugins/dsh-360) | 上下文工程 | 一个面板三面体检：技能目录、一切被注入上下文的内容（`AGENTS.md`、子代理定义、agent 预设），以及已安装插件（只读）。 |
 | [脑图创意画布](./plugins/mind-canvas) | 创意 | 侧栏里的无限画布脑图：`Tab` 长出分支、一键整理成树、AI 扩写节点、导出 Markdown/OPML/FreeMind/JSON/PNG。 |
 | [上下文资源库](./plugins/context-lib) | 上下文工程 | 把本机已有的文档、代码、图片、会话日志索引成一个可检索的库，配九个 `context_lib_*` 工具。 |
 | [任务账本](./plugins/task-ledger) | 上下文工程 | 把目标、决策、证据从对话里搬到外置账本，任务跨会话、跨模型都能接着做。 |
@@ -144,14 +144,15 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ### [dsh-360](./plugins/dsh-360)
 
-一个插件、两面体检、一个双页签侧栏面板，共用一把 **18 档 S~E 评分尺**（S+/S/S−/A+/A/A−/…/E−）。
+一个插件、三面体检、一个三页签侧栏面板，共用一把 **18 档 S~E 评分尺**（S+/S/S−/A+/A/A−/…/E−）。
 
 - **技能面。** 逐条评技能目录的按需加载链路：目录可选性、真实加载证据、触发唯一性、渐进披露、可执行性、边界、卫生、演化。
 - **说明书面。** 评一切被注入的东西——指令文件（`AGENTS.md` / `CLAUDE.md`）、子代理定义、agent 预设：注入命中率、常驻 token 成本、分层、带验证命令的祈使规则、范围与跨文件冲突、卫生、演化。
+- **插件面（v0.4，只读）。** 体检当前 profile 已安装的插件：是否启用、是否真被用到，工具 schema / 引导 / preset 前缀 / 随包技能目录占多少模型上下文，静态设备资源信号（`setInterval` / `fs.watch` / 子进程 / 依赖 / 代码体积 / 路由），以及市场更新、取代声明与更受采用的同类候选。只做静态扫描，不执行插件代码，也不改 profile；所有建议均需人工处理。
 - **分类与元技能层。** 四轴分类（角色 / 类型 / 范围 / 状态），外加仅技能面适用的「元技能 vs 任务技能」切分。
-- **快照优先的面板。** 上次扫描结果先上屏再重新校验；筛选收进一个图标；优化效果卡片说明改了什么，并提供真正的撤销。v0.2 扫描快约 3 倍。
+- **快照优先的面板。** 上次扫描结果先上屏再重新校验；筛选收进一个图标；优化效果卡片说明改了什么，并提供真正的撤销。v0.2 扫描快约 3 倍；v0.4 的插件页签沿用同一套快照优先面板。
 
-*要求：* DSH ≥ 0.2.1-rc.4 与 Node ≥ 22.15（会话日志证据从拼接 zstd 日志读取）。取代 `skills-360` + `agents-360`——不要同时启用。数据在 `~/.dsh/dsh-360/`。四个 `dsh360_*` 工具都接 `surface` 参数（`skills` / `agents` / `both`）；每次写入都有备份、可撤销。
+*要求：* DSH ≥ 0.2.1-rc.4 与 Node ≥ 22.15（会话日志证据从拼接 zstd 日志读取）。取代 `skills-360` + `agents-360`——不要同时启用。数据在 `~/.dsh/dsh-360/`。四个 `dsh360_*` 工具都带 `surface` 参数；scan/report 接受 `skills` / `agents` / `plugins` / `both` / `all`，optimize/evolve 仍仅限 `skills` / `agents`。插件面只读，技能/Agents 面的每次写入都有备份、可撤销。
 
 ### [脑图创意画布](./plugins/mind-canvas)
 
@@ -239,7 +240,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 跟 agent 对话、听它说话，屏幕上还留个形象 | [语音看板娘](./plugins/voice-companion) |
 | 不离开 DSH 就浏览仓库、处理 issue | [GitHub 项目管理](./plugins/github-manager) |
 | 找出会话在哪里浪费时间，并修上下文 | [归档会话与 PDCA 炼金](./plugins/archive-rsi) |
-| 确认技能与 `AGENTS.md` 到底有没有被加载、被读 | [dsh-360](./plugins/dsh-360) |
+| 确认技能、`AGENTS.md` 与已安装插件值不值这些上下文 | [dsh-360](./plugins/dsh-360) |
 | 用树状结构思考，并导出到 XMind 或 Markdown | [脑图创意画布](./plugins/mind-canvas) |
 | 让磁盘上已有的文件能被 agent 检索 | [上下文资源库](./plugins/context-lib) |
 | 让一个长任务跨会话、跨模型活下去 | [任务账本](./plugins/task-ledger) |
@@ -258,7 +259,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 语音看板娘 | 语音识别本地完成；`/speak` 时把回复文本发往你的 TTS 服务，主题设计器会把一句话发给你的模型（`POST /theme/design`）。 |
 | GitHub 项目管理 | 只有 GitHub API 调用，由 Host 端带你的 token 发出。 |
 | 归档会话与 PDCA 炼金 | 无。所有指标都由会话日志在本地算出。 |
-| dsh-360 | 无。信号全部从本地会话日志读取。 |
+| dsh-360 | 读取本地会话日志；插件面还会请求 profile 配置的插件市场索引 URL（不上传本机扫描内容）。 |
 | 脑图创意画布 | 无——除非你在用 **AI 分支**，那时提示词会发给你的默认模型。 |
 | 上下文资源库 | 无。索引、笔记、缩略图都在 `~/.dsh/context-lib/` 下。 |
 | 任务账本 | 无。账本就是一个本地目录。 |
@@ -339,7 +340,7 @@ dsh-plugins/
     ├── voice-companion/ # 通话 + 听写 + 热键 + 形象
     ├── github-manager/  # 侧栏面板 + github_* 工具
     ├── archive-rsi/     # 会话归档 + PDCA
-    ├── dsh-360/         # 技能 / 说明书体检
+    ├── dsh-360/         # 技能 / 说明书 / 插件体检
     ├── mind-canvas/     # 无限画布脑图
     ├── context-lib/     # 本机上下文资源库
     ├── task-ledger/     # 外置任务账本

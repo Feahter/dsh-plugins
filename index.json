@@ -715,12 +715,12 @@
     {
       "name": "dsh-360",
       "title": {
-        "en": "dsh-360 — two health checks in one",
-        "zh": "dsh-360 两面体检"
+        "en": "dsh-360 — three health checks in one",
+        "zh": "dsh-360 三面体检"
       },
       "description": {
-        "zh": " 打分口径（0.2.3 起收紧）：跨文件冲突只在拿到组合级 detectConflicts 结果时给分，缺数据记 N/A 而不是默认满分；analyze/score/report 三件套与 RUBRIC.md 对齐，并补了锁住该口径的测试。",
-        "en": " The rubric (tightened since 0.2.3): cross-file conflicts are graded only when a composition-level detectConflicts result exists — missing data is N/A, never a default full score; analyze, score and report now follow RUBRIC.md, and tests pin the rule."
+        "en": "One panel with three health checks: the skills catalog, everything injected into context (AGENTS.md / CLAUDE.md, subagent definitions, agent presets), and the plugins installed in the current profile. Every subject shares one S~E 18-bucket grade scale and a four-axis classification. The new read-only Plugins surface statically scans tool schemas, guidance, preset prefixes and bundled skill catalogs for model-context cost and device-resource signals, attributes real usage from session logs, and checks the plugin market for updates, supersession notices and more adopted alternatives — without editing the profile or installing/removing plugins. Skills/agents optimizations stay backed up and undoable. Four dsh360_* tools cover scans, Markdown reports, optimization and lessons; scan/report accept surface skills / agents / plugins / both / all, while optimize/evolve stay limited to skills / agents.",
+        "zh": "一个面板三面体检：技能目录、一切注入上下文的内容（AGENTS.md / CLAUDE.md、子代理定义、agent 预设），以及当前 profile 的已安装插件。所有对象共用一张 S~E 18 档等级表与四轴分类。新增的只读「插件」面静态扫描工具 schema、引导、preset 前缀与随包技能目录，估算模型上下文占用与设备资源信号，用会话日志归因真实调用，并对照插件市场检查更新、取代声明与更受采用的同类候选；不修改 profile，不安装/卸载插件。技能/Agents 面的优化保留备份与撤销。四个 dsh360_* 工具覆盖扫描、Markdown 报告、优化与经验沉淀；scan/report 支持 surface=skills / agents / plugins / both / all，optimize/evolve 仍仅限 skills / agents。"
       },
       "icon": "plugins/dsh-360/icon.svg",
       "author": "Feahter",
@@ -745,16 +745,34 @@
           "classification",
           "taxonomy",
           "meta-skill",
-          "performance"
+          "performance",
+          "plugins",
+          "plugin-market",
+          "plugin-audit",
+          "context-engineering"
         ],
         "labels": [
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1798238051
+          "updated": 1798276912
         }
       },
       "versions": [
+        {
+          "version": "0.4.0",
+          "publishTimestamp": 1798276912,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "9be60cb6a41ff917c4c2b6a37f327f35914928e3",
+            "path": "plugins/dsh-360"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.3.2",
           "publishTimestamp": 1798238051,

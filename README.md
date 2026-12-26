@@ -86,7 +86,7 @@ Fourteen plugins, grouped by what they are for. Twelve are actively maintained; 
 | [GitHub project manager](./plugins/github-manager) | Developer tools | A sidebar GitHub panel plus `github_*` agent tools: repositories, branches, issues, pull requests, comments. Reuses your existing `gh` login. |
 | [Browser Takeover](./plugins/browser-takeover) | Developer tools | Drives the Chrome you are already signed into: four `browser_*` tools, background windows, automatic tab cleanup, and a takeover capsule only you can unlock. |
 | [Session archive + PDCA alchemy](./plugins/archive-rsi) | Context engineering | Curate DSH session history (tags, notes, search, trash) and mine it for measurable context fixes with a PDCA loop. |
-| [dsh-360](./plugins/dsh-360) | Context engineering | Two health checks in one panel: the skills catalog and everything injected into context (`AGENTS.md`, subagent definitions, agent presets). |
+| [dsh-360](./plugins/dsh-360) | Context engineering | Three health checks in one panel: the skills catalog, everything injected into context (`AGENTS.md`, subagent definitions, agent presets), and installed plugins (read-only). |
 | [Mind canvas](./plugins/mind-canvas) | Creative | An infinite-canvas mind map in the sidebar: `Tab` to branch, tidy into a tree, AI-expand a node, export Markdown/OPML/FreeMind/JSON/PNG. |
 | [Context library](./plugins/context-lib) | Context engineering | Indexes documents, code, images and session logs already on the machine into one searchable library with nine `context_lib_*` tools. |
 | [Task ledger](./plugins/task-ledger) | Context engineering | Moves goals, decisions and evidence out of the transcript into an external ledger, so a task resumes after any session ends. |
@@ -144,14 +144,15 @@ Two layers over the Harness's own session history.
 
 ### [dsh-360](./plugins/dsh-360)
 
-One plugin, two health-check surfaces, one sidebar panel with two tabs and one shared **18-bucket S~E grade scale** (S+/S/S−/A+/A/A−/…/E−).
+One plugin, three health-check surfaces, one sidebar panel with three tabs and one shared **18-bucket S~E grade scale** (S+/S/S−/A+/A/A−/…/E−).
 
 - **Skills surface.** Scores each catalog entry's on-demand loading path: catalog selectability, real load evidence, trigger uniqueness, progressive disclosure, actionability, boundaries, hygiene, evolution.
 - **Agents surface.** Scores everything that gets injected — instruction files (`AGENTS.md` / `CLAUDE.md`), subagent definitions and agent presets: injection hit rate, resident token cost, layering, imperative rules with verification commands, scope and cross-file conflicts, hygiene, evolution.
+- **Plugins surface (v0.4, read-only).** Scores the plugins installed in the current profile: whether each is enabled and actually used, how much model context its tool schemas, guidance, preset prefixes and bundled skill catalog consume, static device-resource signals (`setInterval` / `fs.watch` / child processes / dependencies / code size / routes), and plugin-market updates, supersession notices and more adopted alternatives. Static scanning only — never executes plugin code and never edits the profile; all findings are manual.
 - **Classification and a meta-skill layer.** A four-axis classification (role / kind / scope / state) plus a skills-only split between meta skills and task skills.
-- **Snapshot-first panel.** The last scan paints before revalidation; filters collapse behind one icon; optimization-effect cards show what changed and offer a real undo. v0.2 scans about 3× faster.
+- **Snapshot-first panel.** The last scan paints before revalidation; filters collapse behind one icon; optimization-effect cards show what changed and offer a real undo. v0.2 scans about 3× faster; the v0.4 plugins tab reuses the same snapshot-first panel.
 
-*Requirements:* DSH ≥ 0.2.1-rc.4 and Node ≥ 22.15 (session-log evidence is read from concatenated-zstd logs). Supersedes `skills-360` + `agents-360` — do not enable them side by side. Data lives in `~/.dsh/dsh-360/`. Four `dsh360_*` tools take a `surface` parameter (`skills` / `agents` / `both`); every write is backed up and undoable.
+*Requirements:* DSH ≥ 0.2.1-rc.4 and Node ≥ 22.15 (session-log evidence is read from concatenated-zstd logs). Supersedes `skills-360` + `agents-360` — do not enable them side by side. Data lives in `~/.dsh/dsh-360/`. Four `dsh360_*` tools take a `surface` parameter; scan/report accept `skills` / `agents` / `plugins` / `both` / `all`, while optimize/evolve stay limited to `skills` / `agents`. Plugin checks are read-only; every skills/agents write is backed up and undoable.
 
 ### [Mind canvas](./plugins/mind-canvas)
 
@@ -239,7 +240,7 @@ An **Entry settings** row below *More* in the sidebar: reorder the left-hand ent
 | Talk to the agent, hear replies, and keep a mascot on screen | [Voice companion](./plugins/voice-companion) |
 | Browse repositories and triage issues without leaving DSH | [GitHub project manager](./plugins/github-manager) |
 | Find out where your sessions lose time, and fix the context | [Session archive + PDCA alchemy](./plugins/archive-rsi) |
-| See whether your skills and `AGENTS.md` are actually loaded and read | [dsh-360](./plugins/dsh-360) |
+| See whether your skills, `AGENTS.md` and installed plugins earn their context | [dsh-360](./plugins/dsh-360) |
 | Think in a tree and export it to XMind or Markdown | [Mind canvas](./plugins/mind-canvas) |
 | Make the files already on disk searchable for the agent | [Context library](./plugins/context-lib) |
 | Keep the sidebar short, and in my own order | [Sidebar entries](./plugins/sidebar-entries) |
@@ -258,7 +259,7 @@ Everything that can run locally does. This table is the complete list of excepti
 | Voice companion | Speech recognition is local; the reply text goes to your TTS provider for `/speak`, and the theme designer sends one sentence to your model (`POST /theme/design`). |
 | GitHub project manager | GitHub API calls only, made from the Host with your token. |
 | Session archive + PDCA alchemy | Nothing. All metrics are computed locally from session logs. |
-| dsh-360 | Nothing. Signals are read from local session logs. |
+| dsh-360 | Reads local session logs; the plugins surface also fetches the configured plugin-market index URLs (no local scan data is sent). |
 | Mind canvas | Nothing, except the prompt sent to your default model when you use **AI branch**. |
 | Context library | Nothing. Index, notes and thumbnails live under `~/.dsh/context-lib/`. |
 | Task ledger | Nothing. The ledger is a directory on disk. |
@@ -339,7 +340,7 @@ dsh-plugins/
     ├── voice-companion/ # call mode + dictation + hotkey + mascot
     ├── github-manager/  # sidebar panel + github_* tools
     ├── archive-rsi/     # session archive + PDCA
-    ├── dsh-360/         # skills / agents health checks
+    ├── dsh-360/         # skills / agents / plugins health checks
     ├── mind-canvas/     # infinite-canvas mind map
     ├── context-lib/     # local context library
     ├── task-ledger/     # external task ledger
