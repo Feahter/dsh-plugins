@@ -67,7 +67,7 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 
 ### Requirements at a glance
 
-- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version. Thirteen plugins accept DSH `<0.5.0-0` (`sidebar-entries` requires `>=0.4.0-alpha.1 <0.5.0-0`); `voice-companion` still caps at `<0.3.0-0` (see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
+- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version. All fourteen accept DSH `<0.5.0-0` (`sidebar-entries` requires `>=0.4.0-alpha.1 <0.5.0-0`; the rest accept `>=0.2.1-rc.4`; see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
 - Node **22.15** or newer — declared by all fourteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
 - macOS for the `context-lib` document previews (`textutil`, `qlmanage`), `browser-takeover`'s Native Messaging host, and `update-check`'s optional source builds; the rest of their functionality is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
@@ -81,13 +81,13 @@ Fourteen plugins, grouped by what they are for. Twelve are actively maintained; 
 | Plugin | Category | What it does |
 | --- | --- | --- |
 | [Realtime voice input](./plugins/realtime-voice) | Voice | Continuous offline dictation: speak, and each sentence is cleaned up and written into the composer. Optional dictation translation. |
-| [Voice companion](./plugins/voice-companion) | Voice | Streaming hands-free calls with barge-in, dictation, a hold-to-talk hotkey, instant voice commands with double-Esc stop, and a living DeepSeek Navigator avatar that shows what it is doing. |
+| [Voice companion](./plugins/voice-companion) | Voice | Streaming hands-free calls with barge-in, dictation, a hold-to-talk hotkey, instant voice commands with double-Esc stop, and a living DeepSeek Navigator avatar (customizable with your own image or three views) that shows what it is doing. |
 | [Voice control](./plugins/voice-control) | Voice | Hold a key, speak, and the sentence is routed to the session it belongs to and the reply is spoken back. The router is one tested pure function that asks instead of guessing. |
 | [GitHub project manager](./plugins/github-manager) | Developer tools | A sidebar GitHub panel plus `github_*` agent tools: repositories, branches, issues, pull requests, comments. Reuses your existing `gh` login. |
 | [Browser Takeover](./plugins/browser-takeover) | Developer tools | Drives the Chrome you are already signed into: four `browser_*` tools, background windows, automatic tab cleanup, and a takeover capsule only you can unlock. |
 | [Session archive + PDCA alchemy](./plugins/archive-rsi) | Context engineering | Curate DSH session history (tags, notes, search, trash) and mine it for measurable context fixes with a PDCA loop. |
 | [dsh-360](./plugins/dsh-360) | Context engineering | Three health checks in one panel: the skills catalog, everything injected into context (`AGENTS.md`, subagent definitions, agent presets), and installed plugins (read-only). |
-| [Mind canvas](./plugins/mind-canvas) | Creative | An infinite-canvas mind map in the sidebar: `Tab` to branch, tidy into a tree, AI-expand a node, export Markdown/OPML/FreeMind/JSON/PNG. |
+| [Mind canvas](./plugins/mind-canvas) | Creative | An infinite-canvas mind map in the sidebar: `Tab` to branch, tidy into a tree, AI-expand a node, import local mind-map files, export Markdown/OPML/FreeMind/JSON/PNG. |
 | [Context library](./plugins/context-lib) | Context engineering | Indexes documents, code, images and session logs already on the machine into one searchable library with nine `context_lib_*` tools. |
 | [Task ledger](./plugins/task-ledger) | Context engineering | Moves goals, decisions and evidence out of the transcript into an external ledger, so a task resumes after any session ends. |
 | [QQ Mail Assistant](./plugins/qqmail) | Productivity | Triages unseen QQ Mail into actionable / newsletter-noise / verification-code buckets, writes one daily brief, and archives or marks read only after an explicit confirmation. |
@@ -116,12 +116,12 @@ Continuous dictation for the composer. Click the microphone once, speak, and eac
 One floating panel for the whole voice surface: **streaming call mode** (the model writes, the host splits sentences, TTS starts on the first one in 0.4–1.1 s, and talking over it stops playback, the model request and in-flight TTS), **composer dictation** with conversation-aware homophone correction, and a **global hold-to-talk hotkey** (`Ctrl+Shift+Space`).
 
 - **Works without looking.** Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks.
-- **A companion that shows state.** The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed and error-shake feedback; switch to the original 3D WebGL core, whale, chibi or your own image.
-- **Look, voice and theme on your terms.** Restyle 87 theme tokens by saying one sentence (preview, then save), choose three voice slots and speaking speed, and keep everything in local storage.
-- **Local-first voice, visible work.** SenseVoice recognition runs on-device, dictation fixes homophones from recent conversation, and every spoken task becomes a node chain (heard → dispatched → tool calls → delivered) with a spoken announcement on completion.
+- **A companion that shows state.** The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed and error-shake feedback; switch to the original 3D WebGL core, whale or chibi, or upload your own single image or three-view sheet (front / side / back).
+- **Look and voice on your terms.** Scale the mascot 60–160%, customize button colour, radius and size, save up to 24 custom voice presets (plus three voice slots, speaking speed and pitch), and keep everything in local storage.
+- **Local-first voice, visible work.** SenseVoice recognition runs on-device, dictation fixes homophones from recent conversation, and every spoken task becomes a node chain (heard → dispatched → tool calls → delivered) with a spoken announcement on completion. Task results persist to `~/.dsh/voice-companion/memory.json`, come back by time or keyword, and the latest results feed the persona context.
 - **Absorbs two earlier plugins.** The dictation half of `dsh-realtime-voice` and the hotkey of `dsh-voice-control` now live here.
 
-*Requirements:* DSH ≥ 0.2.1-rc.4 with the experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for `/speak`; do not enable `voice-control` alongside it (both bind `Ctrl+Shift+Space`). Routes: under `/api/voice-companion`: `GET /health`, `/characters`, `/events`, `/tasks`, `/context`; `POST /turn`, `/turn/stream`, `/speak`, `/dispatch`, `/transcribe`, `/plan`, `/send`, `/theme/design`.
+*Requirements:* DSH ≥ 0.2.1-rc.4 with the experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for `/speak`; do not enable `voice-control` alongside it (both bind `Ctrl+Shift+Space`). Routes: under `/api/voice-companion`: `GET /health`, `/characters`, `/events`, `/tasks`, `/context`, `/memory`; `POST /turn`, `/turn/stream`, `/speak`, `/dispatch`, `/transcribe`, `/plan`, `/send`, `/memory`, `/memory/feedback`.
 
 ### [GitHub project manager](./plugins/github-manager)
 
@@ -162,11 +162,11 @@ A mind map on an infinite canvas inside the sidebar. Jot a thought and press Ent
 
 - **Tidy tree layouts.** `Tidy up` runs a d3-hierarchy tidy tree so siblings never overlap, growing right or down; any node can collapse its subtree.
 - **Themes.** Five presets (paper / midnight / forest / sunset / indigo) plus a custom palette of 13 colour slots; `Follow app` inherits the host's light and dark tokens, and all 14 colour pairs pass WCAG 4.5:1.
-- **Import and AI branch.** **From inspirations** imports entries from the Media desk plugin as roots; **AI branch** asks the host's default model for 3–6 concrete child ideas, failing loudly instead of inventing content when no model is configured.
+- **Import and AI branch.** **From inspirations** imports entries from the Media desk plugin as roots; **Local files** scans common folders (Documents, Desktop, Downloads, iCloud Drive) and imports JSON Canvas / FreeMind / OPML / plugin JSON files — re-importing the same path updates that map while keeping your title, theme and layout; **AI branch** asks the host's default model for 3–6 concrete child ideas, failing loudly instead of inventing content when no model is configured.
 - **Export.** Markdown outline, OPML (XMind / MindNode), FreeMind `.mm`, raw JSON and PNG. Markdown has exactly one implementation, shared by the UI export and the `mind_canvas_read` tool.
 - **Agent tools.** `mind_canvas_read` (outline + stats) and `mind_canvas_add` (branch a node by text match).
 
-*Requirements:* DSH ≥ 0.2.1-rc.4. Data lives in `~/.dsh/mind-canvas/state.json`; the host half has zero runtime dependencies.
+*Requirements:* DSH ≥ 0.2.1-rc.4. Data lives in `~/.dsh/mind-canvas/state.json`; the scanned-folder list is saved in `$DSH_HOME/mind-canvas/library.json`; the host half has zero runtime dependencies.
 
 ### [Context library](./plugins/context-lib)
 
@@ -256,7 +256,7 @@ Everything that can run locally does. This table is the complete list of excepti
 | Plugin | Leaves the machine |
 | --- | --- |
 | Realtime voice input | Nothing by default. Only `translate` mode sends that sentence's text to your translation provider. |
-| Voice companion | Speech recognition is local; the reply text goes to your TTS provider for `/speak`, and the theme designer sends one sentence to your model (`POST /theme/design`). |
+| Voice companion | Speech recognition and task memory are local; the reply text goes to your TTS provider for `/speak`. |
 | GitHub project manager | GitHub API calls only, made from the Host with your token. |
 | Session archive + PDCA alchemy | Nothing. All metrics are computed locally from session logs. |
 | dsh-360 | Reads local session logs; the plugins surface also fetches the configured plugin-market index URLs (no local scan data is sent). |
@@ -271,7 +271,7 @@ Original session files and scanned documents are never modified, moved or delete
 
 ## Compatibility
 
-- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4`. Thirteen accept `<0.5.0-0`; `sidebar-entries` accepts `>=0.4.0-alpha.1 <0.5.0-0` (its 0.1.0 line is for DSH 0.2.x / 0.3.x), while `voice-companion` still caps at `<0.3.0-0`. A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
+- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4` and accept `<0.5.0-0`; `sidebar-entries` accepts `>=0.4.0-alpha.1 <0.5.0-0` (its 0.1.0 line is for DSH 0.2.x / 0.3.x). A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
 - **Platform.** macOS is required for `context-lib` previews, `browser-takeover`'s Native Messaging host and `update-check`'s optional source builds; everything else is cross-platform.
 - **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively.

@@ -67,7 +67,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ### 环境要求一览
 
-- DSH **`>=0.2.1-rc.4`**——所有插件都要求至少这个版本。十三个插件接受 DSH `<0.5.0-0`（其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1 <0.5.0-0`）；`voice-companion` 仍限制在 `<0.3.0-0`（以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
+- DSH **`>=0.2.1-rc.4`**——所有插件都要求至少这个版本。十四个插件都接受 DSH `<0.5.0-0`（其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1 <0.5.0-0`，其余从 `>=0.2.1-rc.4` 起；以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
 - Node **22.15** 或更新版本——十四个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
 - macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`）、`browser-takeover` 的 Native Messaging 宿主，以及 `update-check` 的可选源码构建；其余功能跨平台。
 - 实验性的 **Voice input** bundle、一个麦克风，以及 Host 端的 TTS 服务，用于两个语音插件。
@@ -81,13 +81,13 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 插件 | 分类 | 作用 |
 | --- | --- | --- |
 | [实时语音输入](./plugins/realtime-voice) | 语音 | 连续的离线听写：说话，每句话整理后写进输入框。可选听写翻译。 |
-| [语音看板娘](./plugins/voice-companion) | 语音 | 流式连续通话 + 打断、输入框听写、全局热键派活、固定口令与双 Esc 叫停，配一个会随音量与任务状态变化的深海领航员形象。 |
+| [语音看板娘](./plugins/voice-companion) | 语音 | 流式连续通话 + 打断、输入框听写、全局热键派活、固定口令与双 Esc 叫停，配一个会随音量与任务状态变化的深海领航员形象（支持自定义单图或三视图）。 |
 | [语音控制](./plugins/voice-control) | 语音 | 按住一个键说话，话被送进「该去的那个 Session」，回复用语音播回。路由是一个 17 个单测覆盖的纯函数：没把握就问，不猜。 |
 | [GitHub 项目管理](./plugins/github-manager) | 开发者工具 | 侧栏 GitHub 面板加 `github_*` agent 工具：仓库、分支、issue、PR、评论。复用你已有的 `gh` 登录。 |
 | [接管浏览器](./plugins/browser-takeover) | 开发者工具 | 让 agent 直接操作你已登录的 Chrome：四个 `browser_*` 工具、后台无焦点、任务结束自动收尾，控制权胶囊只有你能解锁。 |
 | [归档会话与 PDCA 炼金](./plugins/archive-rsi) | 上下文工程 | 整理 DSH 会话历史（标签、笔记、搜索、回收站），并用 PDCA 循环从中挖出可度量的上下文修复。 |
 | [dsh-360](./plugins/dsh-360) | 上下文工程 | 一个面板三面体检：技能目录、一切被注入上下文的内容（`AGENTS.md`、子代理定义、agent 预设），以及已安装插件（只读）。 |
-| [脑图创意画布](./plugins/mind-canvas) | 创意 | 侧栏里的无限画布脑图：`Tab` 长出分支、一键整理成树、AI 扩写节点、导出 Markdown/OPML/FreeMind/JSON/PNG。 |
+| [脑图创意画布](./plugins/mind-canvas) | 创意 | 侧栏里的无限画布脑图：`Tab` 长出分支、一键整理成树、AI 扩写节点、导入本机脑图文件、导出 Markdown/OPML/FreeMind/JSON/PNG。 |
 | [上下文资源库](./plugins/context-lib) | 上下文工程 | 把本机已有的文档、代码、图片、会话日志索引成一个可检索的库，配九个 `context_lib_*` 工具。 |
 | [任务账本](./plugins/task-ledger) | 上下文工程 | 把目标、决策、证据从对话里搬到外置账本，任务跨会话、跨模型都能接着做。 |
 | [QQ 邮箱管家](./plugins/qqmail) | 效率 | 把未读邮件分成「要处理 / 订阅噪音 / 验证码」三类并给出每日摘要；归档与标已读必须显式确认，永不删信、永不发信。 |
@@ -116,12 +116,12 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 一个面板覆盖整套语音面：**流式通话**（模型边写、宿主边切句、首句 0.4–1.1 秒开口；一开口就同时停播、中止模型请求与在飞 TTS）、带上下文同音纠错的**输入框听写**、以及全局按住说话热键（`Ctrl+Shift+Space`）。
 
 - **不看屏幕也能用。** 「停 / 再说一遍 / 挂断」固定口令不调模型即时生效；1 秒内连按两次 Esc 叫停语音并取消运行中的语音派发任务。
-- **会看状态的桌面伙伴。** 默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，后台跑活、完成落地、报错各有反馈；也可切回自研 3D 科幻核心、胖鲸鱼、看板娘或上传自己的图片。
-- **外观、声音都能调。** 87 个样式 token 支持一句话 AI 换肤（先预览再保存），三槽音色 + 语速，设置全存本地。
-- **本机优先，任务看得见。** SenseVoice 在本机识别，听写按最近几轮对话纠正同音字；每次语音派活都画成「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。
+- **会看状态的桌面伙伴。** 默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，后台跑活、完成落地、报错各有反馈；也可切回自研 3D 科幻核心、胖鲸鱼、看板娘，或上传单图 / 三视图自定义形象（正面、侧面、背面切换）。
+- **外观、声音都能调。** 看板娘可按 60%–160% 比例缩放，按钮主色、圆角与尺寸可自定义；三槽音色 + 最多 24 套自定义音色（一键切换，可调语速与音高），设置全存本地。
+- **本机优先，任务看得见。** SenseVoice 在本机识别，听写按最近几轮对话纠正同音字；每次语音派活都画成「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报；任务结果持久化到 `~/.dsh/voice-companion/memory.json`，可按时间或关键词读回，并把最近结果带进人格上下文。
 - **吞并了两个旧插件。** `dsh-realtime-voice` 的听写半边与 `dsh-voice-control` 的热键，现在都在这里。
 
-*要求：* DSH ≥ 0.2.1-rc.4 且启用实验性的 **Voice input** bundle、一个麦克风，以及 Host 端供 `/speak` 使用的 TTS 服务；不要与 `voice-control` 同时启用（两者共用 `Ctrl+Shift+Space`）。路由：均在 `/api/voice-companion` 下：`GET /health`、`/characters`、`/events`、`/tasks`、`/context`；`POST /turn`、`/turn/stream`、`/speak`、`/dispatch`、`/transcribe`、`/plan`、`/send`、`/theme/design`。
+*要求：* DSH ≥ 0.2.1-rc.4 且启用实验性的 **Voice input** bundle、一个麦克风，以及 Host 端供 `/speak` 使用的 TTS 服务；不要与 `voice-control` 同时启用（两者共用 `Ctrl+Shift+Space`）。路由：均在 `/api/voice-companion` 下：`GET /health`、`/characters`、`/events`、`/tasks`、`/context`、`/memory`；`POST /turn`、`/turn/stream`、`/speak`、`/dispatch`、`/transcribe`、`/plan`、`/send`、`/memory`、`/memory/feedback`。
 
 ### [GitHub 项目管理](./plugins/github-manager)
 
@@ -162,11 +162,11 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 - **整洁的树状布局。** 「整理」用 d3-hierarchy 的 tidy tree，兄弟节点永不重叠，向右或向下生长；任意节点可折叠子树。
 - **主题。** 五套预设（paper / midnight / forest / sunset / indigo），外加 13 个色槽的自定义配色；「跟随应用」继承宿主的明暗令牌，14 组配色都过 WCAG 4.5:1。
-- **导入与 AI 分支。** 「从灵感导入」把 Media desk 插件的条目导入为根节点；「AI 分支」向宿主默认模型要 3–6 条具体子想法，没配模型时明确失败，而不是编内容。
+- **导入与 AI 分支。** 「从灵感导入」把 Media desk 插件的条目导入为根节点；「本地文件」扫描常见目录（文档 / 桌面 / 下载 / iCloud Drive）并导入 JSON Canvas / FreeMind / OPML / 插件 JSON，重复导入同一路径会更新原脑图并保留你改过的标题、主题和布局；「AI 分支」向宿主默认模型要 3–6 条具体子想法，没配模型时明确失败，而不是编内容。
 - **导出。** Markdown 大纲、OPML（XMind / MindNode）、FreeMind `.mm`、原始 JSON、PNG。Markdown 只有一份实现，UI 导出与 `mind_canvas_read` 工具共用。
 - **Agent 工具。** `mind_canvas_read`（大纲 + 统计）与 `mind_canvas_add`（按文本匹配给节点加分支）。
 
-*要求：* DSH ≥ 0.2.1-rc.4。数据在 `~/.dsh/mind-canvas/state.json`；Host 半边零运行时依赖。
+*要求：* DSH ≥ 0.2.1-rc.4。数据在 `~/.dsh/mind-canvas/state.json`，扫描目录列表在 `$DSH_HOME/mind-canvas/library.json`；Host 半边零运行时依赖。
 
 ### [上下文资源库](./plugins/context-lib)
 
@@ -256,7 +256,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 插件 | 离开本机的东西 |
 | --- | --- |
 | 实时语音输入 | 默认什么都不发。只有 `translate` 模式会把该句文本发往你的翻译服务。 |
-| 语音看板娘 | 语音识别本地完成；`/speak` 时把回复文本发往你的 TTS 服务，主题设计器会把一句话发给你的模型（`POST /theme/design`）。 |
+| 语音看板娘 | 语音识别与任务记忆本地完成；`/speak` 时把回复文本发往你的 TTS 服务。 |
 | GitHub 项目管理 | 只有 GitHub API 调用，由 Host 端带你的 token 发出。 |
 | 归档会话与 PDCA 炼金 | 无。所有指标都由会话日志在本地算出。 |
 | dsh-360 | 读取本地会话日志；插件面还会请求 profile 配置的插件市场索引 URL（不上传本机扫描内容）。 |
@@ -271,7 +271,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 兼容性
 
-- **DSH 版本。** 十四个插件都要求 DSH `>=0.2.1-rc.4`。十三个接受 `<0.5.0-0`；其中 `sidebar-entries` 接受 `>=0.4.0-alpha.1 <0.5.0-0`（0.1.0 线用于 DSH 0.2.x / 0.3.x），而 `voice-companion` 仍限制在 `<0.3.0-0`。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
+- **DSH 版本。** 十四个插件都要求 DSH `>=0.2.1-rc.4` 并接受 `<0.5.0-0`；其中 `sidebar-entries` 接受 `>=0.4.0-alpha.1 <0.5.0-0`（0.1.0 线用于 DSH 0.2.x / 0.3.x）。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
 - **Node。** 十四个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
 - **平台。** `context-lib` 的预览、`browser-takeover` 的 Native Messaging 宿主与 `update-check` 的可选源码构建需要 macOS；其余功能跨平台。
 - **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型。

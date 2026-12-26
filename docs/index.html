@@ -201,9 +201,9 @@
       <h2>Install</h2>
       <p class="note">Add this index URL in DSH under <b>Plugins → Discover</b>, then search for a plugin by its market title:</p>
       <pre><code>https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json</code></pre>
-      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.10.0):</p>
-      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#67e80dfc5c893b72509fbef2de00f67bed142aea&amp;path:/plugins/voice-companion"</code></pre>
-      <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. Thirteen plugins require DSH <code>&gt;=0.2.1-rc.4 &lt;0.5.0-0</code> (sidebar-entries starts at <code>&gt;=0.4.0-alpha.1 &lt;0.5.0-0</code>), while voice-companion still caps at <code>&lt;0.3.0-0</code> — the exact range each package declares in its <code>engines</code> field.</p>
+      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.11.0):</p>
+      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#1d51ac27354df07884e5246ec0c44c7239f4bea6&amp;path:/plugins/voice-companion"</code></pre>
+      <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. All fourteen plugins require DSH <code>&gt;=0.2.1-rc.4</code> and accept <code>&lt;0.5.0-0</code> (sidebar-entries starts at <code>&gt;=0.4.0-alpha.1 &lt;0.5.0-0</code>) — the exact range each package declares in its <code>engines</code> field.</p>
     </div>
   </div>
 
@@ -249,19 +249,20 @@
   <section id="voice-companion" class="plugin" aria-labelledby="voice-companion-h">
     <h2 id="voice-companion-h">Voice companion <span class="cn" lang="zh-CN">语音看板娘</span></h2>
     <p class="def">Voice companion puts streaming calls with barge-in, composer dictation, a hold-to-talk hotkey and a living DeepSeek Navigator avatar in one floating panel — and reads task progress back out loud.</p>
-    <p class="def-zh" lang="zh-CN">一个面板覆盖整套语音面：流式通话与打断、输入框听写、按住 Ctrl+Shift+Space 派活，配一个会随音量与任务状态变化的深海领航员形象。</p>
+    <p class="def-zh" lang="zh-CN">一个面板覆盖整套语音面：流式通话与打断、输入框听写、按住 Ctrl+Shift+Space 派活，配一个可自定义单图或三视图、会随音量与任务状态变化的深海领航员形象。</p>
     <ul>
       <li>Call mode streams: the model writes, the host splits sentences, and each sentence is synthesized as it arrives, so the next line is already in flight while the previous one plays; a spoken interruption aborts the model request and in-flight TTS. First sentence measured at 0.4–1.1 s.</li>
       <li>Instant voice commands — stop, repeat, hang up — bypass the model; double-Esc within one second stops speech and cancels running voice-dispatched tasks.</li>
       <li>Dictation corrects homophones from the last few conversation turns (何书雨 → 何书宇), replacing only when the sound matches and the word is more frequent in the conversation; SenseVoice recognition stays on-device.</li>
       <li>A global <code>Ctrl+Shift+Space</code> hold-to-talk hotkey works while the DSH window has focus; if the combination is rejected it tries modifier-added candidates and falls back to an on-panel button.</li>
-      <li>The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has mic-level listening/speaking halos plus working, done-landed and error-shake feedback; switch to the self-drawn 3D WebGL core, whale, chibi or your own image, restyle 87 theme tokens with one sentence, and pick three voice slots plus speaking speed.</li>
+      <li>The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has mic-level listening/speaking halos plus working, done-landed and error-shake feedback; switch to the self-drawn 3D WebGL core, whale or chibi, or upload a single image / three-view sheet (front / side / back); scale the mascot 60–160%, customize button colour, radius and size, and save up to 24 custom voice presets with speed and pitch.</li>
       <li>The panel drags anywhere, remembers its position, and folds into a pill when it is in the way.</li>
       <li>A task view draws one spoken task as a node chain — heard, dispatched, every tool call and reply, delivered — refreshing every 1.6 s and freezing into a snapshot when the task ends.</li>
+      <li>Task results persist to <code>~/.dsh/voice-companion/memory.json</code>, can be read back by time or keyword, and the latest results are fed into the persona context.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.10.0</code></span>
-      <span><b>Data</b> browser <code>localStorage</code> (<code>dsh.voice-companion.themes</code>, <code>.face</code>, <code>.pos</code>, <code>.hotkey</code>); task records live in Host memory and clear on restart</span>
+      <span><b>Version</b> <code>0.11.0</code></span>
+      <span><b>Data</b> browser <code>localStorage</code> (<code>dsh.voice-companion.voice</code>, <code>.face</code>, <code>.scale</code>, <code>.buttons</code>, <code>.pos</code>, <code>.collapsed</code>, <code>.hotkey</code>); task memory in <code>~/.dsh/voice-companion/memory.json</code>; the task list and node-chain snapshot live in Host memory and clear on restart</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/voice-companion">plugins/voice-companion</a></span>
     </p>
   </section>
@@ -346,19 +347,19 @@
 
   <section id="mind-canvas" class="plugin" aria-labelledby="mind-canvas-h">
     <h2 id="mind-canvas-h">Mind canvas <span class="cn" lang="zh-CN">脑图创意画布</span></h2>
-    <p class="def">Mind canvas is an infinite-canvas mind map that runs inside the DSH sidebar and exports to formats other outliners can open.</p>
-    <p class="def-zh" lang="zh-CN">侧边栏里的无限画布脑图：Tab 长出子节点、一键整理成不重叠的树、AI 发散、从自媒体工作台导入灵感，可导出 Markdown / OPML / FreeMind / JSON / PNG。</p>
+    <p class="def">Mind canvas is an infinite-canvas mind map that runs inside the DSH sidebar, imports local mind-map files and exports to formats other outliners can open.</p>
+    <p class="def-zh" lang="zh-CN">侧边栏里的无限画布脑图：Tab 长出子节点、一键整理成不重叠的树、AI 发散、从自媒体工作台导入灵感、扫描导入本机脑图文件，可导出 Markdown / OPML / FreeMind / JSON / PNG。</p>
     <ul>
       <li>Jot a thought and press Enter for the first node; <code>Tab</code> grows a child and drops straight into editing, <code>⌘Z</code> undoes, and deleting a node takes its whole subtree.</li>
       <li>Tidy up runs a d3-hierarchy tidy-tree layout so siblings never overlap, growing right or down, and any node can collapse its subtree.</li>
       <li>Five theme presets (paper, midnight, forest, sunset, indigo) plus a custom palette of 13 colour slots; Follow app inherits the host's light and dark tokens, and all 14 colour pairs pass WCAG 4.5:1.</li>
-      <li>From inspirations imports entries from the Media desk plugin as roots; AI branch asks the host's default model for 3–6 concrete child ideas and fails loudly instead of inventing content when no model is configured.</li>
+      <li>From inspirations imports entries from the Media desk plugin as roots; local files scans common folders (Documents, Desktop, Downloads, iCloud Drive) and imports JSON Canvas / FreeMind / OPML / plugin JSON — re-importing a path updates that map while keeping your title, theme and layout; AI branch asks the host's default model for 3–6 concrete child ideas and fails loudly instead of inventing content when no model is configured.</li>
       <li>Export to a Markdown outline, OPML (XMind / MindNode), FreeMind <code>.mm</code>, raw JSON or PNG.</li>
       <li>Agent tools <code>mind_canvas_read</code> (outline plus stats) and <code>mind_canvas_add</code> (branch a node by text match) let the model work on the same map.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.4.2</code></span>
-      <span><b>Data</b> <code>~/.dsh/mind-canvas/state.json</code></span>
+      <span><b>Version</b> <code>0.5.0</code></span>
+      <span><b>Data</b> <code>~/.dsh/mind-canvas/state.json</code>, <code>$DSH_HOME/mind-canvas/library.json</code></span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/mind-canvas">plugins/mind-canvas</a></span>
     </p>
   </section>
@@ -515,7 +516,7 @@
     </div>
     <div class="qa">
       <h3>Do the plugins send my data anywhere?</h3>
-      <p>Almost never. Recognition, session analysis, scoring, indexing and the ledger all run locally. The exceptions are: the sentence text in realtime-voice translation mode; reply text sent to your TTS provider; model calls for novel-forge, the mind-canvas AI branch and the voice-companion theme designer (one sentence goes out, a sanitized theme patch comes back); GitHub API calls made with your token; and the update-check version request to the desktop app's own update feed. When you build a desktop release from source with update-check, it downloads the selected GitHub release and dependencies, and any GITHUB_TOKEN or GH_TOKEN you set is sent only in GitHub API request headers.</p>
+      <p>Almost never. Recognition, session analysis, scoring, indexing and the ledger all run locally. The exceptions are: the sentence text in realtime-voice translation mode; reply text sent to your TTS provider; model calls for novel-forge and the mind-canvas AI branch; GitHub API calls made with your token; and the update-check version request to the desktop app's own update feed. When you build a desktop release from source with update-check, it downloads the selected GitHub release and dependencies, and any GITHUB_TOKEN or GH_TOKEN you set is sent only in GitHub API request headers.</p>
     </div>
     <div class="qa">
       <h3>Do I need an API key?</h3>
@@ -527,7 +528,7 @@
     </div>
     <div class="qa">
       <h3>Where is plugin data stored?</h3>
-      <p>Under <code>~/.dsh/&lt;plugin&gt;/</code> for the plugins that keep a directory; the voice plugins keep settings in browser localStorage. Nothing is written into the DSH app bundle, except that update-check can replace the app bundle only after you explicitly schedule an install and fully quit the app. Original session files are never modified, moved or deleted.</p>
+      <p>Under <code>~/.dsh/&lt;plugin&gt;/</code> for the plugins that keep a directory; the voice plugins keep settings in browser localStorage, and voice-companion also keeps task memory in <code>~/.dsh/voice-companion/memory.json</code>. Nothing is written into the DSH app bundle, except that update-check can replace the app bundle only after you explicitly schedule an install and fully quit the app. Original session files are never modified, moved or deleted.</p>
     </div>
     <div class="qa">
       <h3>Which plugins need Node 22.15 or newer?</h3>
@@ -539,7 +540,7 @@
     </div>
     <div class="qa">
       <h3>Does it work offline?</h3>
-      <p>Yes for everything that stays on the machine: speech recognition (SenseVoice ONNX int8), sentence cleanup, session analysis, scoring, indexing and the task ledger. Features that call a model or a TTS provider — novel-forge, the mind-canvas AI branch, theme design, translation and speech output — need network access and a configured provider. Building a desktop release from source with update-check also needs GitHub and package-registry network access, plus a configured Node/pnpm toolchain.</p>
+      <p>Yes for everything that stays on the machine: speech recognition (SenseVoice ONNX int8), sentence cleanup, session analysis, scoring, indexing and the task ledger. Features that call a model or a TTS provider — novel-forge, the mind-canvas AI branch, translation and speech output — need network access and a configured provider. Building a desktop release from source with update-check also needs GitHub and package-registry network access, plus a configured Node/pnpm toolchain.</p>
     </div>
     <div class="qa">
       <h3>Is it free?</h3>
@@ -602,7 +603,7 @@
   "inLanguage": ["en", "zh-CN"],
   "dateModified": "2026-12-26",
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"},
-  "softwareRequirements": "DSH >=0.2.1-rc.4 (thirteen plugins <0.5.0-0, sidebar-entries >=0.4.0-alpha.1; voice-companion <0.3.0-0); Node >=22.15",
+  "softwareRequirements": "DSH >=0.2.1-rc.4 (all fourteen plugins <0.5.0-0; sidebar-entries >=0.4.0-alpha.1, others >=0.2.1-rc.4); Node >=22.15",
   "keywords": "DeepSeek Harness, dsh, dsh plugins, DSH plugin market, agent harness plugins, voice input, task ledger, context engineering"
 }
 </script>
@@ -643,13 +644,13 @@
     {"@type": "Question", "name": "What is dsh-plugins?", "acceptedAnswer": {"@type": "Answer", "text": "A repository of fourteen DSH plugins plus a self-hosted format-1 plugin market index (index.json). Adding the index URL in DSH Discover makes all fourteen installable from one place."}},
     {"@type": "Question", "name": "Are these official DeepSeek plugins?", "acceptedAnswer": {"@type": "Answer", "text": "No. dsh-plugins is an independent community project maintained by Feahter. It targets the public DSH plugin API and is not published or endorsed by DeepSeek."}},
     {"@type": "Question", "name": "How do I install a plugin?", "acceptedAnswer": {"@type": "Answer", "text": "Open Plugins → Discover in DSH, add https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json, then search for the market title. Command-line installs use dsh plugin install with the commit recorded in index.json for that version."}},
-    {"@type": "Question", "name": "Do the plugins send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "Almost never. Recognition, session analysis, scoring, indexing and the ledger all run locally. The exceptions are: the sentence text in realtime-voice translation mode; reply text sent to your TTS provider; model calls for novel-forge, the mind-canvas AI branch and the voice-companion theme designer (one sentence goes out, a sanitized theme patch comes back); GitHub API calls made with your token; and the update-check version request to the desktop app's own update feed. When you build a desktop release from source with update-check, it downloads the selected GitHub release and dependencies, and any GITHUB_TOKEN or GH_TOKEN you set is sent only in GitHub API request headers."}},
+    {"@type": "Question", "name": "Do the plugins send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "Almost never. Recognition, session analysis, scoring, indexing and the ledger all run locally. The exceptions are: the sentence text in realtime-voice translation mode; reply text sent to your TTS provider; model calls for novel-forge and the mind-canvas AI branch; GitHub API calls made with your token; and the update-check version request to the desktop app's own update feed. When you build a desktop release from source with update-check, it downloads the selected GitHub release and dependencies, and any GITHUB_TOKEN or GH_TOKEN you set is sent only in GitHub API request headers."}},
     {"@type": "Question", "name": "Do I need an API key?", "acceptedAnswer": {"@type": "Answer", "text": "Only for the features that call a model: novel-forge, the mind-canvas AI branch, realtime-voice translation and voice-companion speech output. Everything else runs without one."}},
     {"@type": "Question", "name": "Which plugin should I install first?", "acceptedAnswer": {"@type": "Answer", "text": "If you want to stop typing, start with Realtime voice input. If you want the agent's state to survive sessions, start with Task ledger."}},
-    {"@type": "Question", "name": "Where is plugin data stored?", "acceptedAnswer": {"@type": "Answer", "text": "Under ~/.dsh/<plugin>/ for the plugins that keep a directory; the voice plugins keep settings in browser localStorage. Nothing is written into the DSH app bundle, except that update-check can replace the app bundle only after you explicitly schedule an install and fully quit the app. Original session files are never modified, moved or deleted."}},
+    {"@type": "Question", "name": "Where is plugin data stored?", "acceptedAnswer": {"@type": "Answer", "text": "Under ~/.dsh/<plugin>/ for the plugins that keep a directory; the voice plugins keep settings in browser localStorage, and voice-companion also keeps task memory in ~/.dsh/voice-companion/memory.json. Nothing is written into the DSH app bundle, except that update-check can replace the app bundle only after you explicitly schedule an install and fully quit the app. Original session files are never modified, moved or deleted."}},
     {"@type": "Question", "name": "Which plugins need Node 22.15 or newer?", "acceptedAnswer": {"@type": "Answer", "text": "All fourteen packages declare node >=22.15 in their engines field, so that is the supported runtime for every plugin; archive-rsi and dsh-360 need it because they decode concatenated-zstd session logs through node:zlib. macOS is required for the context-lib document previews, browser-takeover's Native Messaging host and update-check's optional source builds."}},
     {"@type": "Question", "name": "Can I run two voice plugins at the same time?", "acceptedAnswer": {"@type": "Answer", "text": "No. voice-companion and voice-control both bind Ctrl+Shift+Space, so enable one of the two. The dictation half of realtime-voice and the hotkey of voice-control already live inside voice-companion."}},
-    {"@type": "Question", "name": "Does it work offline?", "acceptedAnswer": {"@type": "Answer", "text": "Yes for everything that stays on the machine: speech recognition (SenseVoice ONNX int8), sentence cleanup, session analysis, scoring, indexing and the task ledger. Features that call a model or a TTS provider — novel-forge, the mind-canvas AI branch, theme design, translation and speech output — need network access and a configured provider. Building a desktop release from source with update-check also needs GitHub and package-registry network access, plus a configured Node/pnpm toolchain."}},
+    {"@type": "Question", "name": "Does it work offline?", "acceptedAnswer": {"@type": "Answer", "text": "Yes for everything that stays on the machine: speech recognition (SenseVoice ONNX int8), sentence cleanup, session analysis, scoring, indexing and the task ledger. Features that call a model or a TTS provider — novel-forge, the mind-canvas AI branch, translation and speech output — need network access and a configured provider. Building a desktop release from source with update-check also needs GitHub and package-registry network access, plus a configured Node/pnpm toolchain."}},
     {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. All fourteen plugins and the market index are MIT licensed, so there is no price, no account and no telemetry. Model calls made by a plugin are billed by whichever provider you configured in DSH, not by this repository."}},
     {"@type": "Question", "name": "Which platforms does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Wherever DSH runs: the plugins are Node packages plus Web-client panels, with no native build step of their own. macOS is required for the context-lib document previews, browser-takeover's Native Messaging host and update-check's optional source builds; everything else makes no platform-specific call."}}
   ]

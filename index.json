@@ -193,8 +193,8 @@
         "zh": "语音看板娘"
       },
       "description": {
-        "zh": "一个面板包办整套语音交互：面板连续通话、输入框听写、全局热键派活，后台干完还会主动念给你听。真·流式对话：模型边写、宿主边切句、客户端边合成边播，首句实测 0.4–1.1 秒到达；你一开口就同时停播并中止模型请求与在飞 TTS。固定口令「停 / 再说一遍 / 挂断」不调模型即时生效，1 秒内连按两次 Esc 可叫停语音并取消运行中的语音派发任务。默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，任务运行、完成落地、报错都有独立反馈；也可切回 3D 科幻核心、胖鲸鱼、看板娘或上传自己的图片，支持一句话 AI 换肤（87 个样式 token）与三槽音色 + 语速。听写优先本机 SenseVoice（音频不出机器），按最近几轮对话纠正同音人名与产品名；只有回复文本会发给 TTS。语音派出的任务在任务画布展开为「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。已合并旧版 realtime-voice 听写与 voice-control 热键；需要 DSH ≥0.2.1-rc.4、实验性 Voice input bundle、麦克风与 Host 端 TTS，且不要与 voice-control 同时启用（共用 Ctrl+Shift+Space）。",
-        "en": "One floating panel for your whole voice surface: continuous call mode, composer dictation, and a global hold-to-talk hotkey that hands spoken work to DSH — then reads the result back when it is done. Calls are truly streaming: the model writes, the host splits sentences, and TTS starts on the first one (0.4–1.1 s measured); start talking and playback, the model request, and in-flight TTS stop at once. Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks. The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed, and error-shake feedback; switch to the 3D sci-fi core, whale, chibi, or your own image, restyle 87 theme tokens with one sentence, and choose three voice slots plus speaking speed. Audio is local-first: SenseVoice transcription stays on the device and dictation fixes homophones from recent conversation, so only reply text goes to TTS. Spoken tasks stay visible as a node chain — heard, dispatched, tool calls, delivered — with a spoken announcement on completion. Absorbs realtime-voice dictation and the voice-control hotkey. Needs DSH ≥0.2.1-rc.4 with the experimental Voice input bundle, a microphone, and a TTS provider on the Host; do not enable voice-control alongside it (both bind Ctrl+Shift+Space)."
+        "zh": "一个面板包办整套语音交互：面板连续通话、输入框听写、全局热键派活，后台干完还会主动念给你听。真·流式对话：模型边写、宿主边切句、客户端边合成边播，首句实测 0.4–1.1 秒到达；你一开口就同时停播并中止模型请求与在飞 TTS。固定口令「停 / 再说一遍 / 挂断」不调模型即时生效，1 秒内连按两次 Esc 可叫停语音并取消运行中的语音派发任务。默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，任务运行、完成落地、报错都有独立反馈；也可切回 3D 科幻核心、胖鲸鱼、看板娘，或上传单图 / 三视图自定义形象（支持正面、侧面、背面切换）；看板娘可按比例缩放，按钮主色、圆角与尺寸可自定义；三槽音色与多套自定义音色（最多 24 套，一键切换，可调语速与音高）。听写优先本机 SenseVoice（音频不出机器），按最近几轮对话纠正同音人名与产品名；只有回复文本会发给 TTS。语音派出的任务在任务画布展开为「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。已合并旧版 realtime-voice 听写与 voice-control 热键；需要 DSH ≥0.2.1-rc.4、实验性 Voice input bundle、麦克风与 Host 端 TTS，且不要与 voice-control 同时启用（共用 Ctrl+Shift+Space）。",
+        "en": "One floating panel for your whole voice surface: continuous call mode, composer dictation, and a global hold-to-talk hotkey that hands spoken work to DSH — then reads the result back when it is done. Calls are truly streaming: the model writes, the host splits sentences, and TTS starts on the first one (0.4–1.1 s measured); start talking and playback, the model request, and in-flight TTS stop at once. Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks. The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed, and error-shake feedback; switch to the 3D sci-fi core, whale, chibi, your own image, or a three-view sheet (front/side/back); scale the mascot proportionally and customize button color, radius and size; save up to 24 custom voice presets with one-click switching, and tune three voice slots, speaking speed and pitch. Audio is local-first: SenseVoice transcription stays on the device and dictation fixes homophones from recent conversation, so only reply text goes to TTS. Spoken tasks stay visible as a node chain — heard, dispatched, tool calls, delivered — with a spoken announcement on completion. Absorbs realtime-voice dictation and the voice-control hotkey. Needs DSH ≥0.2.1-rc.4 with the experimental Voice input bundle, a microphone, and a TTS provider on the Host; do not enable voice-control alongside it (both bind Ctrl+Shift+Space)."
       },
       "icon": "plugins/voice-companion/icon.svg",
       "author": "Feahter",
@@ -223,10 +223,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1797776219
+          "updated": 1798299872
         }
       },
       "versions": [
+        {
+          "version": "0.11.0",
+          "publishTimestamp": 1798299872,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "1d51ac27354df07884e5246ec0c44c7239f4bea6",
+            "path": "plugins/voice-companion"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.10.0",
           "publishTimestamp": 1797776219,
@@ -877,8 +891,8 @@
         "zh": "脑图创意画布"
       },
       "description": {
-        "en": "A mind map on an infinite canvas: press Tab to grow a branch, tidy the tree with d3-hierarchy, import inspirations, or let the assistant branch a node with AI. Speak into any field with the built-in microphone button when realtime-voice is installed. Export to Markdown / OPML / FreeMind / JSON / PNG.",
-        "zh": "无限画布上的选题脑图：Tab 往右长、一键整理成树、从自媒体工作台导入灵感、让助手 AI 发散节点；装了 realtime-voice 后空态输入框和节点卡片都能直接说话。5 套主题 + 自定义配色，可导出 Markdown / OPML / FreeMind / JSON / PNG。"
+        "en": "A mind map on an infinite canvas: press Tab to grow a branch, tidy the tree with d3-hierarchy, import inspirations, or let the assistant branch a node with AI. Scan and import existing mind-map files (JSON Canvas, FreeMind, OPML, plugin JSON) from local folders; re-importing a file updates the same map. Export to Markdown / OPML / FreeMind / JSON / PNG.",
+        "zh": "无限画布上的选题脑图：Tab 往右长、一键整理成树、从自媒体工作台导入灵感、让助手 AI 发散节点；可扫描并导入本机已有的脑图文件（JSON Canvas / FreeMind / OPML / 插件 JSON），重复导入会更新同一张脑图。5 套主题 + 自定义配色，可导出 Markdown / OPML / FreeMind / JSON / PNG。"
       },
       "icon": "plugins/mind-canvas/icon.svg",
       "author": "Feahter",
@@ -903,10 +917,24 @@
           "dictation"
         ],
         "sortKeys": {
-          "updated": 1798238051
+          "updated": 1798299872
         }
       },
       "versions": [
+        {
+          "version": "0.5.0",
+          "publishTimestamp": 1798299872,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "9b76d17b2ea9eac2c8cbb693b9cc8712a776cb53",
+            "path": "plugins/mind-canvas"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.4.2",
           "publishTimestamp": 1798238051,
