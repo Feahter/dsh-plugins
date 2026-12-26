@@ -6,8 +6,7 @@
 // `voice-profile.js` is the one real ESM import: it is also loaded by node tests, so
 // the build script must inline it as well.
 
-import { clampSpeed, normalizeProfile, readVoiceProfile, writeVoiceProfile } from './voice-profile.js';
-import { getActiveId, listThemes, resolveTheme, saveTheme, setActiveId } from './theme-store.js';
+import { activateVoicePreset, clampPitch, clampSpeed, listVoicePresets, normalizeProfile, readVoiceProfile, writeVoiceProfile } from './voice-profile.js';
 import { createContextCorrector, describeChanges } from './context.js';
 
 export function buildTurnTiming(timeline = {}) {
@@ -31,7 +30,6 @@ const CHARACTER_KEY = 'dsh.voice-companion.character';
 // scope, so this module keeps its own alias instead of redeclaring FACE_KEY.
 const FACE_STORE_KEY = 'dsh.voice-companion.face';
 const MODE_KEY = 'dsh.voice-companion.mode';
-const THEME_ACTIVE_KEY = 'dsh.voice-companion.theme.active';
 const MIC_INTRO_KEY = 'dsh.voice-companion.mic-intro';
 // Conversation-aware correction switch. On by default: it only ever rewrites a
 // word to one the recent turns spell correctly.
@@ -59,13 +57,6 @@ function storeValue(key, value) {
   } catch (_error) {
     /* private mode: the choice just does not survive a reload */
   }
-}
-
-function storedTheme() {
-  try {
-    const parsed = JSON.parse(storedValue(THEME_ACTIVE_KEY) || 'null');
-    return parsed && typeof parsed === 'object' ? parsed : null;
-  } catch (_error) { return null; }
 }
 
 // 刷新后若只存了 'custom' 而图被清掉（换设备、清缓存），回落到内置形象。
@@ -114,18 +105,6 @@ function voiceError(kind, message) {
   const error = new Error(message);
   error.kind = kind;
   return error;
-}
-
-// 路由把失败压成 { ok:false, code }，这里翻成人话：429 太频繁、503 没 key、
-// 502 模型没给出可用 patch，其余（含断网）统一按网络问题提示。
-function themeDesignMessage(error) {
-  const kind = (error && error.kind) || '';
-  if (kind === 'rate-limited') return '太频繁了，稍后再试';
-  if (kind === 'service-missing') return '没有配置 API key';
-  if (kind === 'upstream' || kind === 'model-empty-patch') return '模型这次没给出可用样式';
-  if (kind === 'invalid') return '这句话没听懂，换个说法';
-  if (kind === 'timeout') return '等太久了，稍后再试';
-  return '网络不通';
 }
 
 async function requestJson(path, options, timeoutMs) {
@@ -334,7 +313,12 @@ function apply(ctx) {
     if (runtime.fillers.length) {
       const filler = runtime.fillers[runtime.fillerIndex % runtime.fillers.length];
       runtime.fillerIndex += 1;
-      runtime.engine.pushStreamItem({ kind: 'clip', payload: filler });
+      runtime.engine.pushStreamItem({
+        kind: 'clip',
+        payload: filler,
+        rate: runtime.voiceProfile.speed,
+        pitch: runtime.voiceProfile.pitch,
+      });
     }
     runtime.history.push({ role: 'user', content: utterance });
     if (runtime.history.length > 24) runtime.history.splice(0, runtime.history.length - 24);
@@ -384,6 +368,7 @@ function apply(ctx) {
           text: payload.text,
           voiceId: payload.voiceId,
           rate: runtime.voiceProfile.speed,
+          pitch: runtime.voiceProfile.pitch,
         });
         return;
       }
@@ -492,7 +477,11 @@ function apply(ctx) {
       if (!stalled && (turn.signal.aborted || call.signal.aborted || runtime.call !== call)) return;
       log('turn:error', stalled ? 'turn stalled' : error && error.message);
       runtime.avatar && runtime.avatar.setState('error');
-      await runtime.engine.speak(['抱歉，我这边出了点问题。']);
+      await runtime.engine.speak([{
+        text: '抱歉，我这边出了点问题。',
+        rate: runtime.voiceProfile.speed,
+        pitch: runtime.voiceProfile.pitch,
+      }]);
     } finally {
       log('turn:timing', { ...buildTurnTiming({ ...timing, ok: sawDone && !turnFailed }) });
       if (idleTimer !== null) clearTimeout(idleTimer);
@@ -533,7 +522,12 @@ function apply(ctx) {
         runtime.avatar && runtime.avatar.setSubtitle(event.text, { role: 'assistant' });
         runtime.engine.interrupt();
         runtime.lastReply = { text: event.text, items: [{ text: event.text, voiceId: event.voiceId }] };
-        await runtime.engine.speak([{ text: event.text, voiceId: event.voiceId }]);
+        await runtime.engine.speak([{
+          text: event.text,
+          voiceId: event.voiceId,
+          rate: runtime.voiceProfile.speed,
+          pitch: runtime.voiceProfile.pitch,
+        }]);
       }
     } catch (error) {
       log('events:error', error && error.message);
@@ -588,7 +582,11 @@ function apply(ctx) {
     // Dictation reads the conversation once per start; call mode does not need it.
     if (runtime.mode === 'dictation') void refreshContext({ force: true });
     try {
-      await runtime.engine.speak(['喂，我在。']);
+      await runtime.engine.speak([{
+        text: '喂，我在。',
+        rate: runtime.voiceProfile.speed,
+        pitch: runtime.voiceProfile.pitch,
+      }]);
     } catch (_error) {
       /* silence is fine */
     }
@@ -633,7 +631,11 @@ function apply(ctx) {
       if (!runtime.lastReply) {
         runtime.avatar && runtime.avatar.setSubtitle('你还没让我说什么呢。', { role: 'assistant' });
         if (runtime.engine) {
-          void runtime.engine.speak([{ text: '你还没让我说什么呢。', rate: runtime.voiceProfile.speed }]);
+          void runtime.engine.speak([{
+            text: '你还没让我说什么呢。',
+            rate: runtime.voiceProfile.speed,
+            pitch: runtime.voiceProfile.pitch,
+          }]);
         }
         return true;
       }
@@ -644,8 +646,13 @@ function apply(ctx) {
             text: item.text,
             voiceId: item.voiceId,
             rate: runtime.voiceProfile.speed,
+            pitch: runtime.voiceProfile.pitch,
           }))
-          : [{ text: runtime.lastReply.text, rate: runtime.voiceProfile.speed }];
+          : [{
+            text: runtime.lastReply.text,
+            rate: runtime.voiceProfile.speed,
+            pitch: runtime.voiceProfile.pitch,
+          }];
         void runtime.engine.speak(items);
       }
       return true;
@@ -719,31 +726,41 @@ function apply(ctx) {
 
   /**
    * Persist one voice profile and drop the pre-warmed fillers so the next line
-   * already uses the new voice. The settings panel calls this; it touches no
-   * call state, only the profile.
-   * @param {{ map?: Record<string, string>, speed?: number }} profile
+   * already uses the new voice. The settings panel calls this on save, preset
+   * switch, rename and delete; it touches no call state, only the profile.
+   * @param {{ activeId?: string, map?: Record<string, string>, speed?: number, pitch?: number, presets?: Array<object> }} profile
    */
   function setVoiceProfile(profile) {
     runtime.voiceProfile = writeVoiceProfile(normalizeProfile(profile));
     runtime.fillers = [];
     runtime.fillerIndex = 0;
-    log('voice', { map: runtime.voiceProfile.map, speed: runtime.voiceProfile.speed });
+    log('voice', {
+      activeId: runtime.voiceProfile.activeId,
+      map: runtime.voiceProfile.map,
+      speed: runtime.voiceProfile.speed,
+      pitch: runtime.voiceProfile.pitch,
+      presets: runtime.voiceProfile.presets.length,
+    });
     return runtime.voiceProfile;
   }
 
   /**
    * Audition one voice without starting or stopping a call: a fixed line at the
-   * current speed, no history and no polling.
-   * @param {unknown} voiceId
+   * supplied (or current) speed/pitch, no history and no polling.
+   * @param {unknown} value voiceId string or { voiceId?, rate?, pitch? }
    */
-  function previewVoice(voiceId) {
+  function previewVoice(value) {
     if (!runtime.engine) return;
-    const id = typeof voiceId === 'string' && voiceId.trim() !== '' ? voiceId.trim() : undefined;
+    const options = value && typeof value === 'object' ? value : { voiceId: value };
+    const id = typeof options.voiceId === 'string' && options.voiceId.trim() !== '' ? options.voiceId.trim() : undefined;
+    const rate = options.rate !== undefined ? clampSpeed(options.rate) : clampSpeed(runtime.voiceProfile.speed);
+    const pitch = options.pitch !== undefined ? clampPitch(options.pitch) : clampPitch(runtime.voiceProfile.pitch);
     void runtime.engine.speak([
       {
         text: '你好呀，现在的声音就是这样。',
         voiceId: id,
-        rate: clampSpeed(runtime.voiceProfile.speed),
+        rate,
+        pitch,
       },
     ]);
   }
@@ -762,30 +779,6 @@ function apply(ctx) {
     if (runtime.avatar) runtime.avatar.setMode(runtime.mode);
     log('mode', { mode: runtime.mode });
     return runtime.mode;
-  }
-
-  async function designTheme(request) {
-    if (!runtime.avatar || typeof runtime.avatar.themeDesign !== 'function') return;
-    // 单飞：一次只放一个请求出去，避免连点「生成」烧两份 token。
-    if (runtime.themeDesigning) return;
-    runtime.themeDesigning = true;
-    try {
-      const body = await requestJson('/theme/design', {
-        method: 'POST',
-        // base 一定要带：模型只回增量，没有基准的话「边框再亮一点」会退回默认色。
-        body: {
-          utterance: request && request.utterance,
-          base: (request && request.base) || resolveTheme(getActiveId()),
-        },
-      }, 20000);
-      runtime.avatar.themeDesign({ ok: true, theme: body.theme, message: body.message });
-      log('theme:design', { changed: Array.isArray(body.changed) ? body.changed.length : 0 });
-    } catch (error) {
-      runtime.avatar.themeDesign({ ok: false, message: themeDesignMessage(error) });
-      log('theme:design:error', { kind: error && error.kind });
-    } finally {
-      runtime.themeDesigning = false;
-    }
   }
 
   // 任务视图：懒加载一个全屏画布，首次点入口时创建；轮询由它自己管。
@@ -848,12 +841,9 @@ function apply(ctx) {
         if (name === 'context-correction') setContextCorrection(value);
         if (name === 'face') log('face', value);
         if (name === 'voice') setVoiceProfile(value && typeof value === 'object' && value.profile ? value.profile : value);
-        if (name === 'preview') previewVoice(value && typeof value === 'object' ? value.voiceId : value);
-        if (name === 'theme') {
-          if (value && value.theme) runtime.theme = value.theme;
-          log('theme', { id: value && value.id });
-        }
-        if (name === 'theme-design') void designTheme(value);
+        if (name === 'preview') previewVoice(value);
+        if (name === 'scale') log('scale', { value });
+        if (name === 'button-style') log('button-style', value);
         if (name === 'tasks') openTaskView();
       },
     });
@@ -876,20 +866,6 @@ function apply(ctx) {
         }
       })
       .catch(() => {});
-
-    // 0.3 只把快照写进 theme.active；主题库还是空的时候把它收编成一条自定义主题，
-    // 升级后用户原来的配色不会因为「库里没有」被重置成默认。
-    const legacyTheme = storedTheme();
-    if (legacyTheme && legacyTheme.name && legacyTheme.tokens && listThemes().length <= 1) {
-      const adopted = saveTheme({ name: legacyTheme.name, tokens: legacyTheme.tokens, css: legacyTheme.css });
-      if (adopted.ok) setActiveId(adopted.id);
-    }
-    const savedTheme = resolveTheme(getActiveId());
-    // avatar.setTheme 返回 { theme, css, dropped }，runtime.theme 要的是里面那套 token。
-    const painted = runtime.avatar && typeof runtime.avatar.setTheme === 'function'
-      ? runtime.avatar.setTheme(savedTheme)
-      : applyTheme(document, savedTheme);
-    runtime.theme = painted && painted.theme ? painted.theme : savedTheme;
 
     runtime.engine = createAudioEngine({
       onState: (state) => {
@@ -1025,7 +1001,7 @@ function apply(ctx) {
     // Prefer the shipped local speech Remote (no audio leaves the machine); the host
     // /transcribe route stays as the fallback when the bundle is disabled.
     runtime.disposers.push(
-      ctx.inject(['remote.speech'], (scope) => {
+      ctx.inject(['remote:speech'], (scope) => {
         try {
           const service = scope.remote.speech;
           if (service && typeof service.transcribe === 'function') {
@@ -1058,6 +1034,8 @@ function apply(ctx) {
       panic: () => panicStop(),
       voice: () => runtime.voiceProfile,
       setVoice: (profile) => setVoiceProfile(profile),
+      voices: () => listVoicePresets(runtime.voiceProfile),
+      useVoice: (id) => setVoiceProfile(activateVoicePreset(runtime.voiceProfile, id)),
       session: (id) => {
         if (id !== undefined) runtime.sessionId = id;
         return runtime.sessionId;
@@ -1100,7 +1078,7 @@ function apply(ctx) {
 // No `inject` here on purpose: `webServer` is a Host service, and the renderer's
 // web boot fails when a client entry waits on a service that never exists
 // ("pending (waiting for service: webServer)"). This half talks to the Host
-// through same-origin /api routes and pulls `remote.speech` opportunistically.
+// through same-origin /api routes and pulls `remote:speech` opportunistically.
 const voiceCompanion = {
   apply(ctx) {
     const disposer = apply(ctx);

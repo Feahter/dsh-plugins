@@ -7,7 +7,8 @@
 // surface avatar.js is allowed to touch.
 
 import assert from 'node:assert/strict';
-import { CUSTOM_CHARACTER_ID, mouthPathFor, renderCharacter, resolveCharacter } from '../src/client/characters.js';
+import { CUSTOM_CHARACTER_ID, VOICE_OPTIONS, mouthPathFor, renderCharacter, resolveCharacter } from '../src/client/characters.js';
+import { BUTTON_COLOR_PRESETS } from '../src/client/appearance.js';
 
 // ------------------------------------------------------------------ DOM fakes
 
@@ -211,7 +212,7 @@ check('createAvatar mounts one root panel under mount', () => {
   assert.ok(findByClass(root, 'vc-panel'), 'panel missing');
   assert.ok(findByClass(root, 'vc-bubble'), 'bubble missing');
   assert.ok(findByClass(root, 'vc-partial'), 'partial line missing');
-  assert.ok(findById(root, 'mouth'), 'mouth path missing');
+  assert.ok(findByClass(root, 'vc-fish-img'), 'avatar image missing');
 });
 
 check('setState writes data-state for all five states', () => {
@@ -255,38 +256,12 @@ check('setPartial writes the live transcription line and toggles visibility', ()
   assert.equal(partial.getAttribute('data-visible'), null);
 });
 
-check('setLevel rewrites the mouth path only while speaking', () => {
-  const mouth = findById(root, 'mouth');
-  avatar.setState('idle');
-  const idlePath = mouth.getAttribute('d');
-  avatar.setLevel(1);
-  assert.equal(mouth.getAttribute('d'), idlePath, 'idle must ignore setLevel');
-
-  avatar.setState('speaking');
-  const closed = mouth.getAttribute('d');
-  avatar.setLevel(0.9);
-  const open = mouth.getAttribute('d');
-  assert.notEqual(open, closed, 'speaking must open the mouth');
-  assert.equal(open, __test.mouthPathFor(0.9), 'level 0.9 must use the interpolated mouth path');
-
-  avatar.setLevel(0.15);
-  assert.notEqual(mouth.getAttribute('d'), open, 'level must change the mouth shape');
-
-  avatar.setLevel(Number.NaN);
-  assert.equal(mouth.getAttribute('d'), closed, 'invalid level collapses the mouth');
-
-  avatar.setState('idle');
-  assert.equal(mouth.getAttribute('d'), closed, 'leaving speaking closes the mouth');
-});
-
-check('setLevel drives the listening halo without touching the mouth', () => {
-  const mouth = findById(root, 'mouth');
+check('setLevel drives the stage level without a built-in mouth', () => {
+  assert.equal(findById(root, 'mouth'), null, 'image avatars have no mouth path');
   avatar.setState('listening');
-  const before = mouth.getAttribute('d');
   avatar.setLevel(0.42);
   assert.equal(root.getAttribute('data-level'), '0.42');
   assert.equal(root.style.getPropertyValue('--vc-level'), '0.42');
-  assert.equal(mouth.getAttribute('d'), before, 'listening must leave the mouth alone');
   avatar.setLevel(Number.NaN);
   assert.equal(root.getAttribute('data-level'), '0');
   assert.equal(root.style.getPropertyValue('--vc-level'), '0');
@@ -420,7 +395,7 @@ check('dispose is idempotent and later calls are no-ops', () => {
   assert.equal(__test.pendingTimers(), 0);
 });
 
-check('custom character art is an img without a mouth; builtins keep theirs', () => {
+check('custom and builtin character art are imgs without a mouth', () => {
   const custom = renderCharacter(doc, CUSTOM_CHARACTER_ID, { name: '阿猫', src: 'data:image/png;base64,AA' });
   // The fake DOM keeps the tag as written; a browser reports HTML elements in caps.
   assert.equal(String(custom.svg.tagName).toUpperCase(), 'IMG');
@@ -434,20 +409,27 @@ check('custom character art is an img without a mouth; builtins keep theirs', ()
   assert.equal(rejected.id, 'whale', 'a non-data URL must fall back to the builtin');
 
   const whale = renderCharacter(doc, 'whale');
-  assert.equal(String(whale.svg.tagName).toUpperCase(), 'SVG');
-  assert.ok(whale.mouth, 'the builtin whale must keep its mouth');
-  assert.equal(typeof whale.mouthPath, 'function');
+  assert.equal(String(whale.svg.tagName).toUpperCase(), 'IMG');
+  assert.match(whale.svg.getAttribute('src'), /^data:image\/webp;base64,/);
+  assert.equal(whale.mouth, null);
+  assert.equal(whale.mouthPath, null);
 });
 
-check('navigator renders the inline three-view portrait without a mouth', () => {
-  const nav = renderCharacter(doc, 'navigator');
-  assert.equal(String(nav.svg.tagName).toUpperCase(), 'IMG');
-  assert.match(nav.svg.getAttribute('src'), /^data:image\/webp;base64,/);
-  assert.equal(nav.name, '领航员');
-  assert.equal(nav.mouth, null);
-  assert.equal(nav.mouthPath, null);
-  assert.equal(mouthPathFor('navigator', 0.5), '');
-  assert.equal(resolveCharacter('navigator').labels.idle, '领航员待命中');
+check('all three picker characters render inline three-view portraits without a mouth', () => {
+  for (const [id, name, idle] of [
+    ['whale', '大肥鱼', '大肥鱼待命中'],
+    ['chibi', '小肥鱼', '小肥鱼待命中'],
+    ['navigator', '领航员', '领航员待命中'],
+  ]) {
+    const art = renderCharacter(doc, id);
+    assert.equal(String(art.svg.tagName).toUpperCase(), 'IMG');
+    assert.match(art.svg.getAttribute('src'), /^data:image\/webp;base64,/);
+    assert.equal(art.name, name);
+    assert.equal(art.mouth, null);
+    assert.equal(art.mouthPath, null);
+    assert.equal(mouthPathFor(id, 0.5), '');
+    assert.equal(resolveCharacter(id).labels.idle, idle);
+  }
 });
 
 check('a persisted custom face mounts, animates and switches back', () => {
@@ -480,8 +462,10 @@ check('a persisted custom face mounts, animates and switches back', () => {
 
   third.setCharacter('whale');
   assert.equal(root3.getAttribute('data-character'), 'whale');
-  assert.equal(findByClass(root3, 'vc-fish-img'), null, 'builtin art must replace the img');
-  assert.ok(findById(root3, 'mouth'), 'builtin mouth must come back');
+  const whaleImg = findByClass(root3, 'vc-fish-img');
+  assert.ok(whaleImg, 'builtin whale must render an img');
+  assert.match(whaleImg.getAttribute('src'), /^data:image\/webp;base64,/);
+  assert.equal(findById(root3, 'mouth'), null, 'builtin image avatars have no mouth');
 
   // A non-image is rejected before FileReader is touched.
   const input = findByClass(root3, 'vc-file');
@@ -601,7 +585,7 @@ check('the settings drawer starts closed and opens from the gear', () => {
   assert.deepEqual(Object.keys(selects), ['base', 'bright', 'soft']);
   for (const slot of Object.keys(selects)) {
     const options = selects[slot].children.map((option) => option.getAttribute('value'));
-    assert.deepEqual(options, ['stella', 'tide'], slot + ' must offer both voices');
+    assert.deepEqual(options, VOICE_OPTIONS.map((voice) => voice.id), slot + ' must offer the whole voice catalog');
   }
 
   assert.equal(fifth.root.getAttribute('data-state'), 'idle');
@@ -712,8 +696,9 @@ check('preview and reset emit the expected voice payloads', () => {
   findByClass(eighth.root, 'vc-save').click();
   findByClass(eighth.root, 'vc-reset').click();
   const reset = calls.filter(([name]) => name === 'voice').pop();
-  assert.deepEqual(reset[1].profile, { map: {}, speed: 1 });
-  assert.deepEqual(JSON.parse(store.getItem('dsh.voice-companion.voice')), { map: {}, speed: 1 });
+  const defaultProfile = { activeId: 'default', map: {}, speed: 1, pitch: 0, presets: [] };
+  assert.deepEqual(reset[1].profile, defaultProfile);
+  assert.deepEqual(JSON.parse(store.getItem('dsh.voice-companion.voice')), defaultProfile);
   assert.equal(slotsOf(eighth.root).base.value, 'tide', 'reset must fall back to the character default');
   assert.equal(findByClass(eighth.root, 'vc-speed').value, '1');
   assert.equal(findByClass(eighth.root, 'vc-speed-value').textContent, '×1.00');
@@ -793,6 +778,514 @@ check('a custom face can be renamed and removed from the drawer', () => {
   assert.equal(mount10.children.length, 0);
   assert.equal(__test.pendingTimers(), 0, 'dispose must drain the drawer timers too');
   delete globalThis.window;
+});
+
+check('multiple named voice presets save, switch in one click and survive a restart', () => {
+  const store = doc.defaultView.localStorage;
+  store.removeItem('dsh.voice-companion.voice');
+  globalThis.window = doc.defaultView;
+  const mount11 = doc.createElement('div');
+  doc.body.appendChild(mount11);
+  const calls = [];
+  const eleventh = createAvatar({ mount: mount11, onAction: (name, value) => calls.push([name, value]) });
+  const gear = findByClass(eleventh.root, 'vc-gear');
+  gear.click(); // step 1: open the drawer
+
+  const selects = slotsOf(eleventh.root);
+  selects.base.value = 'gentle';
+  selects.bright.value = 'youth';
+  selects.soft.value = 'magnetic';
+  const speed = findByClass(eleventh.root, 'vc-speed');
+  speed.value = '0.95';
+  fire(speed, 'input');
+  const pitch = findByClass(eleventh.root, 'vc-pitch');
+  assert.equal(pitch.getAttribute('min'), '-6');
+  assert.equal(pitch.getAttribute('max'), '6');
+  pitch.value = '-2.5';
+  fire(pitch, 'input');
+  assert.equal(findByClass(eleventh.root, 'vc-pitch-value').textContent, '-2.5 半音');
+  assert.deepEqual(collectByClass(eleventh.root, 'vc-preset-chip').map((chip) => chip.textContent), ['默认声音']);
+
+  const nameInput = findByClass(eleventh.root, 'vc-voice-name');
+  nameInput.value = '温柔睡前';
+  findByClass(eleventh.root, 'vc-preview').click();
+  const preview = calls.filter(([name]) => name === 'preview').pop();
+  assert.equal(preview[1].voiceId, 'gentle');
+  assert.equal(preview[1].rate, 0.95);
+  assert.equal(preview[1].pitch, -2.5, 'preview auditions the unsaved draft');
+  findByClass(eleventh.root, 'vc-preset-save').click(); // step 2/3: name + save
+  let profile = calls.filter(([name]) => name === 'voice').pop()[1].profile;
+  assert.equal(profile.presets.length, 1);
+  assert.equal(profile.activeId, 'preset-1');
+  assert.deepEqual(profile.map, { base: 'gentle', bright: 'youth', soft: 'magnetic' });
+  assert.equal(profile.speed, 0.95);
+  assert.equal(profile.pitch, -2.5);
+  assert.equal(profile.presets[0].name, '温柔睡前');
+  assert.equal(findByClass(eleventh.root, 'vc-save').textContent, '保存修改');
+
+  // Second preset with a different sound; both stay in the list.
+  nameInput.value = '活力播报';
+  selects.base.value = 'stella';
+  selects.bright.value = 'steady';
+  selects.soft.value = 'tide';
+  speed.value = '1.2';
+  fire(speed, 'input');
+  pitch.value = '3';
+  fire(pitch, 'input');
+  findByClass(eleventh.root, 'vc-preset-save').click();
+  profile = calls.filter(([name]) => name === 'voice').pop()[1].profile;
+  assert.equal(profile.presets.length, 2);
+  assert.deepEqual(profile.presets.map((preset) => preset.name), ['温柔睡前', '活力播报']);
+  assert.equal(profile.activeId, 'preset-2');
+
+  // One click on the first chip switches immediately and updates the form.
+  const chips = collectByClass(eleventh.root, 'vc-preset-chip');
+  assert.equal(chips.length, 3, 'default + two saved presets');
+  const firstChip = chips.find((chip) => chip.getAttribute('data-preset-id') === 'preset-1');
+  const beforeSwitch = calls.filter(([name]) => name === 'voice').length;
+  firstChip.click();
+  const switches = calls.filter(([name]) => name === 'voice');
+  assert.equal(switches.length, beforeSwitch + 1, 'switch emits exactly one voice action');
+  const switched = switches[switches.length - 1][1].profile;
+  assert.equal(switched.activeId, 'preset-1');
+  assert.deepEqual(switched.map, { base: 'gentle', bright: 'youth', soft: 'magnetic' });
+  assert.equal(switched.speed, 0.95);
+  assert.equal(switched.pitch, -2.5);
+  assert.equal(slotsOf(eleventh.root).base.value, 'gentle');
+  assert.equal(findByClass(eleventh.root, 'vc-speed').value, '0.95');
+  assert.equal(findByClass(eleventh.root, 'vc-pitch').value, '-2.5');
+  assert.equal(nameInput.value, '温柔睡前');
+  const activeChip = collectByClass(eleventh.root, 'vc-preset-chip')
+    .find((chip) => chip.getAttribute('aria-pressed') === 'true');
+  assert.equal(activeChip.getAttribute('data-preset-id'), 'preset-1');
+  assert.ok(/已切换到「温柔睡前」/.test(findByClass(eleventh.root, 'vc-preset-hint').textContent));
+
+  const stored = JSON.parse(store.getItem('dsh.voice-companion.voice'));
+  assert.equal(stored.activeId, 'preset-1');
+  assert.equal(stored.presets.length, 2);
+  eleventh.dispose();
+
+  // Restart: a fresh component on the same storage restores the list and active preset.
+  const mount12 = doc.createElement('div');
+  doc.body.appendChild(mount12);
+  const twelfth = createAvatar({ mount: mount12, onAction: () => {} });
+  findByClass(twelfth.root, 'vc-gear').click();
+  const restoredChips = collectByClass(twelfth.root, 'vc-preset-chip');
+  assert.equal(restoredChips.length, 3);
+  const restoredActive = restoredChips.find((chip) => chip.getAttribute('aria-pressed') === 'true');
+  assert.equal(restoredActive.getAttribute('data-preset-id'), 'preset-1');
+  assert.equal(restoredActive.textContent, '温柔睡前');
+  assert.equal(slotsOf(twelfth.root).base.value, 'gentle');
+  assert.equal(findByClass(twelfth.root, 'vc-speed').value, '0.95');
+  assert.equal(findByClass(twelfth.root, 'vc-pitch').value, '-2.5');
+  assert.equal(findByClass(twelfth.root, 'vc-voice-name').value, '温柔睡前');
+
+  // Deleting the active preset falls back to the built-in default but keeps the other.
+  const removeActive = collectByClass(twelfth.root, 'vc-preset-del')
+    .find((button) => button.getAttribute('data-preset-id') === 'preset-1');
+  assert.ok(removeActive);
+  removeActive.click();
+  const afterDelete = JSON.parse(store.getItem('dsh.voice-companion.voice'));
+  assert.equal(afterDelete.activeId, 'default');
+  assert.deepEqual(afterDelete.map, {});
+  assert.equal(afterDelete.presets.length, 1);
+  assert.equal(afterDelete.presets[0].name, '活力播报');
+  assert.equal(findByClass(twelfth.root, 'vc-preset-hint').textContent, '已删除「温柔睡前」，切回默认声音');
+
+  // Reset only returns to the default sound; saved presets remain intact.
+  const secondChip = collectByClass(twelfth.root, 'vc-preset-chip')
+    .find((chip) => chip.getAttribute('data-preset-id') === 'preset-2');
+  secondChip.click();
+  findByClass(twelfth.root, 'vc-reset').click();
+  const afterReset = JSON.parse(store.getItem('dsh.voice-companion.voice'));
+  assert.equal(afterReset.activeId, 'default');
+  assert.equal(afterReset.presets.length, 1, 'reset must not wipe saved presets');
+  assert.equal(afterReset.presets[0].name, '活力播报');
+  twelfth.dispose();
+  delete globalThis.window;
+});
+
+check('tapping the avatar opens a radial orbit of controls', () => {
+  const mount8 = doc.createElement('div');
+  doc.body.appendChild(mount8);
+  const panel = createAvatar({ mount: mount8, onAction: () => {} });
+  const root8 = panel.root;
+  assert.ok(findByClass(root8, 'vc-holo-field'), 'hologram field missing');
+  const orbit = findByClass(root8, 'vc-orbit');
+  assert.ok(orbit, 'orbit missing');
+  for (const name of ['vc-gear', 'vc-mode', 'vc-min', 'vc-tasks', 'vc-start', 'vc-end']) {
+    assert.ok(findByClass(orbit, name), name + ' must live in the orbit');
+  }
+  const hit = findByClass(root8, 'vc-holo-hit');
+  assert.ok(hit, 'avatar hit area missing');
+  assert.equal(root8.getAttribute('data-orbit'), '0');
+  assert.equal(hit.getAttribute('aria-expanded'), 'false');
+
+  fire(hit, 'click');
+  assert.equal(root8.getAttribute('data-orbit'), '1');
+  assert.equal(hit.getAttribute('aria-expanded'), 'true');
+  fire(hit, 'click');
+  assert.equal(root8.getAttribute('data-orbit'), '0');
+
+  fire(hit, 'keydown', { key: 'Enter', preventDefault() {} });
+  assert.equal(root8.getAttribute('data-orbit'), '1', 'Enter opens the orbit');
+  fire(hit, 'keydown', { key: ' ', code: 'Space', preventDefault() {} });
+  assert.equal(root8.getAttribute('data-orbit'), '0', 'Space closes the orbit');
+
+  // A drag that starts on the avatar moves the panel and must not be read as a tap.
+  fire(hit, 'pointerdown', { clientX: 100, clientY: 100 });
+  doc.dispatch('pointermove', { clientX: 150, clientY: 130 });
+  doc.dispatch('pointerup', {});
+  assert.equal(root8.getAttribute('data-orbit'), '0');
+  fire(hit, 'click');
+  assert.equal(root8.getAttribute('data-orbit'), '0', 'the click after a drag is swallowed');
+  fire(hit, 'click');
+  assert.equal(root8.getAttribute('data-orbit'), '1', 'the next tap opens it again');
+  fire(hit, 'click');
+
+  panel.setState('listening');
+  assert.equal(hit.getAttribute('aria-expanded'), 'true', 'an active call keeps the orbit expanded');
+  panel.setState('idle');
+  assert.equal(hit.getAttribute('aria-expanded'), 'false');
+
+  panel.dispose();
+  assert.equal(mount8.children.length, 0);
+});
+
+check('appearance: scale and button style apply, persist, and replace the theme UI', () => {
+  const store = doc.defaultView.localStorage;
+  store.removeItem('dsh.voice-companion.scale');
+  store.removeItem('dsh.voice-companion.buttons');
+  store.removeItem('dsh.voice-companion.character');
+  store.removeItem('dsh.voice-companion.face');
+  const mountA = doc.createElement('div');
+  doc.body.appendChild(mountA);
+  const seen = [];
+  const a = createAvatar({ mount: mountA, onAction: (name, value) => seen.push([name, value]) });
+  let b = null;
+  try {
+    assert.equal(a.root.style['--vc-scale'], '1');
+    assert.equal(a.scale, 1);
+    assert.equal(a.root.style['--vc-ui-accent'], '#6b85ff');
+    assert.equal(a.root.style['--vc-ui-radius'], '50%');
+    assert.equal(a.root.style['--vc-ui-btn-size'], '42px');
+    assert.deepEqual(a.buttonStyle, { color: '#6b85ff', radius: 50, size: 42 });
+    assert.equal(seen.some(([name]) => name === 'scale' || name === 'button-style'), false,
+      'restoring stored settings must not emit actions');
+
+    assert.equal(findByClass(a.root, 'vc-theme-section'), null, 'theme section must be gone');
+    assert.equal(findByClass(a.root, 'vc-theme-input'), null, 'theme prompt must be gone');
+    let themed = 0;
+    walk(a.root, (node) => {
+      const role = node.getAttribute ? node.getAttribute('data-role') : null;
+      const cls = node.getAttribute ? (node.getAttribute('class') || '') : '';
+      if (role === 'theme' || /(^|\s)vc-theme/.test(cls)) themed += 1;
+    });
+    assert.equal(themed, 0, 'no theme controls may remain');
+    assert.equal(findByClass(a.root, 'vc-three-file').getAttribute('multiple'), 'multiple');
+    assert.match(findByClass(a.root, 'vc-three-hint').textContent, /三视图/);
+    assert.match(findByClass(a.root, 'vc-three-hint').textContent, /正面、侧面、背面/,
+      'the hint must spell out the front/side/back order for three files');
+
+    findByClass(a.root, 'vc-gear').click();
+    const scale = findByClass(a.root, 'vc-scale');
+    assert.equal(scale.getAttribute('min'), '60');
+    assert.equal(scale.getAttribute('max'), '160');
+    assert.equal(scale.getAttribute('step'), '5');
+    scale.value = '150';
+    fire(scale, 'input');
+    assert.equal(a.root.style['--vc-scale'], '1.5');
+    assert.equal(a.scale, 1.5);
+    assert.equal(store.getItem('dsh.voice-companion.scale'), '1.5');
+    assert.equal(collectByClass(a.root, 'vc-scale-value')[0].textContent, '150%');
+    assert.deepEqual(seen.filter(([name]) => name === 'scale').pop(), ['scale', 1.5]);
+
+    scale.value = '999';
+    fire(scale, 'input');
+    assert.equal(a.scale, 1.6, 'slider values clamp to the max');
+    assert.equal(store.getItem('dsh.voice-companion.scale'), '1.6');
+    a.setScale(0.75);
+    assert.equal(a.root.style['--vc-scale'], '0.75');
+    a.setScale('oops');
+    assert.equal(a.scale, 1, 'a non-number falls back to 100%');
+    a.setScale(1.25);
+
+    const swatches = collectByClass(a.root, 'vc-color-swatch');
+    assert.equal(swatches.length, BUTTON_COLOR_PRESETS.length);
+    assert.equal(swatches.find((s) => s.getAttribute('data-color') === '#6b85ff').getAttribute('aria-pressed'), 'true');
+    const cyan = swatches.find((s) => s.getAttribute('data-color') === '#39c5cf');
+    cyan.click();
+    assert.equal(a.root.style['--vc-ui-accent'], '#39c5cf');
+    assert.equal(a.root.style['--vc-ui-accent-rgb'], '57, 197, 207');
+    assert.equal(cyan.getAttribute('aria-pressed'), 'true');
+    assert.equal(swatches.find((s) => s.getAttribute('data-color') === '#6b85ff').getAttribute('aria-pressed'), 'false');
+    assert.deepEqual(JSON.parse(store.getItem('dsh.voice-companion.buttons')), { color: '#39c5cf', radius: 50, size: 42 });
+
+    const colorInput = findByClass(a.root, 'vc-color-input');
+    colorInput.value = '#ff0000';
+    fire(colorInput, 'input');
+    assert.equal(a.root.style['--vc-ui-accent'], '#ff0000');
+    const radiusInput = findByClass(a.root, 'vc-radius');
+    radiusInput.value = '12';
+    fire(radiusInput, 'input');
+    assert.equal(a.root.style['--vc-ui-radius'], '12%');
+    const sizeInput = findByClass(a.root, 'vc-button-size');
+    sizeInput.value = '48';
+    fire(sizeInput, 'input');
+    assert.equal(a.root.style['--vc-ui-btn-size'], '48px');
+    const labels = collectByClass(a.root, 'vc-scale-value').map((node) => node.textContent);
+    assert.ok(labels.includes('12%'), 'radius label must update');
+    assert.ok(labels.includes('48px'), 'button size label must update');
+    assert.deepEqual(seen.filter(([name]) => name === 'button-style').pop(),
+      ['button-style', { color: '#ff0000', radius: 12, size: 48 }]);
+
+    const clamped = a.setButtonStyle({ color: '#ABC', radius: 100, size: 10 });
+    assert.deepEqual(clamped, { color: '#aabbcc', radius: 50, size: 32 });
+    assert.equal(a.root.style['--vc-ui-accent'], '#aabbcc');
+    assert.equal(store.getItem('dsh.voice-companion.buttons'), JSON.stringify(clamped));
+
+    a.dispose();
+    assert.equal(mountA.children.length, 0);
+    const mountB = doc.createElement('div');
+    doc.body.appendChild(mountB);
+    const seenB = [];
+    b = createAvatar({ mount: mountB, onAction: (name) => seenB.push(name) });
+    assert.equal(b.scale, 1.25, 'scale survives a remount');
+    assert.equal(b.root.style['--vc-scale'], '1.25');
+    assert.deepEqual(b.buttonStyle, { color: '#aabbcc', radius: 50, size: 32 });
+    assert.equal(b.root.style['--vc-ui-radius'], '50%');
+    assert.equal(b.root.style['--vc-ui-btn-size'], '32px');
+    assert.equal(seenB.includes('scale') || seenB.includes('button-style'), false);
+  } finally {
+    a.dispose();
+    if (b) b.dispose();
+    store.removeItem('dsh.voice-companion.scale');
+    store.removeItem('dsh.voice-companion.buttons');
+    store.removeItem('dsh.voice-companion.character');
+    store.removeItem('dsh.voice-companion.face');
+  }
+});
+
+function stubFacePipeline({ width, height, fileTags }) {
+  const createElement = doc.createElement.bind(doc);
+  const canvases = [];
+  const workSizes = [];
+  doc.createElement = (tag) => {
+    const el = createElement(tag);
+    if (String(tag).toLowerCase() === 'canvas') {
+      el.getContext = () => ({
+        drawImage(src, a) {
+          if (src && src._fileTag) el._tag = src._fileTag;
+          else if (src && src._tag) el._tag = src._tag;
+          else if (typeof a === 'number') {
+            const sx = a;
+            el._tag = sx === 0 ? 'FRONT' : sx >= (width * 2) / 3 ? 'BACK' : 'SIDE';
+          }
+        },
+        getImageData(x, y, w, h) {
+          workSizes.push({ width: w, height: h });
+          const data = new Uint8ClampedArray(w * h * 4);
+          for (let i = 0; i < w * h; i += 1) {
+            const at = i * 4;
+            data[at] = 250; data[at + 1] = 250; data[at + 2] = 250; data[at + 3] = 255;
+          }
+          const bx = Math.floor(w / 2) - 20;
+          const by = Math.floor(h / 2) - 20;
+          for (let yy = by; yy < by + 41; yy += 1) {
+            for (let xx = bx; xx < bx + 41; xx += 1) {
+              const at = (yy * w + xx) * 4;
+              data[at] = 10; data[at + 1] = 120; data[at + 2] = 200; data[at + 3] = 255;
+            }
+          }
+          return { data, width: w, height: h };
+        },
+        putImageData() {},
+      });
+      el.toDataURL = (type) => {
+        canvases.push({ width: el.width, height: el.height, tag: el._tag || 'NONE' });
+        return 'data:' + type + ';base64,' + (el._tag || 'NONE');
+      };
+    }
+    return el;
+  };
+  const savedReader = doc.defaultView.FileReader;
+  const savedImage = doc.defaultView.Image;
+  doc.defaultView.FileReader = class {
+    readAsDataURL(file) {
+      const tag = fileTags && file && fileTags[file.name] ? fileTags[file.name] : '';
+      this.result = 'data:image/png;base64,' + (tag ? 'FILE-' + tag : 'SHEET');
+      if (this.onload) this.onload();
+    }
+  };
+  doc.defaultView.Image = class {
+    set src(value) {
+      this._src = value;
+      this.naturalWidth = width;
+      this.naturalHeight = height;
+      const marker = String(value).split(',').pop();
+      this._fileTag = marker.startsWith('FILE-') ? marker.slice(5) : '';
+      if (this.onload) this.onload();
+    }
+    get src() { return this._src; }
+  };
+  return {
+    canvases,
+    workSizes,
+    restore() {
+      doc.createElement = createElement;
+      if (savedReader === undefined) delete doc.defaultView.FileReader;
+      else doc.defaultView.FileReader = savedReader;
+      if (savedImage === undefined) delete doc.defaultView.Image;
+      else doc.defaultView.Image = savedImage;
+    },
+  };
+}
+
+check('a three-view sheet splits into front/side/back and view chips switch the stage', () => {
+  const store = doc.defaultView.localStorage;
+  store.removeItem('dsh.voice-companion.face');
+  store.removeItem('dsh.voice-companion.character');
+  const mountT = doc.createElement('div');
+  doc.body.appendChild(mountT);
+  const seen = [];
+  const panel = createAvatar({ mount: mountT, onAction: (name, value) => seen.push([name, value]) });
+  findByClass(panel.root, 'vc-gear').click();
+  const input = findByClass(panel.root, 'vc-three-file');
+  assert.ok(input, 'three-view file input missing');
+  // 3072×2048 的横排三视图：每格 1024×2048，逐像素处理前必须先缩到 1024px 内。
+  const stub = stubFacePipeline({ width: 3072, height: 2048 });
+  try {
+    input.files = [{ type: 'image/png', name: 'sheet.png' }];
+    fire(input, 'change');
+  } finally {
+    stub.restore();
+  }
+  const stored = JSON.parse(store.getItem('dsh.voice-companion.face'));
+  assert.equal(stored.src, 'data:image/webp;base64,FRONT');
+  assert.equal(stored.view, 'front');
+  assert.deepEqual(stored.views, {
+    front: 'data:image/webp;base64,FRONT',
+    side: 'data:image/webp;base64,SIDE',
+    back: 'data:image/webp;base64,BACK',
+  });
+  assert.deepEqual(stub.canvases.map((c) => c.tag), ['FRONT', 'SIDE', 'BACK']);
+  assert.equal(stub.workSizes.length, 3, 'one pixel-work canvas per view');
+  assert.ok(stub.workSizes.every((size) => Math.max(size.width, size.height) <= 1024),
+    'pixel work must happen on a canvas no larger than 1024px on its longest edge');
+  assert.ok(stub.canvases.every((c) => c.width === 45 && c.height === 45),
+    'each view is cropped to the opaque area plus padding');
+  assert.equal(panel.getCharacter(), 'custom');
+  assert.equal(findByClass(panel.root, 'vc-fish-img').getAttribute('src'), 'data:image/webp;base64,FRONT');
+  assert.ok(seen.some(([name, value]) => name === 'face' && value.action === 'select' && value.view === 'front'));
+  const row = findByClass(panel.root, 'vc-view-row');
+  assert.equal(row.hasAttribute('hidden'), false, 'view switcher appears after a three-view upload');
+  const chips = collectByClass(panel.root, 'vc-view-chip');
+  assert.equal(chips.length, 3);
+  assert.equal(chips.find((c) => c.getAttribute('data-view') === 'front').getAttribute('aria-pressed'), 'true');
+  assert.equal(chips.find((c) => c.getAttribute('data-view') === 'side').getAttribute('aria-pressed'), 'false');
+
+  chips.find((c) => c.getAttribute('data-view') === 'side').click();
+  assert.equal(findByClass(panel.root, 'vc-fish-img').getAttribute('src'), 'data:image/webp;base64,SIDE');
+  assert.equal(JSON.parse(store.getItem('dsh.voice-companion.face')).view, 'side');
+  assert.equal(JSON.parse(store.getItem('dsh.voice-companion.face')).src, 'data:image/webp;base64,SIDE');
+  assert.equal(chips.find((c) => c.getAttribute('data-view') === 'side').getAttribute('aria-pressed'), 'true');
+  assert.ok(seen.some(([name, value]) => name === 'face' && value.action === 'view' && value.view === 'side'));
+  panel.dispose();
+  assert.equal(mountT.children.length, 0);
+
+  // The chosen view survives a reload.
+  const mountR = doc.createElement('div');
+  doc.body.appendChild(mountR);
+  const reopened = createAvatar({ mount: mountR, character: 'custom', onAction: () => {} });
+  assert.equal(findByClass(reopened.root, 'vc-fish-img').getAttribute('src'), 'data:image/webp;base64,SIDE');
+  findByClass(reopened.root, 'vc-gear').click();
+  const reloadedChips = collectByClass(reopened.root, 'vc-view-chip');
+  assert.equal(reloadedChips.find((c) => c.getAttribute('data-view') === 'side').getAttribute('aria-pressed'), 'true');
+  reloadedChips.find((c) => c.getAttribute('data-view') === 'back').click();
+  assert.equal(findByClass(reopened.root, 'vc-fish-img').getAttribute('src'), 'data:image/webp;base64,BACK');
+  reopened.dispose();
+  store.removeItem('dsh.voice-companion.face');
+  store.removeItem('dsh.voice-companion.character');
+});
+
+check('three separate images become front/side/back and two files are rejected', () => {
+  const store = doc.defaultView.localStorage;
+  store.removeItem('dsh.voice-companion.face');
+  store.removeItem('dsh.voice-companion.character');
+  const mountS = doc.createElement('div');
+  doc.body.appendChild(mountS);
+  const panel = createAvatar({ mount: mountS, onAction: () => {} });
+  findByClass(panel.root, 'vc-gear').click();
+  const input = findByClass(panel.root, 'vc-three-file');
+  const stub = stubFacePipeline({
+    width: 700,
+    height: 900,
+    fileTags: { 'front.png': 'FRONT', 'side.png': 'SIDE', 'back.png': 'BACK' },
+  });
+  try {
+    input.files = [
+      { type: 'image/png', name: 'front.png' },
+      { type: 'image/png', name: 'side.png' },
+      { type: 'image/png', name: 'back.png' },
+    ];
+    fire(input, 'change');
+  } finally {
+    stub.restore();
+  }
+  const stored = JSON.parse(store.getItem('dsh.voice-companion.face'));
+  assert.equal(stored.view, 'front');
+  assert.equal(stored.views.front, 'data:image/webp;base64,FRONT');
+  assert.equal(stored.views.side, 'data:image/webp;base64,SIDE');
+  assert.equal(stored.views.back, 'data:image/webp;base64,BACK');
+  const chips = collectByClass(panel.root, 'vc-view-chip');
+  chips.find((c) => c.getAttribute('data-view') === 'side').click();
+  assert.equal(findByClass(panel.root, 'vc-fish-img').getAttribute('src'), 'data:image/webp;base64,SIDE');
+
+  input.files = [{ type: 'image/png', name: 'a.png' }, { type: 'image/png', name: 'b.png' }];
+  fire(input, 'change');
+  assert.equal(findByClass(panel.root, 'vc-bubble').textContent, '请选择一张三视图，或一次选择三张（正面、侧面、背面）');
+  const hint = findByClass(panel.root, 'vc-three-hint');
+  assert.equal(hint.textContent, '请选择一张三视图，或一次选择三张（正面、侧面、背面）',
+    'errors must also be visible inside the open settings sheet');
+  assert.equal(hint.getAttribute('data-tone'), 'error');
+  assert.equal(JSON.parse(store.getItem('dsh.voice-companion.face')).src, 'data:image/webp;base64,SIDE',
+    'a rejected selection must keep the previous face');
+  panel.dispose();
+  store.removeItem('dsh.voice-companion.face');
+  store.removeItem('dsh.voice-companion.character');
+});
+
+check('oversized files and dimensions are rejected before pixel work', () => {
+  const store = doc.defaultView.localStorage;
+  store.removeItem('dsh.voice-companion.face');
+  store.removeItem('dsh.voice-companion.character');
+  const mountO = doc.createElement('div');
+  doc.body.appendChild(mountO);
+  const panel = createAvatar({ mount: mountO, onAction: () => {} });
+  findByClass(panel.root, 'vc-gear').click();
+  const hint = findByClass(panel.root, 'vc-three-hint');
+  const huge = { type: 'image/png', name: 'huge.png', size: 13 * 1024 * 1024 };
+
+  const single = findByClass(panel.root, 'vc-file');
+  single.files = [huge];
+  fire(single, 'change');
+  assert.match(hint.textContent, /12MB/);
+  assert.equal(hint.getAttribute('data-tone'), 'error');
+  assert.equal(store.getItem('dsh.voice-companion.face'), null, 'an oversized single file must be rejected');
+
+  const stub = stubFacePipeline({ width: 13000, height: 8000 });
+  try {
+    const sheet = findByClass(panel.root, 'vc-three-file');
+    sheet.files = [{ type: 'image/png', name: 'wide.png', size: 1000 }];
+    fire(sheet, 'change');
+  } finally {
+    stub.restore();
+  }
+  assert.equal(hint.textContent, '图片尺寸太大了，请缩小后再上传');
+  assert.equal(hint.getAttribute('data-tone'), 'error');
+  assert.equal(stub.workSizes.length, 0, 'oversized images must be rejected before getImageData');
+  assert.equal(store.getItem('dsh.voice-companion.face'), null);
+  panel.dispose();
 });
 
 const failed = results.filter((result) => !result.ok);

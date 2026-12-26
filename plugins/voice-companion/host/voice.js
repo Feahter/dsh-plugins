@@ -6,7 +6,7 @@
  * `host/tts.js` accepts.
  */
 
-/** @typedef {'bright' | 'warm'} VoiceTone */
+/** @typedef {'bright' | 'warm' | 'soft' | 'calm'} VoiceTone */
 /** @typedef {{ id: string, label: string, tone: VoiceTone }} Voice */
 /** @typedef {'whale' | 'chibi' | 'navigator'} CharacterId */
 /** @typedef {'auto' | 'bright' | 'calm'} VoiceMode */
@@ -15,8 +15,14 @@
 
 /** @type {ReadonlyArray<Voice>} */
 export const VOICE_CATALOG = Object.freeze([
-  { id: 'stella', label: '明亮', tone: 'bright' },
-  { id: 'tide', label: '温柔', tone: 'warm' },
+  { id: 'stella', label: '明亮女声', tone: 'bright' },
+  { id: 'tide', label: '温柔男声', tone: 'warm' },
+  { id: 'gentle', label: '温柔女声', tone: 'soft' },
+  { id: 'steady', label: '沉稳男声', tone: 'calm' },
+  { id: 'youth', label: '活泼少年', tone: 'bright' },
+  { id: 'magnetic', label: '磁性男声', tone: 'warm' },
+  { id: 'news', label: '知性主播', tone: 'calm' },
+  { id: 'cantonese', label: '粤语女声', tone: 'warm' },
 ])
 
 /** @type {ReadonlyArray<string>} */

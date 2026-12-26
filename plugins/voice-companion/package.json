@@ -1,6 +1,6 @@
 {
   "name": "dsh-voice-companion",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "One floating voice companion for DeepSeek Harness: streaming calls with barge-in, instant voice commands, double-Esc panic stop, local dictation with context correction, spoken task progress, and a switchable DeepSeek Navigator avatar.",
   "author": "Feahter",
   "license": "MIT",
@@ -32,8 +32,8 @@
       "zh": "语音看板娘"
     },
     "description": {
-      "zh": "一个面板包办整套语音交互：面板连续通话、输入框听写、全局热键派活，后台干完还会主动念给你听。真·流式对话：模型边写、宿主边切句、客户端边合成边播，首句实测 0.4–1.1 秒到达；你一开口就同时停播并中止模型请求与在飞 TTS。固定口令「停 / 再说一遍 / 挂断」不调模型即时生效，1 秒内连按两次 Esc 可叫停语音并取消运行中的语音派发任务。默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，任务运行、完成落地、报错都有独立反馈；也可切回 3D 科幻核心、胖鲸鱼、看板娘或上传自己的图片，支持一句话 AI 换肤（87 个样式 token）与三槽音色 + 语速。听写优先本机 SenseVoice（音频不出机器），按最近几轮对话纠正同音人名与产品名；只有回复文本会发给 TTS。语音派出的任务在任务画布展开为「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。已合并旧版 realtime-voice 听写与 voice-control 热键；需要 DSH ≥0.2.1-rc.4、实验性 Voice input bundle、麦克风与 Host 端 TTS，且不要与 voice-control 同时启用（共用 Ctrl+Shift+Space）。",
-      "en": "One floating panel for your whole voice surface: continuous call mode, composer dictation, and a global hold-to-talk hotkey that hands spoken work to DSH — then reads the result back when it is done. Calls are truly streaming: the model writes, the host splits sentences, and TTS starts on the first one (0.4–1.1 s measured); start talking and playback, the model request, and in-flight TTS stop at once. Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks. The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed, and error-shake feedback; switch to the 3D sci-fi core, whale, chibi, or your own image, restyle 87 theme tokens with one sentence, and choose three voice slots plus speaking speed. Audio is local-first: SenseVoice transcription stays on the device and dictation fixes homophones from recent conversation, so only reply text goes to TTS. Spoken tasks stay visible as a node chain — heard, dispatched, tool calls, delivered — with a spoken announcement on completion. Absorbs realtime-voice dictation and the voice-control hotkey. Needs DSH ≥0.2.1-rc.4 with the experimental Voice input bundle, a microphone, and a TTS provider on the Host; do not enable voice-control alongside it (both bind Ctrl+Shift+Space)."
+      "zh": "一个面板包办整套语音交互：面板连续通话、输入框听写、全局热键派活，后台干完还会主动念给你听。真·流式对话：模型边写、宿主边切句、客户端边合成边播，首句实测 0.4–1.1 秒到达；你一开口就同时停播并中止模型请求与在飞 TTS。固定口令「停 / 再说一遍 / 挂断」不调模型即时生效，1 秒内连按两次 Esc 可叫停语音并取消运行中的语音派发任务。默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，任务运行、完成落地、报错都有独立反馈；也可切回 3D 科幻核心、胖鲸鱼、看板娘，或上传单图 / 三视图自定义形象（支持正面、侧面、背面切换）；看板娘可按比例缩放，按钮主色、圆角与尺寸可自定义；三槽音色与多套自定义音色（最多 24 套，一键切换，可调语速与音高）。听写优先本机 SenseVoice（音频不出机器），按最近几轮对话纠正同音人名与产品名；只有回复文本会发给 TTS。语音派出的任务在任务画布展开为「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。已合并旧版 realtime-voice 听写与 voice-control 热键；需要 DSH ≥0.2.1-rc.4、实验性 Voice input bundle、麦克风与 Host 端 TTS，且不要与 voice-control 同时启用（共用 Ctrl+Shift+Space）。",
+      "en": "One floating panel for your whole voice surface: continuous call mode, composer dictation, and a global hold-to-talk hotkey that hands spoken work to DSH — then reads the result back when it is done. Calls are truly streaming: the model writes, the host splits sentences, and TTS starts on the first one (0.4–1.1 s measured); start talking and playback, the model request, and in-flight TTS stop at once. Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks. The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed, and error-shake feedback; switch to the 3D sci-fi core, whale, chibi, your own image, or a three-view sheet (front/side/back); scale the mascot proportionally and customize button color, radius and size; save up to 24 custom voice presets with one-click switching, and tune three voice slots, speaking speed and pitch. Audio is local-first: SenseVoice transcription stays on the device and dictation fixes homophones from recent conversation, so only reply text goes to TTS. Spoken tasks stay visible as a node chain — heard, dispatched, tool calls, delivered — with a spoken announcement on completion. Absorbs realtime-voice dictation and the voice-control hotkey. Needs DSH ≥0.2.1-rc.4 with the experimental Voice input bundle, a microphone, and a TTS provider on the Host; do not enable voice-control alongside it (both bind Ctrl+Shift+Space)."
     },
     "category": "voice",
     "keywords": [
@@ -77,14 +77,14 @@
     "version-check.js"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.4 <0.3.0-0",
+    "dsh": ">=0.2.1-rc.4 <0.5.0-0",
     "node": ">=22.15"
   },
   "scripts": {
     "build": "node scripts/build-client.mjs",
     "test": "node --test \"test/*.test.mjs\"",
     "test:client": "node test/client-harness.mjs && node test/avatar-harness.mjs && node test/hotkey-harness.mjs",
-    "check": "node --check index.js && node --check host/http.js && node --check host/persona.js && node --check host/theme.js && node --check host/tasks.js && node --check host/tts.js && node --check host/router.js && node --check host/voice.js && node --check host/command.js && node --check host/sessions.js && node --check host/context.js && node --check src/client/characters.js && node --check src/client/pinyin.js && node --check src/client/context.js && node --check src/client/core3d.js && node --check src/client/theme.js && node --check src/client/theme-store.js && node --check src/client/avatar.js && node --check src/client/dictation.js && node --check src/client/hotkey.js && node --check src/client/polish.js && node --check src/client/instant.js && node --check src/client/audio.js && node --check src/client/index.js && node --check scripts/build-client.mjs",
+    "check": "node --check index.js && node --check host/http.js && node --check host/persona.js && node --check host/tasks.js && node --check host/tts.js && node --check host/router.js && node --check host/voice.js && node --check host/voice-style.js && node --check host/command.js && node --check host/sessions.js && node --check host/context.js && node --check host/memory.js && node --check src/client/appearance.js && node --check src/client/characters.js && node --check src/client/voice-profile.js && node --check src/client/pinyin.js && node --check src/client/context.js && node --check src/client/core3d.js && node --check src/client/avatar.js && node --check src/client/dictation.js && node --check src/client/hotkey.js && node --check src/client/polish.js && node --check src/client/instant.js && node --check src/client/audio.js && node --check src/client/index.js && node --check scripts/build-client.mjs",
     "make-icon": "node scripts/make-icon.mjs"
   },
   "dsh": {

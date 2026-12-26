@@ -8,8 +8,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PARTS = [
   'characters.js',
   'core3d.js',
-  'theme.js',
-  'theme-store.js',
+  'appearance.js',
   'voice-profile.js',
   'avatar.js',
   'taskview.js',

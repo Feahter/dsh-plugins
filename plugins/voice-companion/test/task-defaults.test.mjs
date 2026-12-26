@@ -21,7 +21,7 @@ function createHarness({
   names = ['ask', TASK_PERMISSION_PRESET],
   resolves = {},
   currentPreset = 'ask',
-  efforts = ['off', 'low', 'high'],
+  efforts = ['off', 'low', 'medium', 'high'],
   reasoning = undefined,
   missingServices = [],
   setThrows = false,
@@ -101,9 +101,9 @@ function createHarness({
   return { board, ctx, logs, order, agent, session }
 }
 
-test('new session dispatch sets full-access preset and high effort before prompting', async () => {
+test('new session dispatch sets full-access preset and medium effort before prompting', async () => {
   assert.equal(TASK_PERMISSION_PRESET, 'danger-full-access')
-  assert.equal(TASK_REASONING_EFFORT, 'high')
+  assert.equal(TASK_REASONING_EFFORT, 'medium')
   const { board, logs, order } = createHarness()
 
   const result = await board.dispatch({ text: '做点事', title: '干活' })
@@ -112,7 +112,7 @@ test('new session dispatch sets full-access preset and high effort before prompt
   assert.equal(logs.set.length, 1)
   assert.equal(logs.set[0][1], 'danger-full-access')
   assert.deepEqual(logs.select, [
-    { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'high' },
+    { provider: 'deepseek', model: 'deepseek-chat', reasoningEffort: 'medium' },
   ])
   assert.equal(logs.prompts.length, 1)
   assert.equal(logs.prompts[0].sessionId, 's1')
@@ -120,31 +120,31 @@ test('new session dispatch sets full-access preset and high effort before prompt
   assert.equal(logs.warn, 0)
 })
 
-test('effort falls back to max when high is unavailable', async () => {
-  const { board, logs } = createHarness({ efforts: ['low', 'medium', 'max'] })
+test('effort falls back to low when medium is unavailable', async () => {
+  const { board, logs } = createHarness({ efforts: ['off', 'low', 'high'] })
 
   await board.dispatch({ text: 'x' })
 
   assert.equal(logs.select.length, 1)
-  assert.equal(logs.select[0].reasoningEffort, 'max')
+  assert.equal(logs.select[0].reasoningEffort, 'low')
 })
 
-test('empty effort list still attempts high', async () => {
+test('empty effort list still attempts the default effort', async () => {
   const { board, logs } = createHarness({ efforts: [] })
 
   await board.dispatch({ text: 'x' })
 
   assert.equal(logs.select.length, 1)
-  assert.equal(logs.select[0].reasoningEffort, 'high')
+  assert.equal(logs.select[0].reasoningEffort, 'medium')
 })
 
-test('missing reasoning info still attempts high', async () => {
+test('missing reasoning info still attempts the default effort', async () => {
   const { board, logs } = createHarness({ reasoning: {} })
 
   await board.dispatch({ text: 'x' })
 
   assert.equal(logs.select.length, 1)
-  assert.equal(logs.select[0].reasoningEffort, 'high')
+  assert.equal(logs.select[0].reasoningEffort, 'medium')
 })
 
 test('preset is found by sandbox mode when the canonical name is absent', async () => {

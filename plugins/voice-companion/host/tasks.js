@@ -175,7 +175,7 @@ export function buildTaskNodes({ task, events = [], running = false, failure } =
     title: '派活',
     content: trimText(asString(task?.text) || heard, NODE_TEXT_MAX),
     status: 'done',
-    detail: `会话 ${shortSession(task?.sessionId)} · 完全访问 · 推理 high`,
+    detail: `会话 ${shortSession(task?.sessionId)} · 完全访问 · 推理 ${TASK_REASONING_EFFORT}`,
   })
 
   /** @type {Map<string, any>} */
@@ -264,10 +264,12 @@ export function shortSession(value) {
 
 /** Permission preset a dispatched Session should run under. */
 export const TASK_PERMISSION_PRESET = 'danger-full-access'
-/** Reasoning effort a dispatched Session should use when the model supports it. */
-export const TASK_REASONING_EFFORT = 'high'
-/** Preference order when the model does not offer `high`. */
-const EFFORT_FALLBACKS = [TASK_REASONING_EFFORT, 'max', 'medium', 'low', 'off']
+/** Reasoning effort a dispatched Session should use when the model supports it.
+ *  2026-12-21 cost pass: high → medium (every voice-dispatched session ran at
+ *  high, and reasoning was effectively all model output). */
+export const TASK_REASONING_EFFORT = 'medium'
+/** Preference order when the model does not offer `medium`: cheaper first. */
+const EFFORT_FALLBACKS = [TASK_REASONING_EFFORT, 'low', 'high', 'max', 'off']
 
 /**
  * @param {number} status
@@ -345,8 +347,12 @@ function errorMessage(error) {
  * @param {object} options
  * @param {any} options.ctx Host context; only `get`, `on`, `off` and `logger` are used.
  * @param {() => number} [options.now]
+ * @param {(input: { entry: any, type: 'task-done' | 'task-failed' }) => Promise<void> | void} [options.onSettled]
+ *   Called after a task's outcome is frozen and before its completion event is
+ *   queued. The task memory uses this hook to persist the result; a failure here
+ *   is logged and never blocks the spoken announcement.
  */
-export function createTaskBoard({ ctx, now = () => Date.now() } = {}) {
+export function createTaskBoard({ ctx, now = () => Date.now(), onSettled } = {}) {
   if (ctx === null || typeof ctx !== 'object') throw new Error('createTaskBoard needs the Host context')
   const logger = ctx.logger ?? console
 
@@ -479,9 +485,9 @@ export function createTaskBoard({ ctx, now = () => Date.now() } = {}) {
   }
 
   /**
-   * Select high reasoning effort for the Session's next step. Falls back along
-   * EFFORT_FALLBACKS; when the model advertises nothing we still try `high` and
-   * let a rejection be warned about, never thrown.
+   * Select the default reasoning effort for the Session's next step. Falls back
+   * along EFFORT_FALLBACKS; when the model advertises nothing we still try the
+   * default and let a rejection be warned about, never thrown.
    * @param {string} sessionId
    * @param {AbortSignal} [signal]
    */
@@ -593,15 +599,36 @@ export function createTaskBoard({ ctx, now = () => Date.now() } = {}) {
 
     // Freeze the node chain at settle time: the session log stays on disk, but
     // the snapshot keeps the canvas stable even if the log is later pruned.
-    entry.status = type === 'task-done' ? 'done' : 'failed'
-    entry.settledAt = now()
-    entry.summary = summary
-    entry.nodes = buildTaskNodes({
-      task: entry,
+    // Keep the live entry on "running" until the settlement hook (task memory)
+    // finishes, so a client that polls /tasks before /events cannot see "done"
+    // and then miss the record when it posts feedback by taskId.
+    const settled = {
+      ...entry,
+      status: type === 'task-done' ? 'done' : 'failed',
+      settledAt: now(),
+      summary,
+    }
+    settled.nodes = buildTaskNodes({
+      task: settled,
       events: timeline,
       running: false,
       failure: type === 'task-failed' ? summary : undefined,
     })
+
+    // Persist before the event becomes pollable: when the next conversation
+    // hears "做完了", the result must already be readable from task memory.
+    if (typeof onSettled === 'function') {
+      try {
+        await onSettled({ entry: settled, type })
+      } catch (error) {
+        logger.warn?.(`[voice-companion] task memory write failed: ${errorMessage(error)}`)
+      }
+    }
+
+    entry.status = settled.status
+    entry.settledAt = settled.settledAt
+    entry.summary = settled.summary
+    entry.nodes = settled.nodes
 
     sequence += 1
     queue.push({

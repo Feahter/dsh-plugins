@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { ROUTE_PREFIX, apply } from '../index.js'
@@ -138,7 +141,9 @@ function createContext() {
   const ctx = {
     logger: { info() {}, warn() {}, error() {} },
     get(name) {
-      return name === 'sessionController' ? controller : undefined
+      if (name === 'sessionController') return controller
+      if (name === 'connection') return { requestRejection: () => undefined }
+      return undefined
     },
     inject(_names, callback) {
       callback({
@@ -168,7 +173,11 @@ function setup(streams) {
     }
     throw new Error('unexpected fetch: ' + url)
   }
-  apply(ctx, { fetchImpl, getApiKey: async () => 'test-key' })
+  apply(ctx, {
+    fetchImpl,
+    getApiKey: async () => 'test-key',
+    memoryPath: join(mkdtempSync(join(tmpdir(), 'vc-memory-test-')), 'memory.json'),
+  })
   const route = (suffix) => {
     const handler = routes.get(ROUTE_PREFIX + suffix)
     assert.equal(typeof handler, 'function', 'missing route ' + suffix)

@@ -136,6 +136,7 @@ function makeAudioContext() {
       const src = {
         buffer: null,
         playbackRate: { value: 1 },
+        detune: { value: 0 },
         connect() {},
         disconnect() {},
         finish() { src.onended?.(); },
@@ -269,7 +270,17 @@ async function fakeFetch(url, init = {}) {
 // ------------------------------------------------------------- module loading
 let moduleId = null;
 let factory = null;
+// Only the voice record is backed by storage; other keys stay absent so the
+// harness's one-time notices and appearance defaults keep their old behaviour.
+const VOICE_STORE_KEY = 'dsh.voice-companion.voice';
+const cellStore = new Map();
+const localStorageFake = {
+  getItem: (key) => (key === VOICE_STORE_KEY && cellStore.has(key) ? cellStore.get(key) : null),
+  setItem: (key, value) => { if (key === VOICE_STORE_KEY) cellStore.set(key, String(value)); },
+  removeItem: (key) => { if (key === VOICE_STORE_KEY) cellStore.delete(key); },
+};
 globalThis.window = {
+  localStorage: localStorageFake,
   __ModuleLoader__: {
     load(spec) {
       moduleId = spec.id;
@@ -596,6 +607,64 @@ byClass('vc-reset').dispatch('click');
 check('reset restores defaults', window.__dshVoiceCompanion.voice().speed === 1 && Object.keys(window.__dshVoiceCompanion.voice().map).length === 0, window.__dshVoiceCompanion.voice());
 gear.dispatch('click');
 check('gear closes the drawer again', sheet.getAttribute('data-open') === '0', sheet.getAttribute('data-open'));
+
+group('named voice presets switch in one click and reach the speaker (built bundle)');
+const voiceUi = window.__dshVoiceCompanion;
+gear.dispatch('click');
+const presetSave = byClass('vc-preset-save');
+const presetName = byClass('vc-voice-name');
+const pitchInput = byClass('vc-pitch');
+const presetChip = (id) => findAll(body, (n) => hasClass(n, 'vc-preset-chip') && n.getAttribute('data-preset-id') === id)[0] || stub;
+const profiles = () => voiceUi.voice();
+slotSelects[0].value = 'gentle';
+slotSelects[1].value = 'youth';
+slotSelects[2].value = 'magnetic';
+speedInput.value = '1.05';
+speedInput.dispatch('input');
+pitchInput.value = '-2';
+pitchInput.dispatch('input');
+check('pitch slider is rendered with a semitone readout', pitchInput.getAttribute('min') === '-6' && pitchInput.getAttribute('max') === '6' && /-2\.0 半音/.test(byClass('vc-pitch-value').textContent), byClass('vc-pitch-value').textContent);
+presetName.value = '温柔款';
+presetSave.dispatch('click');
+let presetProfile = profiles();
+check('first preset saves and activates', presetProfile.activeId === 'preset-1' && presetProfile.presets.length === 1 && presetProfile.presets[0].name === '温柔款', presetProfile);
+check('first preset stores its map, speed and pitch', presetProfile.map.base === 'gentle' && presetProfile.map.bright === 'youth' && presetProfile.map.soft === 'magnetic' && presetProfile.speed === 1.05 && presetProfile.pitch === -2, presetProfile);
+check('preset list persisted in localStorage', JSON.parse(cellStore.get('dsh.voice-companion.voice') || '{}').presets?.length === 1, cellStore.get('dsh.voice-companion.voice'));
+
+presetName.value = '活力款';
+slotSelects[0].value = 'stella';
+slotSelects[1].value = 'stella';
+slotSelects[2].value = 'tide';
+speedInput.value = '1.25';
+speedInput.dispatch('input');
+pitchInput.value = '3';
+pitchInput.dispatch('input');
+presetSave.dispatch('click');
+presetProfile = profiles();
+check('second preset is appended and active', presetProfile.activeId === 'preset-2' && presetProfile.presets.length === 2 && presetProfile.presets.map((p) => p.name).join(',') === '温柔款,活力款', presetProfile.presets);
+check('two preset chips plus the built-in default are shown', ['default', 'preset-1', 'preset-2'].every((id) => presetChip(id) !== stub), findAll(body, (n) => hasClass(n, 'vc-preset-chip')).length);
+
+const switchCount = calls.length;
+presetChip('preset-1').dispatch('click');
+presetProfile = profiles();
+check('one click switches the active preset immediately', presetProfile.activeId === 'preset-1' && presetProfile.map.base === 'gentle' && presetProfile.speed === 1.05 && presetProfile.pitch === -2, presetProfile);
+check('the form follows the active preset', slotSelects[0].value === 'gentle' && speedInput.value === '1.05' && pitchInput.value === '-2' && presetName.value === '温柔款', { base: slotSelects[0].value, speed: speedInput.value, pitch: pitchInput.value, name: presetName.value });
+check('switch persisted the active id', JSON.parse(cellStore.get('dsh.voice-companion.voice') || '{}').activeId === 'preset-1', cellStore.get('dsh.voice-companion.voice'));
+
+const playBefore = playback.length;
+byClass('vc-preview').dispatch('click');
+await new Promise((resolve) => setTimeout(resolve, 120));
+const switchedSpeak = calls.slice(switchCount).filter((c) => c.url.endsWith('/speak')).pop();
+check('next /speak carries the switched voiceMap', switchedSpeak !== undefined && switchedSpeak.body.voiceMap.base === 'gentle' && switchedSpeak.body.voiceMap.soft === 'magnetic', switchedSpeak && switchedSpeak.body);
+const switchedSource = playback.slice(playBefore).pop();
+check('playback applies the preset speed and pitch', switchedSource !== undefined && Math.abs(switchedSource.playbackRate.value - 1.05) < 1e-9 && switchedSource.detune.value === -200, switchedSource && { rate: switchedSource.playbackRate.value, detune: switchedSource.detune.value });
+
+const listed = voiceUi.voices();
+check('debug voice list exposes default + saved presets', listed.length === 3 && listed[0].id === 'default' && listed[0].active === false && listed[1].active === true, listed.map((entry) => [entry.id, entry.name, entry.active]));
+voiceUi.useVoice('preset-2');
+check('debug switch uses the same immediate activation path', profiles().activeId === 'preset-2' && profiles().speed === 1.25 && profiles().pitch === 3, profiles());
+gear.dispatch('click');
+check('drawer closes after preset work', sheet.getAttribute('data-open') === '0', sheet.getAttribute('data-open'));
 
 group('hangup cancels /turn and redial isolates old replies and errors');
 const callUi = window.__dshVoiceCompanion;

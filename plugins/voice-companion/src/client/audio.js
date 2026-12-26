@@ -398,6 +398,12 @@ function createAudioEngine(deps) {
     return Math.min(2, Math.max(0.5, rate));
   }
 
+  /** Pitch offset is in semitones; clamp it like rate so a bad profile cannot squeak. */
+  function clampPitchOffset(pitch) {
+    if (typeof pitch !== 'number' || !Number.isFinite(pitch)) return 0;
+    return Math.min(6, Math.max(-6, pitch));
+  }
+
   function prefetch(entries) {
     for (const entry of entries) {
       if (prefetched.has(entry.index)) continue;
@@ -406,7 +412,7 @@ function createAudioEngine(deps) {
     }
   }
 
-  async function playOne(bytes, rate, batch) {
+  async function playOne(bytes, rate, batch, pitch) {
     // A settings-panel audition may play outside a call, before start() created the
     // context; create it on demand (the click is the user gesture Chrome wants).
     if (!audioContext) {
@@ -423,6 +429,10 @@ function createAudioEngine(deps) {
     const src = context.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = clampPlaybackRate(rate);
+    // detune is in cents (1 semitone = 100): an independent pitch offset on top
+    // of playbackRate's speed. Guarded because older AudioBufferSourceNode stubs
+    // and some embedded webviews do not expose detune.
+    if (src.detune && typeof src.detune === 'object') src.detune.value = clampPitchOffset(pitch) * 100;
     src.connect(analyser);
     analyser.connect(context.destination);
     currentSource = src;
@@ -485,13 +495,13 @@ function createAudioEngine(deps) {
       setPhase(running ? 'listening' : 'idle');
       return;
     }
-    // Entries are either plain sentences or `{ text, voiceId, rate }` triples, so the
-    // host can give every sentence its own voice and speed without the engine
-    // knowing about characters.
+    // Entries are either plain sentences or `{ text, voiceId, rate, pitch }`
+    // objects, so the host can give every sentence its own voice, speed and pitch
+    // without the engine knowing about characters or presets.
     playQueue = sentences.map((entry, index) =>
       typeof entry === 'string'
         ? { text: entry, index }
-        : { text: entry.text, voiceId: entry.voiceId, rate: entry.rate, index },
+        : { text: entry.text, voiceId: entry.voiceId, rate: entry.rate, pitch: entry.pitch, index },
     );
     prefetch(playQueue.slice(0, 2));
     setPhase('speaking');
@@ -512,7 +522,7 @@ function createAudioEngine(deps) {
       // Prefetch the next two while this one plays, never re-fetching a played index.
       prefetch(playQueue.slice(0, 2));
       try {
-        await playOne(base64ToBytes(payload.audioBase64), item.rate, batch);
+        await playOne(base64ToBytes(payload.audioBase64), item.rate, batch, item.pitch);
       } catch (_error) {
         /* decode failure: skip */
       }
@@ -527,13 +537,13 @@ function createAudioEngine(deps) {
   }
 
   /** Play one already-synthesised clip right away (latency filler). */
-  async function playClip(payload) {
+  async function playClip(payload, pitch) {
     if (!payload || !payload.audioBase64 || !audioContext || !running) return;
     interrupt();
     const batch = playGeneration;
     setPhase('speaking');
     try {
-      await playOne(base64ToBytes(payload.audioBase64), undefined, batch);
+      await playOne(base64ToBytes(payload.audioBase64), undefined, batch, pitch);
     } catch (_error) {
       /* skip a broken clip */
     }
@@ -577,7 +587,7 @@ function createAudioEngine(deps) {
     );
   }
 
-  /** @param {{ kind: 'clip' | 'sentence', text?: string, voiceId?: string, rate?: number, payload?: any }} item */
+  /** @param {{ kind: 'clip' | 'sentence', text?: string, voiceId?: string, rate?: number, pitch?: number, payload?: any }} item */
   function pushStreamItem(item) {
     if (disposed || !item || typeof item !== 'object') return;
     if (streamBatch !== playGeneration || streamDone) return;
@@ -622,7 +632,7 @@ function createAudioEngine(deps) {
         if (item.kind !== 'clip') streamPending.delete(item.id);
         if (!payload || payload.error || !payload.audioBase64) continue;
         try {
-          await playOne(base64ToBytes(payload.audioBase64), item.rate, batch);
+          await playOne(base64ToBytes(payload.audioBase64), item.rate, batch, item.pitch);
         } catch (_error) {
           /* decode failure: skip */
         }

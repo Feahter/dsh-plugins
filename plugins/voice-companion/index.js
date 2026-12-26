@@ -19,11 +19,11 @@ import { classifyError, getRoute, httpError, jsonRoute, streamRoute } from './ho
 import { createVersionChecker, createVersionRoute } from './version-check.js'
 import { STREAM_SYSTEM_PROMPT, buildMessages, createBrain, splitSentences } from './host/persona.js'
 import { createSentenceStream, sseFrame } from './host/stream.js'
-import { createRateLimiter, designTheme } from './host/theme.js'
 import { createSentenceSpeaker, VOICES } from './host/tts.js'
 import { TASK_PERMISSION_PRESET, TASK_REASONING_EFFORT, createTaskBoard } from './host/tasks.js'
 import { createCommandService } from './host/command.js'
 import { createContextReader } from './host/context.js'
+import { createMemoryStore, parseMemoryTime } from './host/memory.js'
 import {
   CHARACTER_VOICES,
   normalizeVoiceMap,
@@ -35,11 +35,25 @@ import { DEFAULT_CHARACTER, listCharacters, resolveCharacter } from './src/clien
 
 export const name = 'voice-companion'
 export const ROUTE_PREFIX = '/api/voice-companion'
-export const VERSION = '0.10.0'
+export const VERSION = '0.11.0'
 
 const CONFIG_PATH = join(homedir(), '.deepseek', 'config.toml')
 const CONFIG_TTL_MS = 60_000
 const TITLES_TTL_MS = 5_000
+
+/**
+ * Where task memory lives. DSH_HOME is the profile's shared data root; tests
+ * and unusual deployments can override it with the `memoryPath` apply option.
+ * @returns {string}
+ */
+export function defaultMemoryPath() {
+  const configured = process.env.DSH_HOME
+  const home =
+    typeof configured === 'string' && configured.trim() !== ''
+      ? configured.trim()
+      : join(homedir(), '.dsh')
+  return join(home, 'voice-companion', 'memory.json')
+}
 
 /**
  * Read `api_key` from a config.toml. `[providers.deepseek]` wins over the
@@ -176,8 +190,38 @@ export function apply(ctx, options = {}) {
     apiKey: getApiKey,
     baseUrl: options.baseUrl,
     fetchImpl,
+    sayImpl: options.sayImpl,
   })
-  const board = createTaskBoard({ ctx, now })
+  const memoryStore =
+    options.memoryStore ??
+    createMemoryStore({
+      path:
+        typeof options.memoryPath === 'string' && options.memoryPath.trim() !== ''
+          ? options.memoryPath.trim()
+          : defaultMemoryPath(),
+      now,
+      logger,
+      limit: options.memoryLimit,
+    })
+  const board = createTaskBoard({
+    ctx,
+    now,
+    // Every settled task leaves a durable record before its completion event is
+    // queued, so the next conversation can recall it even after a Host restart.
+    onSettled: async ({ entry }) => {
+      await memoryStore.add({
+        taskId: entry.taskId,
+        sessionId: entry.sessionId,
+        title: entry.title,
+        at: entry.settledAt,
+        dispatchedAt: entry.dispatchedAt,
+        status: entry.status,
+        summary: entry.summary,
+        task: entry.text,
+        utterance: entry.utterance,
+      })
+    },
+  })
   // Recent-conversation context for dictation correction. The reader throws a
   // 503-shaped error when the profile has no sessionQuery service, which the
   // client treats as "no context" and keeps dictating with the local pipeline.
@@ -186,9 +230,13 @@ export function apply(ctx, options = {}) {
   })
   const commands = createCommandService({ ctx, now })
   const listTitles = createTitleLister(ctx)
-  // One bucket per Host instance: 8/min + 60/h, at most 2 model calls at once.
-  const themeLimiter = createRateLimiter({ now })
-
+  const getConnection = () => {
+    try {
+      return ctx.get?.('connection')
+    } catch {
+      return undefined
+    }
+  }
   /**
    * Which voice speaks which sentence. The Host decides so every client (panel,
    * hotkey, future surfaces) hears the same voice; an explicit `voiceId` from
@@ -208,6 +256,24 @@ export function apply(ctx, options = {}) {
     })
   }
 
+  /**
+   * The latest task memories injected into the persona prompt. Best-effort: a
+   * broken memory file must never break the phone call.
+   * @param {number} [limit]
+   * @returns {Promise<any[]>}
+   */
+  async function recentTaskMemories(limit = 5) {
+    try {
+      const result = await memoryStore.list({ limit })
+      return result.records
+    } catch (error) {
+      logger.warn?.(
+        `[voice-companion] task memory read failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return []
+    }
+  }
+
   /** @param {any} payload @param {any} _request @param {AbortSignal} [signal] */
   async function handleTurn(payload, _request, signal) {
     const utterance = typeof payload.utterance === 'string' ? payload.utterance.trim() : ''
@@ -221,10 +287,10 @@ export function apply(ctx, options = {}) {
     }
     const sessionId = typeof payload.sessionId === 'string' ? payload.sessionId.trim() : undefined
     const history = Array.isArray(payload.history) ? payload.history : []
-    const sessionTitles = await listTitles()
+    const [sessionTitles, memories] = await Promise.all([listTitles(), recentTaskMemories()])
     signal?.throwIfAborted()
 
-    const decision = await brain.decide({ utterance, history, sessionTitles, signal })
+    const decision = await brain.decide({ utterance, history, sessionTitles, memories, signal })
     signal?.throwIfAborted()
     const sentences = splitSentences(decision.say)
     const say = sentences.length > 0 ? sentences : [decision.say || '嗯，我在。']
@@ -307,6 +373,7 @@ export function apply(ctx, options = {}) {
     const history = Array.isArray(payload.history) ? payload.history : []
     // No session-title lookup on the realtime path: listing sessions costs
     // hundreds of ms on a cold cache and the phone call must start talking now.
+    const memories = await recentTaskMemories()
     signal?.throwIfAborted()
 
     const stream = createSentenceStream()
@@ -372,7 +439,7 @@ export function apply(ctx, options = {}) {
 
     try {
       const reply = await brain.stream(
-        buildMessages({ utterance, history, sessionTitles: [], systemPrompt: STREAM_SYSTEM_PROMPT, fewShot: false }),
+        buildMessages({ utterance, history, sessionTitles: [], memories, systemPrompt: STREAM_SYSTEM_PROMPT, fewShot: false }),
         {
           signal,
           onDelta: (delta) => {
@@ -457,22 +524,6 @@ export function apply(ctx, options = {}) {
     }
   }
 
-  /**
-   * "Say one sentence, get a theme." Validates the utterance, spends exactly one
-   * model call, and returns a sanitized patch the client merges and re-validates.
-   * @param {any} payload
-   */
-  async function handleThemeDesign(payload) {
-    const result = await designTheme({
-      brain,
-      utterance: payload?.utterance,
-      base: payload?.base,
-      keep: payload?.keep,
-      limiter: themeLimiter,
-    })
-    return { body: { ok: true, ...result } }
-  }
-
   /** @param {any} payload */
   async function handleDispatch(payload) {
     const text = typeof payload.text === 'string' ? payload.text.trim() : ''
@@ -536,6 +587,137 @@ export function apply(ctx, options = {}) {
     }
     const detail = await board.detail({ taskId, live })
     return { body: { ok: true, ...detail } }
+  }
+
+  /**
+   * Parse an integer query parameter with a bounded range.
+   * @param {URL} url
+   * @param {string} name
+   * @param {number} fallback
+   * @param {number} min
+   * @param {number} max
+   * @returns {number}
+   */
+  function memoryQueryInteger(url, name, fallback, min, max) {
+    const raw = url.searchParams.get(name)
+    if (raw === null || raw.trim() === '') return fallback
+    const text = raw.trim()
+    if (!/^\d+$/.test(text)) throw httpError(400, 'invalid', `${name} 必须是非负整数`)
+    const value = Number(text)
+    if (!Number.isSafeInteger(value) || value < min || value > max) {
+      throw httpError(400, 'invalid', `${name} 超出范围（${min}–${max}）`)
+    }
+    return value
+  }
+
+  /**
+   * @param {URL} url
+   * @param {string} name
+   * @returns {string | undefined}
+   */
+  function memoryQueryTime(url, name) {
+    const raw = url.searchParams.get(name)
+    if (raw === null || raw.trim() === '') return undefined
+    const iso = parseMemoryTime(raw.trim())
+    if (iso === null) throw httpError(400, 'invalid', `${name} 必须是 ISO 时间或毫秒时间戳`)
+    return iso
+  }
+
+  /**
+   * Read task memory newest first. Filters:
+   *   q      whitespace-separated keywords, ALL must match
+   *   from   inclusive start of `at` (ISO or epoch ms)
+   *   to     inclusive end of `at`
+   *   limit  1..100, default 20
+   *   offset default 0
+   * @param {import('node:http').IncomingMessage} request
+   */
+  async function handleMemory(request) {
+    const url = new URL(request.url ?? '/', 'http://localhost')
+    const q = (url.searchParams.get('q') ?? '').trim()
+    if (q.length > 200) throw httpError(400, 'invalid', 'q 不能超过 200 个字符')
+    const from = memoryQueryTime(url, 'from')
+    const to = memoryQueryTime(url, 'to')
+    if (from !== undefined && to !== undefined && Date.parse(from) > Date.parse(to)) {
+      throw httpError(400, 'invalid', 'from 不能晚于 to')
+    }
+    const limit = memoryQueryInteger(url, 'limit', 20, 1, 100)
+    const offset = memoryQueryInteger(url, 'offset', 0, 0, 1_000_000)
+    const result = await memoryStore.list({
+      q,
+      ...(from === undefined ? {} : { from }),
+      ...(to === undefined ? {} : { to }),
+      limit,
+      offset,
+    })
+    return {
+      body: {
+        ok: true,
+        records: result.records,
+        total: result.total,
+        limit,
+        offset,
+        path: memoryStore.path ?? undefined,
+      },
+    }
+  }
+
+  /**
+   * Manual memory write for callers outside the task board. Automatic task
+   * settlement uses the same store without going through HTTP.
+   * @param {any} payload
+   */
+  async function handleMemoryWrite(payload) {
+    const title = typeof payload.title === 'string' ? payload.title.trim() : ''
+    const summary = typeof payload.summary === 'string' ? payload.summary.trim() : ''
+    if (title === '') throw httpError(400, 'invalid', 'title 不能为空')
+    if (summary === '') throw httpError(400, 'invalid', 'summary 不能为空')
+    let at
+    if (payload.at !== undefined && payload.at !== null && payload.at !== '') {
+      at = parseMemoryTime(payload.at)
+      if (at === null) throw httpError(400, 'invalid', 'at 必须是 ISO 时间或毫秒时间戳')
+    }
+    let dispatchedAt
+    if (payload.dispatchedAt !== undefined && payload.dispatchedAt !== null && payload.dispatchedAt !== '') {
+      dispatchedAt = parseMemoryTime(payload.dispatchedAt)
+      if (dispatchedAt === null) throw httpError(400, 'invalid', 'dispatchedAt 必须是 ISO 时间或毫秒时间戳')
+    }
+    const status = typeof payload.status === 'string' ? payload.status.trim() : undefined
+    if (status !== undefined && !['done', 'failed', 'running', 'recorded'].includes(status)) {
+      throw httpError(400, 'invalid', 'status 只能是 done / failed / running / recorded')
+    }
+    const record = await memoryStore.add({
+      title,
+      summary,
+      ...(at === undefined ? {} : { at }),
+      ...(dispatchedAt === undefined ? {} : { dispatchedAt }),
+      ...(status === undefined ? {} : { status }),
+      taskId: payload.taskId,
+      sessionId: payload.sessionId,
+      feedback: payload.feedback,
+      task: payload.task,
+      utterance: payload.utterance,
+    })
+    return { status: 201, body: { ok: true, record } }
+  }
+
+  /**
+   * Attach the boss's feedback to one task memory, by memory id or taskId.
+   * @param {any} payload
+   */
+  async function handleMemoryFeedback(payload) {
+    const feedback = typeof payload.feedback === 'string' ? payload.feedback.trim() : ''
+    if (feedback === '') throw httpError(400, 'invalid', 'feedback 不能为空')
+    const id = typeof payload.id === 'string' ? payload.id.trim() : ''
+    const taskId = typeof payload.taskId === 'string' ? payload.taskId.trim() : ''
+    if (id === '' && taskId === '') throw httpError(400, 'invalid', '需要 id 或 taskId')
+    const record = await memoryStore.updateFeedback({
+      ...(id === '' ? {} : { id }),
+      ...(taskId === '' ? {} : { taskId }),
+      feedback,
+    })
+    if (record === null) throw httpError(404, 'not-found', '没有找到对应的任务记忆')
+    return { body: { ok: true, record } }
   }
 
   /**
@@ -643,23 +825,29 @@ export function apply(ctx, options = {}) {
         else if (typeof off?.dispose === 'function') disposers.push(() => off.dispose())
       }
 
-      register('/health', getRoute(handleHealth))
+      register('/health', getRoute(handleHealth, { getConnection }))
       register('/version', createVersionRoute({
         checker: versionChecker,
-        getConnection: () => (typeof ctx.get === 'function' ? ctx.get('connection') : undefined),
+        getConnection,
       }))
-      register('/turn', jsonRoute({ handle: handleTurn, getOrigin: origin, cancelOnDisconnect: true }))
-      register('/turn/stream', streamRoute({ handle: handleTurnStream, getOrigin: origin }))
-      register('/speak', jsonRoute({ handle: handleSpeak, getOrigin: origin, cancelOnDisconnect: true }))
-      register('/dispatch', jsonRoute({ handle: handleDispatch, getOrigin: origin }))
-      register('/events', getRoute(handleEvents))
-      register('/tasks', getRoute(handleTasks))
-      register('/transcribe', jsonRoute({ handle: handleTranscribe, getOrigin: origin }))
-      register('/context', getRoute(handleContext))
-      register('/plan', jsonRoute({ handle: handlePlan, getOrigin: origin }))
-      register('/send', jsonRoute({ handle: handleSend, getOrigin: origin }))
-      register('/characters', getRoute(handleCharacters))
-      register('/theme/design', jsonRoute({ handle: handleThemeDesign, getOrigin: origin }))
+      register('/turn', jsonRoute({ handle: handleTurn, getOrigin: origin, getConnection, cancelOnDisconnect: true }))
+      register('/turn/stream', streamRoute({ handle: handleTurnStream, getOrigin: origin, getConnection }))
+      register('/speak', jsonRoute({ handle: handleSpeak, getOrigin: origin, getConnection, cancelOnDisconnect: true }))
+      register('/dispatch', jsonRoute({ handle: handleDispatch, getOrigin: origin, getConnection }))
+      register('/events', getRoute(handleEvents, { getConnection }))
+      register('/tasks', getRoute(handleTasks, { getConnection }))
+      const getMemory = getRoute(handleMemory, { getConnection })
+      const postMemory = jsonRoute({ handle: handleMemoryWrite, getOrigin: origin, getConnection })
+      register('/memory', (request, response) => {
+        if (request.method === 'POST') return postMemory(request, response)
+        return getMemory(request, response)
+      })
+      register('/memory/feedback', jsonRoute({ handle: handleMemoryFeedback, getOrigin: origin, getConnection }))
+      register('/transcribe', jsonRoute({ handle: handleTranscribe, getOrigin: origin, getConnection }))
+      register('/context', getRoute(handleContext, { getConnection }))
+      register('/plan', jsonRoute({ handle: handlePlan, getOrigin: origin, getConnection }))
+      register('/send', jsonRoute({ handle: handleSend, getOrigin: origin, getConnection }))
+      register('/characters', getRoute(handleCharacters, { getConnection }))
 
       logger.info?.('[voice-companion] routes registered')
       return () => {

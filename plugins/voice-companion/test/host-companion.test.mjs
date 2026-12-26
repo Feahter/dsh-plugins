@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { EventEmitter, once } from 'node:events'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { ROUTE_PREFIX, apply, parseApiKey } from '../index.js'
@@ -192,7 +195,9 @@ const defaultStt = {
   },
 }
 
-function createContext({ controller, stt = defaultStt }) {
+const PERMISSIVE_CONNECTION = { requestRejection: () => undefined }
+
+function createContext({ controller, stt = defaultStt, connection = PERMISSIVE_CONNECTION }) {
   const routes = new Map()
   /** @type {Map<string, Set<(payload: any) => void>>} */
   const listeners = new Map()
@@ -211,6 +216,7 @@ function createContext({ controller, stt = defaultStt }) {
     get(name) {
       if (name === 'sessionController') return controller
       if (name === 'speechToText') return stt
+      if (name === 'connection') return connection
       return undefined
     },
     inject(names, callback) {
@@ -242,7 +248,17 @@ function createContext({ controller, stt = defaultStt }) {
  * @param {string[]} [options.replies] Model replies, consumed in order.
  * @param {string[]} [options.sessions]
  */
-function setup({ replies = [], streams = [], sessions = ['s-1'], stt, versionChecker } = {}) {
+function setup({
+  replies = [],
+  streams = [],
+  sessions = ['s-1'],
+  stt,
+  connection,
+  versionChecker,
+  sayImpl,
+  memoryPath,
+  memoryLimit,
+} = {}) {
   const { controller, prompts } = createController({ sessions })
   const calls = []
   const fetchImpl = async (url, init) => {
@@ -264,13 +280,18 @@ function setup({ replies = [], streams = [], sessions = ['s-1'], stt, versionChe
     throw new Error(`unexpected fetch: ${url}`)
   }
 
-  const { ctx, routes } = createContext({ controller, ...(stt === undefined ? {} : { stt }) })
+  const { ctx, routes } = createContext({ controller, ...(stt === undefined ? {} : { stt }), connection })
+  const resolvedMemoryPath =
+    memoryPath ?? join(mkdtempSync(join(tmpdir(), 'vc-memory-test-')), 'memory.json')
   let clock = 1_000
   apply(ctx, {
     fetchImpl,
     getApiKey: async () => 'test-key',
     now: () => (clock += 10),
+    memoryPath: resolvedMemoryPath,
+    ...(memoryLimit === undefined ? {} : { memoryLimit }),
     ...(versionChecker === undefined ? {} : { versionChecker }),
+    ...(sayImpl === undefined ? {} : { sayImpl }),
   })
 
   const route = (suffix) => {
@@ -279,7 +300,7 @@ function setup({ replies = [], streams = [], sessions = ['s-1'], stt, versionChe
     return handler
   }
 
-  return { ctx, routes, route, prompts, calls, controller }
+  return { ctx, routes, route, prompts, calls, controller, memoryPath: resolvedMemoryPath }
 }
 
 const post = (payload) => ({
@@ -310,6 +331,64 @@ test('GET /version exposes the version-check payload', async () => {
   assert.equal(response.json.data.latest, '0.4.3')
   assert.equal(response.json.data.updateAvailable, true)
 })
+
+const GUARDED_ROUTES = [
+  ['/health', 'GET'],
+  ['/characters', 'GET'],
+  ['/events', 'GET'],
+  ['/tasks', 'GET'],
+  ['/context', 'GET'],
+  ['/memory', 'GET'],
+  ['/memory', 'POST'],
+  ['/turn', 'POST'],
+  ['/turn/stream', 'POST'],
+  ['/speak', 'POST'],
+  ['/dispatch', 'POST'],
+  ['/memory/feedback', 'POST'],
+  ['/transcribe', 'POST'],
+  ['/plan', 'POST'],
+  ['/send', 'POST'],
+]
+
+test('routes fail closed 503 when the connection service is missing', async () => {
+  const app = setup({ connection: null })
+  for (const [suffix, method] of GUARDED_ROUTES) {
+    const response = await call(app.route(suffix), {
+      method,
+      headers: { origin: ORIGIN },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    })
+    assert.equal(response.status, 503, `${suffix}: status`)
+    assert.equal(response.json.ok, false, `${suffix}: ok`)
+    assert.equal(response.json.code, 'unavailable', `${suffix}: code`)
+  }
+})
+
+test('routes defer to Web carrier auth when connection has no requestRejection', async () => {
+  const app = setup({ connection: {} })
+  for (const suffix of ['/health', '/characters', '/events', '/tasks', '/memory']) {
+    const response = await call(app.route(suffix), { method: 'GET', headers: { origin: ORIGIN } })
+    assert.equal(response.status, 200, `${suffix}: status`)
+    assert.equal(response.json.ok, true, `${suffix}: ok`)
+  }
+})
+
+test('routes forward requestRejection denials before doing work', async () => {
+  const app = setup({ connection: { requestRejection: () => 401 } })
+  for (const [suffix, method] of GUARDED_ROUTES) {
+    const response = await call(app.route(suffix), {
+      method,
+      headers: { origin: ORIGIN },
+      ...(method === 'POST' ? { body: '{}' } : {}),
+    })
+    assert.equal(response.status, 401, `${suffix}: status`)
+    assert.equal(response.json.ok, false, `${suffix}: ok`)
+    assert.equal(response.json.code, 'unauthorized', `${suffix}: code`)
+  }
+  assert.equal(app.calls.length, 0, 'no model or TTS call escaped')
+  assert.deepEqual(app.prompts, [], 'no session prompt escaped')
+})
+
 test('GET /health exposes providers, voices, key state and tracked tasks', async () => {
   const app = setup()
   const response = await call(app.route('/health'), {
@@ -318,16 +397,26 @@ test('GET /health exposes providers, voices, key state and tracked tasks', async
   })
   assert.equal(response.status, 200)
   assert.equal(response.json.ok, true)
-  assert.equal(response.json.version, '0.10.0')
-  assert.deepEqual(response.json.tts.voices, ['stella', 'tide'])
+  assert.equal(response.json.version, '0.11.0')
+  assert.deepEqual(response.json.tts.voices, [
+    'stella',
+    'tide',
+    'gentle',
+    'steady',
+    'youth',
+    'magnetic',
+    'news',
+    'cantonese',
+  ])
   assert.equal(response.json.tts.apiKeyConfigured, true)
   assert.deepEqual(response.json.asr.providers, ['sensevoice', 'parakeet'])
   assert.equal(response.json.tasks.tracked, 0)
-  assert.deepEqual(response.json.tasks.defaults, { permission: 'danger-full-access', reasoningEffort: 'high' })
+  assert.deepEqual(response.json.tasks.defaults, { permission: 'danger-full-access', reasoningEffort: 'medium' })
   assert.equal(response.json.character, 'whale')
   assert.deepEqual(response.json.characters, ['whale', 'chibi', 'navigator'])
   assert.equal(response.json.commands.sessions, true)
-  assert.equal(response.json.tts.catalog.length, 2)
+  assert.equal(response.json.tts.catalog.length, 8)
+  assert.ok(response.json.tts.catalog.every((voice) => voice.label !== ''), 'every catalog voice has a label')
 })
 
 test('GET /characters lists the cast with the voice each one speaks', async () => {
@@ -342,7 +431,16 @@ test('GET /characters lists the cast with the voice each one speaks', async () =
   assert.deepEqual(response.json.characters.map((entry) => entry.voice), ['tide', 'stella', 'stella'])
   assert.equal(response.json.characters[1].name, '小肥鱼')
   assert.equal(response.json.characters[2].name, '领航员')
-  assert.deepEqual(response.json.voices.map((voice) => voice.id), ['stella', 'tide'])
+  assert.deepEqual(response.json.voices.map((voice) => voice.id), [
+    'stella',
+    'tide',
+    'gentle',
+    'steady',
+    'youth',
+    'magnetic',
+    'news',
+    'cantonese',
+  ])
   // The client clamps playback speed to the same window.
   assert.deepEqual(response.json.speed, { min: 0.75, max: 1.35 })
 })
@@ -432,6 +530,7 @@ for (const stage of ['normal', 'model', 'create', 'permission', 'reasoning', 'pr
     ctx.get = (name) => services[name] ?? get(name)
     apply(ctx, {
       getApiKey: () => 'test-key',
+      memoryPath: join(mkdtempSync(join(tmpdir(), 'vc-memory-test-')), 'memory.json'),
       async fetchImpl(_url, init) {
         modelSignal = init.signal
         await step('model')
@@ -488,8 +587,13 @@ for (const stage of ['normal', 'model', 'create', 'permission', 'reasoning', 'pr
       assert.equal(health.json.tasks.tracked, committed ? 1 : 0)
       if (stage === 'prompt') {
         ctx.emit('agent/status', { agent: { id: 'new' }, status: 'idle' })
-        await new Promise(setImmediate)
-        const events = await call(routes.get(ROUTE_PREFIX + '/events'))
+        let events
+        // Settling now also persists to task memory before the event is queued.
+        for (let attempt = 0; attempt < 100; attempt += 1) {
+          events = await call(routes.get(ROUTE_PREFIX + '/events'))
+          if (events.json.events.length > 0) break
+          await new Promise((resolve) => setTimeout(resolve, 10))
+        }
         assert.equal(events.json.events[0]?.type, 'task-done')
       }
     } finally {
@@ -537,6 +641,35 @@ test('POST /speak returns a playable WAV and caches repeats', async () => {
   assert.equal(ttsCalls.length, 1)
   assert.equal(ttsCalls[0].body.voice_id, 'tide')
   assert.equal(ttsCalls[0].body.format, 'wav')
+})
+
+test('POST /speak switches to a catalog style and only sends base voices upstream', async () => {
+  const app = setup()
+  const base = await call(app.route('/speak'), post({ text: '你好。', voiceId: 'stella' }))
+  const gentle = await call(app.route('/speak'), post({ text: '你好。', voiceId: 'gentle' }))
+  const youth = await call(app.route('/speak'), post({ text: '你好。', voiceId: 'youth' }))
+
+  assert.equal(gentle.status, 200)
+  assert.equal(gentle.json.voiceId, 'gentle')
+  assert.equal(youth.json.voiceId, 'youth')
+  assert.notEqual(gentle.json.audioBase64, base.json.audioBase64)
+  assert.notEqual(youth.json.audioBase64, base.json.audioBase64)
+  assert.notEqual(gentle.json.audioBase64, youth.json.audioBase64)
+  assert.ok(gentle.json.durationMs > base.json.durationMs, 'gentle is slower than the bright base')
+  assert.ok(youth.json.durationMs < base.json.durationMs, 'youth is faster than the bright base')
+
+  const ttsCalls = app.calls.filter((entry) => entry.url.includes('/v1/tools/tts'))
+  assert.deepEqual(ttsCalls.map((entry) => entry.body.voice_id), ['stella', 'stella', 'stella'])
+  assert.ok(ttsCalls.every((entry) => entry.body.voice_id === 'stella' || entry.body.voice_id === 'tide'))
+})
+
+test('POST /speak uses the local dialect voice when available and does not call TTS upstream', async () => {
+  const app = setup({ sayImpl: async () => makeWav(4_800) })
+  const response = await call(app.route('/speak'), post({ text: '你好呀。', voiceId: 'cantonese' }))
+  assert.equal(response.status, 200)
+  assert.equal(response.json.voiceId, 'cantonese')
+  assert.equal(app.calls.filter((entry) => entry.url.includes('/v1/tools/tts')).length, 0)
+  assert.ok(Buffer.from(response.json.audioBase64, 'base64').length > 44)
 })
 
 test('POST /speak follows the character and honours an explicit voiceId', async () => {
@@ -716,6 +849,267 @@ test('GET /tasks lists dispatched work and serves its node chain', async () => {
 
   const missing = await call(app.route('/tasks'), { url: '/tasks?taskId=nope' })
   assert.equal(missing.status, 404)
+})
+
+test('task memory: dispatch, settle, feedback and next conversation recall survive a Host restart', async () => {
+  const memoryPath = join(mkdtempSync(join(tmpdir(), 'vc-memory-flow-')), 'memory.json')
+  const app = setup({
+    memoryPath,
+    replies: ['{"say":"上次改文案做完了，老板说不错。"}'],
+  })
+
+  // 1. 派活
+  const dispatched = await call(
+    app.route('/dispatch'),
+    post({
+      text: '把登录页文案改口语一点',
+      title: '改文案',
+      utterance: '帮我改下登录页文案',
+      sessionId: 's-1',
+    }),
+  )
+  assert.equal(dispatched.status, 200)
+  const taskId = dispatched.json.taskId
+
+  // 2. 完成并写入记忆
+  app.ctx.emit('agent/status', { agent: { id: 's-1' }, status: 'running' })
+  app.ctx.emit('agent/status', { agent: { id: 's-1' }, status: 'idle' })
+  let events
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    events = await call(app.route('/events'), {
+      method: 'GET',
+      url: ROUTE_PREFIX + '/events?since=0',
+    })
+    if (events.json.events.length > 0) break
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.equal(events.json.events[0].type, 'task-done')
+
+  // 3. 按关键词 + 时间读回
+  const query =
+    ROUTE_PREFIX +
+    '/memory?q=' +
+    encodeURIComponent('登录页 口语') +
+    '&from=0&to=4102444800000&limit=5'
+  const found = await call(app.route('/memory'), { method: 'GET', url: query })
+  assert.equal(found.status, 200)
+  assert.equal(found.json.ok, true)
+  assert.equal(found.json.path, memoryPath)
+  assert.equal(found.json.total, 1)
+  const record = found.json.records[0]
+  assert.equal(record.taskId, taskId)
+  assert.equal(record.sessionId, 's-1')
+  assert.equal(record.title, '改文案')
+  assert.equal(record.status, 'done')
+  assert.equal(record.summary, '改好了，登录页文案现在更像人话了。')
+  assert.equal(record.utterance, '帮我改下登录页文案')
+  assert.equal(record.feedback, '')
+  assert.ok(Date.parse(record.at) > 0)
+  assert.ok(Date.parse(record.dispatchedAt) > 0)
+
+  // 4. 老板反馈写入，再按关键词读回
+  const feedback = await call(
+    app.route('/memory/feedback'),
+    post({ taskId, feedback: '这次改得不错，够口语' }),
+  )
+  assert.equal(feedback.status, 200)
+  assert.equal(feedback.json.record.taskId, taskId)
+  assert.equal(feedback.json.record.feedback, '这次改得不错，够口语')
+  assert.ok(feedback.json.record.feedbackAt)
+  const byFeedback = await call(app.route('/memory'), {
+    method: 'GET',
+    url: ROUTE_PREFIX + '/memory?q=' + encodeURIComponent('不错'),
+  })
+  assert.equal(byFeedback.json.total, 1)
+  assert.equal(byFeedback.json.records[0].feedback, '这次改得不错，够口语')
+
+  // 5. 下次对话：宿主把记忆注入模型 prompt
+  const turn = await call(
+    app.route('/turn'),
+    post({ utterance: '上次我让你改的文案，结果怎么样？' }),
+  )
+  assert.equal(turn.status, 200)
+  assert.equal(turn.json.kind, 'chat')
+  assert.match(turn.json.reply, /改文案/)
+  const request = app.calls.at(-1)
+  const memoryPrompt = request.body.messages.find(
+    (message) => message.role === 'system' && message.content.includes('任务记忆'),
+  )
+  assert.ok(memoryPrompt, 'the next conversation prompt must include task memory')
+  assert.match(memoryPrompt.content, /改文案/)
+  assert.match(memoryPrompt.content, /登录页文案现在更像人话了/)
+  assert.match(memoryPrompt.content, /老板反馈：这次改得不错，够口语/)
+
+  // 6. 插件重载 / Host 重启后仍能从磁盘读回
+  const file = JSON.parse(readFileSync(memoryPath, 'utf8'))
+  assert.equal(file.version, 1)
+  assert.equal(file.records.length, 1)
+  assert.equal(file.records[0].feedback, '这次改得不错，够口语')
+  const restarted = setup({ memoryPath })
+  const afterRestart = await call(restarted.route('/memory'), {
+    method: 'GET',
+    url: ROUTE_PREFIX + '/memory?q=' + encodeURIComponent('改文案'),
+  })
+  assert.equal(afterRestart.status, 200)
+  assert.equal(afterRestart.json.total, 1)
+  assert.equal(afterRestart.json.records[0].summary, '改好了，登录页文案现在更像人话了。')
+  assert.equal(afterRestart.json.records[0].feedback, '这次改得不错，够口语')
+})
+
+test('POST /memory writes manually and query filters are validated', async () => {
+  const app = setup()
+  const written = await call(
+    app.route('/memory'),
+    post({
+      title: '整理笔记',
+      summary: '整理了三条要点',
+      at: '2026-12-21T09:00:00.000Z',
+      feedback: '先这样',
+    }),
+  )
+  assert.equal(written.status, 201)
+  assert.equal(written.json.ok, true)
+  assert.equal(written.json.record.at, '2026-12-21T09:00:00.000Z')
+  assert.equal(written.json.record.feedback, '先这样')
+
+  const read = await call(app.route('/memory'), {
+    method: 'GET',
+    url:
+      ROUTE_PREFIX +
+      '/memory?q=' +
+      encodeURIComponent('笔记 三条') +
+      '&from=' +
+      encodeURIComponent('2026-12-21T08:59:00.000Z') +
+      '&to=' +
+      encodeURIComponent('2026-12-21T09:01:00.000Z'),
+  })
+  assert.equal(read.status, 200)
+  assert.equal(read.json.total, 1)
+  assert.equal(read.json.records[0].title, '整理笔记')
+
+  const outsideWindow = await call(app.route('/memory'), {
+    method: 'GET',
+    url: ROUTE_PREFIX + '/memory?from=' + encodeURIComponent('2026-12-22T00:00:00.000Z'),
+  })
+  assert.equal(outsideWindow.status, 200)
+  assert.equal(outsideWindow.json.total, 0)
+
+  for (const query of ['?from=nope', '?from=2026-12-22&to=2026-12-21', '?limit=0', '?limit=101', '?offset=-1']) {
+    const bad = await call(app.route('/memory'), {
+      method: 'GET',
+      url: ROUTE_PREFIX + '/memory' + query,
+    })
+    assert.equal(bad.status, 400, 'expected 400 for ' + query)
+    assert.equal(bad.json.ok, false)
+  }
+
+  const missingFeedback = await call(
+    app.route('/memory/feedback'),
+    post({ id: 'mem-missing', feedback: '不错' }),
+  )
+  assert.equal(missingFeedback.status, 404)
+  const missingTarget = await call(app.route('/memory/feedback'), post({ feedback: '不错' }))
+  assert.equal(missingTarget.status, 400)
+  const badWrite = await call(app.route('/memory'), post({ title: '', summary: '有摘要' }))
+  assert.equal(badWrite.status, 400)
+  const badAt = await call(app.route('/memory'), post({ title: '标题', summary: '摘要', at: '不是时间' }))
+  assert.equal(badAt.status, 400)
+  const badStatus = await call(
+    app.route('/memory'),
+    post({ title: '标题', summary: '摘要', status: 'unknown' }),
+  )
+  assert.equal(badStatus.status, 400)
+})
+
+test('POST /memory returns 409 when a backdated record would be evicted immediately', async () => {
+  const app = setup({ memoryLimit: 2 })
+  for (const [title, at] of [
+    ['二', '2026-12-21T10:00:00.000Z'],
+    ['三', '2026-12-21T11:00:00.000Z'],
+  ]) {
+    const written = await call(app.route('/memory'), post({ title, summary: title + '的结果', at }))
+    assert.equal(written.status, 201)
+  }
+  const early = await call(
+    app.route('/memory'),
+    post({ title: '早', summary: '很早的结果', at: '2026-12-21T09:00:00.000Z' }),
+  )
+  assert.equal(early.status, 409)
+  assert.equal(early.json.ok, false)
+  assert.equal(early.json.code, 'memory-evicted')
+  const listed = await call(app.route('/memory'), { method: 'GET', url: ROUTE_PREFIX + '/memory' })
+  assert.deepEqual(listed.json.records.map((record) => record.title), ['三', '二'])
+})
+
+test('task-failed settlement also persists a memory record', async () => {
+  const app = setup()
+  const dispatched = await call(
+    app.route('/dispatch'),
+    post({
+      text: '跑一个会失败的任务',
+      title: '失败任务',
+      utterance: '帮我跑一下这个任务',
+      sessionId: 's-1',
+    }),
+  )
+  assert.equal(dispatched.status, 200)
+  app.ctx.emit('agent/error', { agent: { id: 's-1' }, error: '模型超时' })
+  let events
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    events = await call(app.route('/events'), {
+      method: 'GET',
+      url: ROUTE_PREFIX + '/events?since=0',
+    })
+    if (events.json.events.length > 0) break
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  assert.equal(events.json.events[0].type, 'task-failed')
+  const memory = await call(app.route('/memory'), {
+    method: 'GET',
+    url: ROUTE_PREFIX + '/memory?q=' + encodeURIComponent('失败任务'),
+  })
+  assert.equal(memory.status, 200)
+  assert.equal(memory.json.total, 1)
+  const record = memory.json.records[0]
+  assert.equal(record.taskId, dispatched.json.taskId)
+  assert.equal(record.title, '失败任务')
+  assert.equal(record.status, 'failed')
+  assert.equal(record.summary, '模型超时')
+  assert.equal(record.task, '跑一个会失败的任务')
+  assert.equal(record.utterance, '帮我跑一下这个任务')
+})
+
+test('POST /turn/stream carries persisted task memory into the streaming prompt', async () => {
+  const memoryPath = join(mkdtempSync(join(tmpdir(), 'vc-memory-stream-')), 'memory.json')
+  const app = setup({
+    memoryPath,
+    streams: [
+      [
+        'data: ' +
+          JSON.stringify({ choices: [{ delta: { content: '上次改文案做完了。\n' } }] }) +
+          '\n\n',
+      ],
+    ],
+  })
+  const written = await call(
+    app.route('/memory'),
+    post({ title: '改文案', summary: '登录页文案改成口语版了', feedback: '这次不错' }),
+  )
+  assert.equal(written.status, 201)
+
+  const response = await call(
+    app.route('/turn/stream'),
+    post({ utterance: '上次改文案结果怎么样？' }),
+  )
+  assert.equal(response.status, 200)
+  assert.match(response.body, /event: sentence/)
+  const request = app.calls.at(-1)
+  const memoryPrompt = request.body.messages.find(
+    (message) => message.role === 'system' && message.content.includes('任务记忆'),
+  )
+  assert.ok(memoryPrompt, 'the streaming prompt must include task memory')
+  assert.match(memoryPrompt.content, /登录页文案改成口语版了/)
+  assert.match(memoryPrompt.content, /老板反馈：这次不错/)
 })
 
 test('POST routes reject a cross-origin page with 403', async () => {

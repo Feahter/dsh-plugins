@@ -62,6 +62,7 @@ function mount(sessionQuery) {
     logger: { info() {}, warn() {}, error() {} },
     get(name) {
       if (name === 'sessionQuery') return sessionQuery
+      if (name === 'connection') return { requestRejection: () => undefined }
       return undefined
     },
     inject(names, callback) {

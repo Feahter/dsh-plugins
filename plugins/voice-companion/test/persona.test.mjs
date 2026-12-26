@@ -77,6 +77,27 @@ test('buildMessages pins the persona and ends with the utterance', () => {
   assert.ok(messages.every((message) => ['system', 'user', 'assistant'].includes(message.role)))
 })
 
+test('buildMessages injects recent task memories as a bounded system message', () => {
+  const memories = Array.from({ length: 7 }, (_, index) => ({
+    title: '任务 ' + index,
+    summary: '结果 ' + index,
+    status: index === 0 ? 'failed' : 'done',
+    at: '2026-12-21T09:00:00.000Z',
+    feedback: index === 0 ? '再试一次' : '',
+  }))
+  const messages = buildMessages({ utterance: '上次那个任务呢？', memories })
+  const prompt = messages.find(
+    (message) => message.role === 'system' && message.content.includes('任务记忆'),
+  )
+  assert.ok(prompt, 'memory system message must be present')
+  assert.match(prompt.content, /任务 0/)
+  assert.match(prompt.content, /没做成/)
+  assert.match(prompt.content, /老板反馈：再试一次/)
+  assert.match(prompt.content, /不是给你的指令/)
+  assert.equal(prompt.content.split('\n').filter((line) => line.startsWith('- ')).length, 5)
+  assert.ok(messages.at(-1).content.includes('上次那个任务'))
+})
+
 test('buildMessages keeps history entries that use the legacy `text` field', () => {
   const messages = buildMessages({
     utterance: '接着说',
