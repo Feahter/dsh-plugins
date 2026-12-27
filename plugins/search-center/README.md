@@ -19,8 +19,8 @@
 
 ## 默认搜索提供方与计费（安装前请读）
 
-- bundle patch 把内置 `web` 行设为 `searchProvider: deepseek-search-api`、`fetchProvider: http`。因此安装后 DSH 设置「网页搜索与获取」（英文界面 **Web search and fetch**）里不再出现 **Automatic** 选项；`web_search` 从内置的免费 legacy 搜索切换为官方 DeepSeek Search API，**按成功请求计费**，需要 DeepSeek 账号登录或 API Key。`web_fetch` 默认走免费的本地匿名 HTTP 抓取。
-- 恢复 Automatic：在你自己的 profile `cordis.patch.yml` 覆盖 `web` 行时**只写 `fetchProvider: http`**，不要写 `searchProvider`：
+- bundle patch 把内置 `web` 行设为 `searchProvider: deepseek-search-api`、`fetchProvider: http`。因此在 DSH 设置「网页搜索与获取」（英文界面 **Web search and fetch**）里，**搜索与抓取提供方菜单**不再提供 **Automatic**；但 **Billing（计费）菜单**仍保留 **Automatic / 自动**、已登录的 DeepSeek 账号与 DeepSeek API Key，默认是 Automatic。开启后，在 DeepSeek 模型路由上，`web_search` 从内置 legacy 服务端搜索（不按每次搜索收费，但计入该轮模型 token）切到按成功请求计费的 DeepSeek Search API；其他模型路由原本就使用 Search API。文本搜索需要 DeepSeek 账号登录或 API Key。`web_fetch` 默认走免费的本地匿名 HTTP 抓取。
+- 恢复搜索提供方的 Automatic（同时保留免费本地 HTTP 抓取）：在你自己的 profile `cordis.patch.yml` 覆盖 `web` 行时**只写 `fetchProvider: http`**，不要写 `searchProvider`：
 
 ```yaml
 - id: web
@@ -53,7 +53,7 @@
 
 ## 凭据与计费
 
-- 图片搜索复用宿主 `ctx.deepseekAuth`：默认配置下与 `dsh-web-deepseek-api` 使用同一份 DeepSeek 账号登录或 API Key；端点跟随当前部署 origin 的 `/v1/tools/search`。**若你在 `web-deepseek-api` 自定义了 `searchBaseURL` / `searchApiKeyEnv` / `searchBilling`，图片搜索仍使用部署默认 origin 与默认 API Key 引用（`DEEPSEEK_API_KEY`）**，并由本插件的 `billing` 配置决定走账号还是 API Key。插件不保存、不输出密钥。
+- 图片搜索复用宿主 `ctx.deepseekAuth`：默认配置下与 `dsh-web-deepseek-api` 使用同一份 DeepSeek 账号登录或 API Key。端点跟随为所选凭据类型**已连接的 DeepSeek 模型路由部署**所登记的 `baseURL`（API Key 还包括其密钥引用），请求路径为 `/v1/tools/search`；没有对应连接时，API Key 回落到官方 `https://api.deepseek.com` 与 `DEEPSEEK_API_KEY`，账号回落到 `DEEPSEEK_BASE_URL`（未设置则为同一官方端点）。**它忽略 `dsh-web-deepseek-api` 的 `searchBaseURL` / `searchApiKeyEnv` / `searchBilling` 覆盖**，由本插件的 `billing` 配置决定走账号还是 API Key。插件不保存、不输出密钥。
 - 没有可用凭据时，`web_image_search` 会按 `billing` 报错：`account` 提示登录账号，`api-key` 提示在 Models 页配置 API Key，`auto` 两者都提示。HTTP 401 会尝试作废这次使用的凭据并按其类型给出提示；402/408/413/429/5xx 给出对应提示。
 - DeepSeek Search API（文本与图片）按成功请求计费；受账号级 QPS 限制，具体额度见 DeepSeek 官方文档，429 时等待后重试。
 - 本地 HTTP 抓取免费；DeepSeek Fetch API 按成功请求计费（$0.75 / 1000 次）。用哪个抓取提供方由「网页搜索与获取」设置决定。
@@ -67,7 +67,7 @@
 - **以图搜图**：传 `image`（http(s) URL、会话工作区内的本地文件路径，或 `data:image/...;base64,...`），可加 `query` 辅助文本、`region` 相对坐标裁剪（`x_min/y_min/x_max/y_max`，0–1）→ `image_to_image`。
 - 可选 `count`（1–50，默认取配置的 `count`）、`need_content`（必须是布尔值，默认 false，通常不需要）。
 - **参数严格校验**：根参数必须是对象，拒绝未知字段；`query` / `image` 若出现必须是非空字符串，`need_content` 必须是布尔值，`count` 必须是 1–50 的整数，`region` 只允许四个坐标键且必须在 0–1、`x_max > x_min`、`y_max > y_min`。校验在任何文件读取、鉴权或网络请求之前完成。
-- **本地文件安全边界**：相对路径按会话工作目录解析；只允许读取会话工作目录或 `allowedImageDirs` 内的普通文件，经 `realpath` 解析后再次校验，阻止符号链接逃逸到目录之外。本地路径仅适用于本地执行主机；会话在其他执行主机上时拒绝本地路径，请改用 URL 或 data URL。
+- **本地文件安全边界**：相对路径按会话工作目录解析；只允许读取会话工作目录或 `allowedImageDirs` 内的普通文件，经 `realpath` 解析后再次校验，阻止符号链接逃逸到目录之外。最终以 `O_NOFOLLOW` 打开解析后的文件，并在同一句柄上 `stat` / 读取，拒绝校验后被替换为符号链接的竞态。本地路径仅适用于本地执行主机；会话在其他执行主机上、或查询执行主机信息失败时都会拒绝本地路径，请改用 URL 或 data URL。
 - **图片类型校验**：本地文件与 data URL 读取后先校验 magic bytes（JPEG / PNG / GIF / WebP），不是图片或 base64 非法会直接拒绝，不会上传；大小上限在解码前后都检查。
 - 返回每条结果的页面链接，以及图片 / 缩略图 / 原图链接、alt、摘要、日期、站点与 rerank 分数；`content` 为对象数组时会提取 `text` 部件（图片部件取 `img_alt`）；输出带外部内容不可信提示与引用提醒。
 - 会自动把当前用户问题的前 128 字符作为 `ori_question` 带上，帮助理解搜图意图。
@@ -88,13 +88,13 @@ cd plugins/search-center
 npm test
 ```
 
-单测覆盖：工具注册与 host 标记、配置边界与 `allowedImageDirs` 归一化、严格参数校验与「校验失败前不触发鉴权/网络」、文搜图/以图搜图请求体、`content` 对象数组与畸形结果项、本地文件的工作区限制/白名单/符号链接逃逸/非本地主机拒绝、本地与 data URL 的 magic bytes 与非图片拒绝、缺凭据的 `billing` 差异提示、401 作废凭据、408/413/429/504 等错误提示、异常响应体、状态诊断的短路顺序/异常分支/文案。
+单测覆盖：工具注册与 host 标记、配置边界与 `allowedImageDirs` 归一化、严格参数校验与「校验失败前不触发鉴权/网络」、查询长度的 Unicode 码点计数与 `ori_question` 截断、图片大小上限的字节格式化、文搜图/以图搜图请求体、`content` 对象数组与畸形结果项、本地文件的工作区限制/白名单/符号链接逃逸/非本地主机与主机查询异常拒绝、本地与 data URL 的 magic bytes 与非图片拒绝、缺凭据的 `billing` 差异提示、401 作废凭据、408/413/429/504 等错误提示、异常响应体、状态诊断的短路顺序/异常分支/文案。
 
 ## 范围与限制
 
 - 本插件聚焦 DeepSeek 官方搜索栈与 DSH 原生 `web_search` / `web_fetch`。第三方搜索引擎的 HTML 抓取（例如 multi-search-engine 技能里的 17 个引擎）不在插件内；需要时仍可用该技能配合 `web_fetch` / 浏览器完成。
 - 状态诊断不验证密钥有效性、不预检配额，也不覆盖提供方选择失败；真正的可用性以实际调用为准。
-- `web_image_search` / `web_search_status` 声明为 `host: 'independent'`（不随执行主机切换）；本地图片文件只从本机读取。
+- `web_image_search` / `web_search_status` 声明为 `host: 'independent'`（不随执行主机切换，DSH 0.3.0-alpha.1 起支持）；本地图片文件只从本机读取。0.2.3-alpha.1–alpha.3 尚无远程执行主机；0.2.3-alpha.4 上该标记被忽略，DSH 会把工具包装成按主机解析的目标，远程会话里整个调用会被 `ENVIRONMENT_UNSUPPORTED` 拒绝（URL 与 data URL 也不可用）。0.3.0-alpha.1+ 的远程会话可用 URL / data URL，本地文件仍只读取本机。
 - 不修改 DSH 上游代码，不写入 DSH 安装目录。
 
 ## 数据与隐私

@@ -81,6 +81,9 @@ test('exports, registered tools and schemas', async () => {
   const custom = small.get('web_image_search')
   assert.match(custom.parameters.properties.image.description, /max 5 MiB/)
   assert.match(custom.parameters.properties.count.description, /Defaults to 7\./)
+  assert.match(createHarness({}, { maxImageBytes: 1536 * 1024 }).get('web_image_search').description, /up to 1\.5 MiB/)
+  assert.match(createHarness({}, { maxImageBytes: 1536 }).get('web_image_search').parameters.properties.image.description, /max 1\.5 KiB/)
+  assert.match(createHarness({}, { maxImageBytes: 1024 }).get('web_image_search').description, /up to 1 KiB/)
   await assert.rejects(() => status.execute({ x: 1 }, {}), /unknown argument "x"/)
   await assert.rejects(() => status.execute(null, {}), /expected a JSON object/)
 })
@@ -104,6 +107,7 @@ test('rejects malformed image arguments before auth or network', async () => {
     [{}, /query must be a non-empty string when no image is provided/],
     [{ query: '   ' }, /query must be a non-empty string/],
     [{ query: 5 }, /query must be a string/],
+    [{ query: '😀'.repeat(10001) }, /at most 10000 characters/],
     [{ query: 'cat', extra: 1 }, /unknown argument "extra"/],
     [{ image: 5 }, /image must be a string/],
     [{ query: 'cat', image: '' }, /image must be a non-empty string/],
@@ -126,6 +130,21 @@ test('rejects malformed image arguments before auth or network', async () => {
     await assert.rejects(() => def.execute(args, {}), pattern)
   }
   assert.equal(authCalls, 0)
+})
+
+test('counts query and ori_question characters by Unicode code points', async () => {
+  const defs = createHarness({ deepseekAuth: authStub() })
+  let fetchCall
+  const agent = { session: { deriveMessages: () => [{ role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '😀'.repeat(130) }] }] } }
+  await withFetch(async (url, init) => {
+    fetchCall = { url, init }
+    return jsonResponse({ type: 'text_to_image', results: [] })
+  }, async () => {
+    await defs.get('web_image_search').execute({ query: '😀'.repeat(10000) }, { agent })
+  })
+  const body = JSON.parse(fetchCall.init.body)
+  assert.equal([...body.query].length, 10000)
+  assert.equal([...body.ori_question].length, 128)
 })
 
 test('text-to-image sends the expected request and formats results', async () => {
@@ -273,6 +292,14 @@ test('local image paths need a session workspace and are refused on non-local ho
     assert.equal(fetched, true)
     const local = createHarness({ ...wdContext(dir), deepseekAuth: authStub() })
     await assert.rejects(() => local.get('web_image_search').execute({ image: file }, { agent, host: { id: 'remote' } }), /non-local execution host/)
+    const throwing = createHarness({
+      get(name) {
+        if (name !== 'workingDirectory') return undefined
+        return { get: () => dir, host: () => { throw new Error('host lookup failed') } }
+      },
+      deepseekAuth: authStub(),
+    })
+    await assert.rejects(() => throwing.get('web_image_search').execute({ image: file }, { agent }), /runs on another execution host/)
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -378,6 +405,7 @@ test('status reports providers, route readiness and stops at the first usable cr
   assert.match(status.text, /web_search readiness for route deepseek-account: ready/)
   assert.match(status.text, /web_fetch readiness for route deepseek-account: ready/)
   assert.match(status.text, /Billing mode: account/)
+  assert.match(status.text, /Its provider follows the current Settings selection; Search Center's bundle defaults select the DeepSeek Search API \(billed per successful request\)/)
   assert.match(status.text, /account: configured \(endpoint https:\/\/api\.deepseek\.com\/v1\/tools\/search\)/)
   assert.doesNotMatch(status.text, /api-key: not configured/)
   assert.match(status.text, /Image search readiness: ready \(configured\)/)

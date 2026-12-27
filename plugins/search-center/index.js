@@ -9,7 +9,8 @@
  *   - 状态诊断：注册 web_search_status，只读检查提供方注册、当前路由就绪度与图片搜索凭据，
  *     不发起网络请求、不输出密钥。
  */
-import { readFile, realpath, stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { open, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute, resolve, sep } from 'node:path'
 
@@ -36,6 +37,18 @@ const CITE_NOTE = 'Cite the relevant page URLs above as markdown links in your a
 const IMAGE_ARG_KEYS = new Set(['query', 'image', 'region', 'count', 'need_content'])
 const REGION_KEYS = ['x_min', 'y_min', 'x_max', 'y_max']
 const READINESS_NOTE = 'Readiness reflects provider authentication checks only: provider selection failures and key validity are not checked.'
+
+function formatBytes(bytes) {
+  if (bytes >= MIB) {
+    const mib = bytes / MIB
+    return `${Number.isInteger(mib) ? mib : Number(mib.toFixed(2))} MiB`
+  }
+  if (bytes >= 1024) {
+    const kib = bytes / 1024
+    return `${Number.isInteger(kib) ? kib : Number(kib.toFixed(1))} KiB`
+  }
+  return `${bytes} bytes`
+}
 
 export function normalizeConfig(config) {
   const raw = config && typeof config === 'object' ? config : {}
@@ -117,7 +130,7 @@ function parseImageArgs(args, config) {
     if (typeof args.query !== 'string') throw fail('invalid arguments: query must be a string')
     query = args.query.trim()
     if (query.length === 0) throw fail('invalid arguments: query must be a non-empty string')
-    if (query.length > MAX_QUERY_CHARS) throw fail(`invalid arguments: query must be at most ${MAX_QUERY_CHARS} characters`)
+    if ([...query].length > MAX_QUERY_CHARS) throw fail(`invalid arguments: query must be at most ${MAX_QUERY_CHARS} characters`)
   }
   if (image === undefined && query === undefined) throw fail('invalid arguments: query must be a non-empty string when no image is provided')
   let region
@@ -168,7 +181,7 @@ function localWorkingDirectory(ctx, agent) {
   let directory
   let remote = false
   try { directory = service?.get?.(agent?.session) } catch { directory = undefined }
-  try { remote = service?.host?.(agent?.session) !== undefined } catch { remote = false }
+  try { remote = service?.host?.(agent?.session) !== undefined } catch { remote = true }
   if (typeof directory !== 'string' || directory.length === 0 || !isAbsolute(directory)) directory = undefined
   return { directory, remote }
 }
@@ -194,15 +207,24 @@ async function localImage(value, ctx, agent, exec, config) {
     if (real === realRoot || real.startsWith(prefix)) { inside = true; break }
   }
   if (!inside) throw fail(`invalid arguments: local image path is outside the session workspace and allowedImageDirs: ${value}`)
-  let info
-  try { info = await stat(real) } catch { throw fail(`image file not found: ${value}`) }
-  if (!info.isFile()) throw fail(`image path is not a file: ${value}`)
-  if (info.size <= 0) throw fail(`image file is empty: ${value}`)
-  if (info.size > config.maxImageBytes) throw fail(`image file exceeds ${config.maxImageBytes} bytes: ${value}`)
-  const bytes = await readFile(real)
-  if (bytes.length > config.maxImageBytes) throw fail(`image file exceeds ${config.maxImageBytes} bytes: ${value}`)
-  if (!isSupportedImage(bytes)) throw fail('image file must be a JPEG, PNG, GIF, or WebP image')
-  return { base64: bytes.toString('base64') }
+  let handle
+  try {
+    handle = await open(real, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  } catch {
+    throw fail(`image file not found: ${value}`)
+  }
+  try {
+    const info = await handle.stat()
+    if (!info.isFile()) throw fail(`image path is not a file: ${value}`)
+    if (info.size <= 0) throw fail(`image file is empty: ${value}`)
+    if (info.size > config.maxImageBytes) throw fail(`image file exceeds ${config.maxImageBytes} bytes: ${value}`)
+    const bytes = await handle.readFile()
+    if (bytes.length > config.maxImageBytes) throw fail(`image file exceeds ${config.maxImageBytes} bytes: ${value}`)
+    if (!isSupportedImage(bytes)) throw fail('image file must be a JPEG, PNG, GIF, or WebP image')
+    return { base64: bytes.toString('base64') }
+  } finally {
+    await handle.close()
+  }
 }
 
 async function imageField(value, ctx, agent, exec, config) {
@@ -249,7 +271,7 @@ function latestQuestion(agent) {
     const parts = Array.isArray(prompt.content) ? prompt.content : []
     const text = parts.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n').trim()
     if (text.length === 0) return undefined
-    return text.slice(0, 128)
+    return Array.from(text).slice(0, 128).join('')
   } catch { return undefined }
 }
 
@@ -389,7 +411,7 @@ async function buildStatus(ctx, config, route) {
   }
   lines.push(`- Image search readiness: ${state.imageSearchReady ? 'ready (configured)' : 'NOT READY'}`)
   lines.push('', 'Capabilities:')
-  lines.push('- web_search: built-in tool; multiple queries per call, site:/lang:/after:/before: operators; DeepSeek Search API (billed per successful request).')
+  lines.push('- web_search: built-in tool; multiple queries per call, site:/lang:/after:/before: operators. Its provider follows the current Settings selection; Search Center\'s bundle defaults select the DeepSeek Search API (billed per successful request).')
   lines.push('- web_fetch: built-in tool; Search Center defaults to free local anonymous HTTP (fetchProvider: http). DeepSeek Fetch API can be selected in DSH Settings → Web search and fetch (billed per successful request).')
   lines.push('- web_image_search: text_to_image (query) or image_to_image (image URL, local file inside the session workspace, or data URL; optional query and relative crop region); count 1-50; billed per successful Search API request.')
   const fixes = []
@@ -407,7 +429,7 @@ async function buildStatus(ctx, config, route) {
 
 export function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig)
-  const maxMiB = Math.floor(config.maxImageBytes / MIB)
+  const maxImage = formatBytes(config.maxImageBytes)
 
   ctx.tools.register({
     name: 'web_image_search',
@@ -415,14 +437,14 @@ export function apply(ctx, rawConfig) {
     description:
       'Search images on the web through DeepSeek official image search. ' +
       'Text-to-image: provide query only. Image-to-image (以图搜图 / reverse image search): provide image as an http(s) URL, a local file path inside the session workspace, or a base64 data URL; optionally add query and a relative crop region. ' +
-      `Local files are read and uploaded to the DeepSeek Search API (JPEG/PNG/GIF/WebP, up to ${maxMiB} MiB); the first 128 characters of the latest user question are sent as ori_question. ` +
+      `Local files are read and uploaded to the DeepSeek Search API (JPEG/PNG/GIF/WebP, up to ${maxImage}); the first 128 characters of the latest user question are sent as ori_question. ` +
       'Use when the user asks for pictures/posters/logos/screenshots matching a description, or wants to identify, find the source of, or find similar images to a given image. ' +
       'Returns page links plus image, thumbnail, and original-image links; cite the relevant page URLs in your answer.',
     parameters: {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Text query to search images with. Required for text-to-image; optional auxiliary query for image-to-image.' },
-        image: { type: 'string', description: `Query image for image-to-image search: http(s) URL, local file path inside the session workspace, or data:image/...;base64,... data URL (max ${maxMiB} MiB).` },
+        image: { type: 'string', description: `Query image for image-to-image search: http(s) URL, local file path inside the session workspace, or data:image/...;base64,... data URL (max ${maxImage}).` },
         region: {
           type: 'object',
           description: 'Optional crop region of the query image in relative [0,1] coordinates; only with image.',
