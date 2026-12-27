@@ -1,12 +1,12 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-task-ledger',
+  id: 'dsh-task-ledger-feahter',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
 
     const NS = 'task-ledger';
     // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
-    const PKG = 'dsh-task-ledger';
+    const PKG = 'dsh-task-ledger-feahter';
     const PANEL_KEY = 'task-ledger';
     const API_PREFIX = '/api/task-ledger';
     // The sidebar icon sits beside the other panel entries of the profile.

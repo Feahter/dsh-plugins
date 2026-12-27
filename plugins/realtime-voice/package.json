@@ -1,8 +1,7 @@
 {
-  "name": "dsh-realtime-voice",
+  "name": "dsh-realtime-voice-feahter",
   "description": "Continuous realtime dictation for the composer, powered by the local SenseVoice recognizer",
   "version": "0.4.2",
-  "private": true,
   "type": "module",
   "main": "index.js",
   "exports": {

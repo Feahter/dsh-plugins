@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: "dsh-novel-forge",
+  id: "dsh-novel-forge-feahter",
   factory(require) {
     var __dshRequire = require;
     var module = { exports: {} };

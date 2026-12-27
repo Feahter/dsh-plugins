@@ -1,5 +1,5 @@
 
-window.__ModuleLoader__.load({id:`dsh-sidebar-entries`,factory:require=>{var module={exports:{}};var exports=module.exports;Object.defineProperty(exports,Symbol.toStringTag,{value:`Module`});let _deepseek_ai_dsh_client_store=require("@deepseek-ai/dsh-client-store");let _deepseek_ai_dsh_client_ui_slots_client=require("@deepseek-ai/dsh-client-ui-slots/client");let react_jsx_runtime=require("react/jsx-runtime");let _deepseek_ai_dsh_client_ui_primitives_client=require("@deepseek-ai/dsh-client-ui-primitives/client");let react=require("react");const FIXED_PANEL_ID=`plugins`;const NO_PANELS=[];
+window.__ModuleLoader__.load({id:`dsh-sidebar-entries-feahter`,factory:require=>{var module={exports:{}};var exports=module.exports;Object.defineProperty(exports,Symbol.toStringTag,{value:`Module`});let _deepseek_ai_dsh_client_store=require("@deepseek-ai/dsh-client-store");let _deepseek_ai_dsh_client_ui_slots_client=require("@deepseek-ai/dsh-client-ui-slots/client");let react_jsx_runtime=require("react/jsx-runtime");let _deepseek_ai_dsh_client_ui_primitives_client=require("@deepseek-ai/dsh-client-ui-primitives/client");let react=require("react");const FIXED_PANEL_ID=`plugins`;const NO_PANELS=[];
 
 		//#region lib/types/client/entrySettings.js
 		/** localStorage key holding the user's sidebar entry order and hidden (unpinned) ids. */

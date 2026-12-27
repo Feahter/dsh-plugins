@@ -178,7 +178,7 @@ export function apply(ctx, options = {}) {
   const getApiKey = typeof options.getApiKey === 'function' ? options.getApiKey : createApiKeyReader(configPath)
   const fetchImpl = typeof options.fetchImpl === 'function' ? options.fetchImpl : globalThis.fetch
   const now = typeof options.now === 'function' ? options.now : () => Date.now()
-  const versionChecker = options.versionChecker ?? createVersionChecker({ pluginName: 'dsh-voice-companion' })
+  const versionChecker = options.versionChecker ?? createVersionChecker({ pluginName: 'dsh-voice-companion-feahter' })
 
   const brain = createBrain({
     fetchImpl,

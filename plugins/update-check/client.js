@@ -9,7 +9,7 @@
  * only by the detached installer after the app has fully quit.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-update-check',
+  id: 'dsh-update-check-feahter',
   factory(require) {
     const React = require('react')
     const h = React.createElement

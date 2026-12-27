@@ -1,12 +1,12 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-realtime-voice',
+  id: 'dsh-realtime-voice-feahter',
   factory(require) {
     const React = require('react');
     const h = React.createElement;
 
     const NS = 'realtime-voice';
     // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
-    const PKG = 'dsh-realtime-voice';
+    const PKG = 'dsh-realtime-voice-feahter';
     const VERSION = '0.4.2';
     const SAMPLE_RATE = 16000;
     const FRAME = 320; // 20 ms @ 16 kHz
@@ -2056,7 +2056,7 @@ window.__ModuleLoader__.load({
       try {
         ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
           name: 'plugins.bundle.config',
-          key: 'dsh-realtime-voice',
+          key: 'dsh-realtime-voice-feahter',
           locale: NS,
         }, SettingsView));
       } catch (_settingsSlotError) { debugNote('settings-slot:unavailable'); }

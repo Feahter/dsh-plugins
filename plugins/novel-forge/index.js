@@ -19,7 +19,7 @@ import { registerNovelTools } from './src/host/tools.js'
 import { createActivation } from './src/host/activation.js'
 import { createVersionChecker } from './version-check.js'
 
-export const name = 'dsh-novel-forge'
+export const name = 'dsh-novel-forge-feahter'
 
 export function dshHome(env = process.env) {
   return env.DSH_HOME || join(homedir(), '.dsh')

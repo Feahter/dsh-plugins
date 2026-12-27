@@ -400,7 +400,7 @@ for (const [lang, values] of Object.entries(copy)) {
 // ── 6. serve under this plugin's module id ──────────────────────────────────
 replaceOnce(
   "window.__ModuleLoader__.load({id:`@deepseek-ai/dsh-client-ui-sidebar`",
-  "window.__ModuleLoader__.load({id:`dsh-sidebar-entries`",
+  "window.__ModuleLoader__.load({id:`dsh-sidebar-entries-feahter`",
   "module id",
 );
 

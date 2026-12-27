@@ -314,7 +314,7 @@ function pass(name, detail) {
 // -------------------------------------------------------------------- tests
 
 async function main() {
-  assert.equal(moduleId, 'dsh-voice-control', 'module id');
+  assert.equal(moduleId, 'dsh-voice-control-feahter', 'module id');
   assert.equal(factoryCalls, 1, 'factory invoked once');
   assert.equal(typeof loaded.apply, 'function', 'exports apply');
   assert.equal(typeof loaded.__test, 'function' === 'x' ? 'x' : typeof loaded.__test, 'exports __test');

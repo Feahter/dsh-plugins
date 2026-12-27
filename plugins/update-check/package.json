@@ -1,5 +1,5 @@
 {
-  "name": "dsh-update-check",
+  "name": "dsh-update-check-feahter",
   "version": "0.3.1",
   "description": "DSH Desktop 版本更新检查：显示已安装版本与更新源的最新版本，一键交给应用内更新器；也可从 GitHub 下载源码在本机编译打包，实时显示下载、依赖安装与编译进度，退出应用后由独立脚本校验替换。",
   "license": "MIT",

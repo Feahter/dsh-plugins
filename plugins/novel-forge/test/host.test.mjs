@@ -500,7 +500,7 @@ test('GET /version 把版本自查结果原样返回', async () => {
   const engine = makeFakeEngine()
   const versionChecker = {
     check: async ({ refresh }) => ({
-      plugin: 'dsh-novel-forge',
+      plugin: 'dsh-novel-forge-feahter',
       current: '0.4.2',
       latest: '0.4.3',
       updateAvailable: true,

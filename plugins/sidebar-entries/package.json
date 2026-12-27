@@ -1,5 +1,5 @@
 {
-  "name": "dsh-sidebar-entries",
+  "name": "dsh-sidebar-entries-feahter",
   "version": "0.2.0",
   "description": "侧边栏入口设置：给左侧入口列表加一行「入口设置」，可调整上下顺序、隐藏不常用的入口，刷新与重启都保留。",
   "author": "Feahter",
@@ -18,7 +18,6 @@
     "visibility",
     "settings"
   ],
-  "private": true,
   "type": "module",
   "main": "index.js",
   "exports": {

@@ -108,7 +108,7 @@ async function main() {
     return `${Buffer.byteLength(clientSource, 'utf8')} bytes`;
   });
 
-  await check('C2', 'window.__ModuleLoader__.load receives {id:"dsh-task-ledger", factory}', async () => {
+  await check('C2', 'window.__ModuleLoader__.load receives {id:"dsh-task-ledger-feahter", factory}', async () => {
     const captured = [];
     const sandbox = {
       window: { __ModuleLoader__: { load(definition) { captured.push(definition); } } },
@@ -117,7 +117,7 @@ async function main() {
     vm.runInNewContext(clientSource, sandbox);
     assertEqual(captured.length, 1, 'load() call count');
     const definition = captured[0];
-    assertEqual(definition.id, 'dsh-task-ledger', 'module id');
+    assertEqual(definition.id, 'dsh-task-ledger-feahter', 'module id');
     assertEqual(typeof definition.factory, 'function', 'factory type');
     const Exported = definition.factory((name) => {
       if (name === 'react') {

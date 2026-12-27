@@ -1,4 +1,4 @@
-# Bundle patch for dsh-realtime-voice.
+# Bundle patch for dsh-realtime-voice-feahter.
 #
 # One row only. The Host half registers its two HTTP routes lazily and
 # translates through the Host `translator` service when one is installed,
@@ -7,5 +7,5 @@
 # `translator` row, keep that one: duplicate ids would provide the same service
 # twice.
 - insert:
-    - id: dsh-realtime-voice
-      name: 'dsh-realtime-voice'
+    - id: dsh-realtime-voice-feahter
+      name: 'dsh-realtime-voice-feahter'

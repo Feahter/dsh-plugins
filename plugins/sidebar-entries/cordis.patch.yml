@@ -1,4 +1,4 @@
-# Bundle patch for dsh-sidebar-entries.
+# Bundle patch for dsh-sidebar-entries-feahter.
 #
 # The plugin ships a patched copy of the sidebar client bundle: persisted entry
 # order and visibility (localStorage) plus the 「入口设置」 row and dialog.
@@ -13,4 +13,4 @@
   disabled: true
 - insert:
     - id: sidebar-entries
-      name: 'dsh-sidebar-entries'
+      name: 'dsh-sidebar-entries-feahter'

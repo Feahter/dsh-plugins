@@ -552,7 +552,7 @@ export function createAvatar(options = {}) {
 
   // 版本徽标：只在宿主说有新版本时显示，默认完全隐藏（面板本身很窄）。
   // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
-  const PKG = 'dsh-voice-companion';
+  const PKG = 'dsh-voice-companion-feahter';
 
   // 「新版本」徽标点击：优先跳到插件中心里本插件的详情页，由插件中心完成
   // 下载与安装；拿不到 pluginNavigation（旧版核心）时退回 href 主页。

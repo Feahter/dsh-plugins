@@ -380,7 +380,7 @@ test('version: the plugin release probe mounts at its own exact route', async (t
       return Promise.resolve({
         ok: true,
         async json() {
-          return { plugins: [{ name: 'dsh-realtime-voice', homepage, versions: [{ version: '0.0.1' }, { version: '99.0.0' }] }] }
+          return { plugins: [{ name: 'dsh-realtime-voice-feahter', homepage, versions: [{ version: '0.0.1' }, { version: '99.0.0' }] }] }
         },
       })
     }
@@ -391,7 +391,7 @@ test('version: the plugin release probe mounts at its own exact route', async (t
     assert.equal(response.status, 200)
     const body = await response.json()
     assert.equal(body.ok, true)
-    assert.equal(body.data.plugin, 'dsh-realtime-voice')
+    assert.equal(body.data.plugin, 'dsh-realtime-voice-feahter')
     assert.equal(body.data.current, pkg.version)
     assert.equal(body.data.latest, '99.0.0')
     assert.equal(body.data.updateAvailable, true)

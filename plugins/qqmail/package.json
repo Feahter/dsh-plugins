@@ -1,5 +1,5 @@
 {
-  "name": "dsh-qqmail",
+  "name": "dsh-qqmail-feahter",
   "version": "0.1.1",
   "description": "QQ Mail assistant for the DeepSeek Harness: triage unseen mail into actionable / noise / verification buckets, read messages, and archive or mark read only after an explicit confirmation.",
   "license": "MIT",

@@ -61,7 +61,7 @@
   },
   "plugins": [
     {
-      "name": "dsh-realtime-voice",
+      "name": "dsh-realtime-voice-feahter",
       "title": {
         "en": "Realtime voice input",
         "zh": "实时语音输入"
@@ -193,7 +193,7 @@
       ]
     },
     {
-      "name": "dsh-voice-companion",
+      "name": "dsh-voice-companion-feahter",
       "title": {
         "en": "Voice companion",
         "zh": "语音看板娘"
@@ -1051,7 +1051,7 @@
       ]
     },
     {
-      "name": "dsh-task-ledger",
+      "name": "dsh-task-ledger-feahter",
       "title": {
         "en": "Task ledger",
         "zh": "任务账本"
@@ -1172,7 +1172,7 @@
       ]
     },
     {
-      "name": "dsh-update-check",
+      "name": "dsh-update-check-feahter",
       "title": {
         "en": "Version update check",
         "zh": "版本更新检查"
@@ -1293,7 +1293,7 @@
       ]
     },
     {
-      "name": "dsh-novel-forge",
+      "name": "dsh-novel-forge-feahter",
       "title": {
         "en": "Ink Furnace — novel forge",
         "zh": "墨炉 · 小说炼炉"
@@ -1665,7 +1665,7 @@
       }
     },
     {
-      "name": "dsh-voice-control",
+      "name": "dsh-voice-control-feahter",
       "title": {
         "en": "Voice control",
         "zh": "语音控制"
@@ -1785,7 +1785,7 @@
       ]
     },
     {
-      "name": "dsh-sidebar-entries",
+      "name": "dsh-sidebar-entries-feahter",
       "title": {
         "en": "Sidebar entries",
         "zh": "侧边栏入口设置"
@@ -1848,7 +1848,7 @@
       ]
     },
     {
-      "name": "dsh-browser-takeover",
+      "name": "dsh-browser-takeover-feahter",
       "title": {
         "en": "Browser Takeover",
         "zh": "接管浏览器"
@@ -1913,7 +1913,7 @@
       ]
     },
     {
-      "name": "dsh-qqmail",
+      "name": "dsh-qqmail-feahter",
       "title": {
         "en": "QQ Mail Assistant",
         "zh": "QQ 邮箱管家"

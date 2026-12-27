@@ -21,7 +21,7 @@ import { createVersionChecker } from './version-check.js'
 
 export { parseVersion, compareVersions } from './semver.js'
 
-export const name = 'dsh-update-check'
+export const name = 'dsh-update-check-feahter'
 export const inject = ['webServer']
 
 const ROUTE_PREFIX = '/api/dsh-update-check'

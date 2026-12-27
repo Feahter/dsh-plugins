@@ -339,7 +339,7 @@ new Function('window', 'document', 'navigator', 'fetch', 'requestAnimationFrame'
 );
 
 group('module shape');
-check('module id is dsh-voice-companion', moduleId === 'dsh-voice-companion', moduleId);
+check('module id is dsh-voice-companion-feahter', moduleId === 'dsh-voice-companion-feahter', moduleId);
 const plugin = factory((name) => {
   if (name === 'react') return {};
   throw new Error('unexpected require');

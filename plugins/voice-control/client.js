@@ -1,12 +1,12 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-voice-control',
+  id: 'dsh-voice-control-feahter',
   factory(require) {
     'use strict';
 
     // ---------------------------------------------------------------- constants
 
     // 本插件在插件中心里的包名：更新入口据此跳到对应详情页。
-    const PKG = 'dsh-voice-control';
+    const PKG = 'dsh-voice-control-feahter';
     const ROUTE_PREFIX = '/api/voice-control';
     const PLAN_PATH = ROUTE_PREFIX + '/plan';
     const DISPATCH_PATH = ROUTE_PREFIX + '/dispatch';

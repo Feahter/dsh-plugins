@@ -186,7 +186,7 @@ test('version reports this plugin\'s own release against the repo index', async 
   globalThis.fetch = async () => ({
     ok: true,
     async json() {
-      return { plugins: [{ name: 'dsh-voice-control', homepage, versions: [{ version: '0.0.1' }, { version: '99.0.0' }] }] }
+      return { plugins: [{ name: 'dsh-voice-control-feahter', homepage, versions: [{ version: '0.0.1' }, { version: '99.0.0' }] }] }
     },
   })
   try {
@@ -197,7 +197,7 @@ test('version reports this plugin\'s own release against the repo index', async 
     const result = await call(handler, { method: 'GET', url: `${ROUTE_PREFIX}/version?refresh=1` })
     assert.equal(result.status, 200)
     assert.equal(result.json.ok, true)
-    assert.equal(result.json.data.plugin, 'dsh-voice-control')
+    assert.equal(result.json.data.plugin, 'dsh-voice-control-feahter')
     assert.equal(result.json.data.current, pkg.version)
     assert.equal(result.json.data.latest, '99.0.0')
     assert.equal(result.json.data.updateAvailable, true)

@@ -229,11 +229,11 @@ await check('route: GET /version answers for the plugin, separate from the Deskt
   const pkg = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'))
   const homepage = 'https://github.com/Feahter/dsh-plugins/tree/main/plugins/update-check'
   const checker = createVersionChecker({
-    pluginName: 'dsh-update-check',
+    pluginName: 'dsh-update-check-feahter',
     fetchImpl: async () => ({
       ok: true,
       async json() {
-        return { plugins: [{ name: 'dsh-update-check', homepage, versions: [{ version: '0.0.9' }, { version: '99.0.0' }] }] }
+        return { plugins: [{ name: 'dsh-update-check-feahter', homepage, versions: [{ version: '0.0.9' }, { version: '99.0.0' }] }] }
       },
     }),
   })
@@ -246,7 +246,7 @@ await check('route: GET /version answers for the plugin, separate from the Deskt
     assert.equal(response.status, 200)
     const body = await response.json()
     assert.equal(body.ok, true)
-    assert.equal(body.data.plugin, 'dsh-update-check')
+    assert.equal(body.data.plugin, 'dsh-update-check-feahter')
     assert.equal(body.data.current, pkg.version)
     assert.equal(body.data.latest, '99.0.0')
     assert.equal(body.data.updateAvailable, true)
@@ -417,7 +417,7 @@ async function loadClient({ nativeBridge, payload, payloadByUrl, fetchUrls, conf
   vm.runInContext(source, sandbox, { filename: 'client.js' })
   assert.equal(loadCalls.length, 1, 'client.js must register exactly one module')
   const registration = loadCalls[0]
-  assert.equal(registration.id, 'dsh-update-check')
+  assert.equal(registration.id, 'dsh-update-check-feahter')
 
   const module = registration.factory((specifier) => {
     if (specifier === 'react') return shim.api

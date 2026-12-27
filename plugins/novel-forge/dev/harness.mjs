@@ -92,8 +92,8 @@ const ctx = {
   },
 }
 
-const registration = window.__ModuleLoader__.pending.find(item => item.id === 'dsh-novel-forge')
-if (!registration) throw new Error('client.js 没有注册 dsh-novel-forge')
+const registration = window.__ModuleLoader__.pending.find(item => item.id === 'dsh-novel-forge-feahter')
+if (!registration) throw new Error('client.js 没有注册 dsh-novel-forge-feahter')
 
 const plugin = registration.factory(requireModule)
 if (typeof plugin?.apply !== 'function') throw new Error('client.js 没有导出 apply(ctx)')

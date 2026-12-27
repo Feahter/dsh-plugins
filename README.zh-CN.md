@@ -122,7 +122,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 - **会看状态的桌面伙伴。** 默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，后台跑活、完成落地、报错各有反馈；也可切回自研 3D 科幻核心、胖鲸鱼、看板娘，或上传单图 / 三视图自定义形象（正面、侧面、背面切换）。
 - **外观、声音都能调。** 看板娘可按 60%–160% 比例缩放，按钮主色、圆角与尺寸可自定义；三槽音色 + 最多 24 套自定义音色（一键切换，可调语速与音高），设置全存本地。
 - **本机优先，任务看得见。** SenseVoice 在本机识别，听写按最近几轮对话纠正同音字；每次语音派活都画成「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报；任务结果持久化到 `~/.dsh/voice-companion/memory.json`，可按时间或关键词读回，并把最近结果带进人格上下文。
-- **吞并了两个旧插件。** `dsh-realtime-voice` 的听写半边与 `dsh-voice-control` 的热键，现在都在这里。
+- **吞并了两个旧插件。** `dsh-realtime-voice-feahter` 的听写半边与 `dsh-voice-control-feahter` 的热键，现在都在这里。
 
 *要求：* DSH ≥ 0.2.1-rc.4 且启用实验性的 **Voice input** bundle、一个麦克风，以及 Host 端供 `/speak` 使用的 TTS 服务；不要与 `voice-control` 同时启用（两者共用 `Ctrl+Shift+Space`）。路由：均在 `/api/voice-companion` 下：`GET /health`、`/characters`、`/events`、`/tasks`、`/context`、`/memory`；`POST /turn`、`/turn/stream`、`/speak`、`/dispatch`、`/transcribe`、`/plan`、`/send`、`/memory`、`/memory/feedback`。
 

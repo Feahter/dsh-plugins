@@ -782,7 +782,7 @@ export function apply(ctx, rawConfig) {
   const { config, warnings } = readConfig(rawConfig);
   const root = ledger.resolveRoot({ rootDir: config.rootDir });
   const briefer = createBriefer(root, config);
-  const versionChecker = createVersionChecker({ pluginName: 'dsh-task-ledger' });
+  const versionChecker = createVersionChecker({ pluginName: 'dsh-task-ledger-feahter' });
 
   for (const warning of warnings) {
     void ledger.appendAudit(root, { event: 'config-warning', detail: warning });

@@ -22,7 +22,7 @@ import { createSessionBridge } from './host/sessions.js'
 import { createSpeechSynthesizer, readApiKeyFromConfig, VOICES } from './host/tts.js'
 import { createVersionChecker, createVersionRoute } from './version-check.js'
 
-export const name = 'dsh-voice-control'
+export const name = 'dsh-voice-control-feahter'
 // /health 报的版本号直接读 package.json：手写常量在发版时总会漏改（0.2.0 时还停在 0.1.0）。
 const PKG_VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 

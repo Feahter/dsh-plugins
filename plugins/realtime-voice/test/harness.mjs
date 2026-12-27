@@ -119,7 +119,7 @@ const context = vm.createContext(sandbox)
 vm.runInContext(source, context, { filename: 'client.js' })
 
 ok('bundle registers with the module loader', captured !== null)
-eq('bundle id', captured && captured.id, 'dsh-realtime-voice')
+eq('bundle id', captured && captured.id, 'dsh-realtime-voice-feahter')
 
 const requireStub = (name) => {
   if (name === 'react') return React
@@ -204,7 +204,7 @@ eq('microphone shadows the built-in (priority -1)', activity && activity.priorit
 const dock = record.registers.find((spec) => spec.name === 'conversation.input.dock')
 ok('voice bar registers in the dock', Boolean(dock))
 const configSlot = record.registers.find((spec) => spec.name === 'plugins.bundle.config')
-ok('settings card registers on the bundle page', configSlot && configSlot.key === 'dsh-realtime-voice')
+ok('settings card registers on the bundle page', configSlot && configSlot.key === 'dsh-realtime-voice-feahter')
 const sectionSlot = record.registers.find((spec) => spec.name === 'settings.section')
 ok('settings page registers in the settings panel', sectionSlot && sectionSlot.id === 'realtime-voice', JSON.stringify(sectionSlot))
 ok('settings page carries a localized label', Boolean(sectionSlot && sectionSlot.label && sectionSlot.label.length > 0), sectionSlot && sectionSlot.label)

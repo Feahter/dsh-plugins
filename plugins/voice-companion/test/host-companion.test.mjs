@@ -312,7 +312,7 @@ const post = (payload) => ({
 test('GET /version exposes the version-check payload', async () => {
   const versionChecker = {
     check: async ({ refresh }) => ({
-      plugin: 'dsh-voice-companion',
+      plugin: 'dsh-voice-companion-feahter',
       current: '0.8.0',
       latest: '0.4.3',
       updateAvailable: true,

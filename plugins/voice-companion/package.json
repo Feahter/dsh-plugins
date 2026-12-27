@@ -1,5 +1,5 @@
 {
-  "name": "dsh-voice-companion",
+  "name": "dsh-voice-companion-feahter",
   "version": "0.11.0",
   "description": "One floating voice companion for DeepSeek Harness: streaming calls with barge-in, instant voice commands, double-Esc panic stop, local dictation with context correction, spoken task progress, and a switchable DeepSeek Navigator avatar.",
   "author": "Feahter",
@@ -54,7 +54,6 @@
       "experimental"
     ]
   },
-  "private": true,
   "type": "module",
   "main": "index.js",
   "exports": {

@@ -868,7 +868,7 @@ async function phaseRoutes() {
     globalThis.fetch = async () => ({
       ok: true,
       async json() {
-        return { plugins: [{ name: 'dsh-task-ledger', homepage, versions: [{ version: '1.0.0' }, { version: '99.0.0' }] }] };
+        return { plugins: [{ name: 'dsh-task-ledger-feahter', homepage, versions: [{ version: '1.0.0' }, { version: '99.0.0' }] }] };
       },
     });
     try {
@@ -876,7 +876,7 @@ async function phaseRoutes() {
       assertEqual(response.status, 200, `status (body: ${String(response.body).slice(0, 200)})`);
       assert(response.json && response.json.ok === true, 'body.ok is not true');
       const data = response.json.data || {};
-      assertEqual(data.plugin, 'dsh-task-ledger', 'data.plugin');
+      assertEqual(data.plugin, 'dsh-task-ledger-feahter', 'data.plugin');
       assertEqual(data.current, pkg.version, 'data.current');
       assertEqual(data.latest, '99.0.0', 'data.latest');
       assertEqual(data.updateAvailable, true, 'data.updateAvailable');

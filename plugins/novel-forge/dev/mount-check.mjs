@@ -39,8 +39,8 @@ try {
   await fs.cp(path.join(HOME, '.dsh', 'profiles', 'web'), profile, { recursive: true })
   const pkgPath = path.join(profile, 'package.json')
   const pkg = JSON.parse(await fs.readFile(pkgPath, 'utf8'))
-  pkg.dependencies = { ...(pkg.dependencies || {}), 'dsh-novel-forge': `link:${PLUGIN}` }
-  pkg.dsh.profile.bundles = [...pkg.dsh.profile.bundles, 'dsh-novel-forge']
+  pkg.dependencies = { ...(pkg.dependencies || {}), 'dsh-novel-forge-feahter': `link:${PLUGIN}` }
+  pkg.dsh.profile.bundles = [...pkg.dsh.profile.bundles, 'dsh-novel-forge-feahter']
   await fs.writeFile(pkgPath, JSON.stringify(pkg, null, 2))
 
   const pnpm = await findPnpm()

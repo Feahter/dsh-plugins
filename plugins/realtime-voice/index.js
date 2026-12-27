@@ -26,7 +26,7 @@ export const VERSION_ROUTE = '/plugins/realtime-voice/version'
  * @param {import('@deepseek-ai/cordis').Context} ctx
  */
 export function apply(ctx) {
-  const versionChecker = createVersionChecker({ pluginName: 'dsh-realtime-voice' })
+  const versionChecker = createVersionChecker({ pluginName: 'dsh-realtime-voice-feahter' })
   ctx.inject(['webServer'], (ctx) => {
     ctx.effect(() => {
       const getConnection = () => {
