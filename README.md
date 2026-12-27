@@ -1,7 +1,7 @@
 # dsh-plugins
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
-[![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
+[![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.3--alpha.1%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
 [![Plugins](https://img.shields.io/badge/plugins-15-7048e8.svg)](#plugin-catalog)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
@@ -68,7 +68,7 @@ Replace `<commit>` with the commit recorded for the version you want in [`index.
 
 ### Requirements at a glance
 
-- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version. All fifteen accept DSH `<0.5.0-0` (`sidebar-entries` requires `>=0.4.0-alpha.1 <0.5.0-0`; the rest accept `>=0.2.1-rc.4`; see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
+- DSH **`>=0.2.3-alpha.1`** — the minimum for `search-center`, which uses the web provider readiness APIs; the other plugins accept `>=0.2.1-rc.4`, except `sidebar-entries` (`>=0.4.0-alpha.1`). All fifteen accept DSH `<0.5.0-0` (see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
 - Node **22.15** or newer — declared by all fifteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
 - macOS for the `context-lib` document previews (`textutil`, `qlmanage`), `browser-takeover`'s Native Messaging host, and `update-check`'s optional source builds; the rest of their functionality is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
@@ -93,7 +93,7 @@ Fifteen plugins, grouped by what they are for. Thirteen are actively maintained;
 | [Context library](./plugins/context-lib) | Context engineering | Indexes documents, code, images and session logs already on the machine into one searchable library with nine `context_lib_*` tools. |
 | [Task ledger](./plugins/task-ledger) | Context engineering | Moves goals, decisions and evidence out of the transcript into an external ledger, so a task resumes after any session ends. |
 | [QQ Mail Assistant](./plugins/qqmail) | Productivity | Triages unseen QQ Mail into actionable / newsletter-noise / verification-code buckets, writes one daily brief, and archives or marks read only after an explicit confirmation. |
-| [Search Center](./plugins/search-center) | Web & search | One install for the official search stack: `web_search` / `web_fetch` default to the DeepSeek Search API and free local HTTP fetch; `web_image_search` adds text-to-image and image-to-image search; `web_search_status` diagnoses provider, route and credential readiness without network calls. |
+| [Search Center](./plugins/search-center) | Web & search | One install for the official search stack: `web_search` / `web_fetch` default to the DeepSeek Search API and free local HTTP fetch; `web_image_search` adds text-to-image and image-to-image search from URLs, workspace-local files or data URLs; `web_search_status` diagnoses provider authentication readiness and image-search credentials without network calls. |
 | [Version update check](./plugins/update-check) | Developer tools | Reads the installed version and update feed, hands upgrades to the in-app updater, and can build a tagged source release locally with live download, dependency and packaging progress before a confirmed install. |
 | [Sidebar entries](./plugins/sidebar-entries) | Developer tools | Adds an Entry settings row to the sidebar: reorder entries and hide the ones you rarely open, both persisted across reloads and restarts. |
 | [Ink Furnace — novel forge](./plugins/novel-forge) | Creative | Premise to finished novel: world bible, characters, outline, beats, prose, continuity review, revision, Markdown/EPUB export. |
@@ -206,13 +206,23 @@ A neglected inbox becomes one short brief. Six tools wrap a bundled IMAP engine:
 
 One install wires the whole official search stack. The native `web_search` and `web_fetch` tools keep their names and behavior, while the bundle patch selects the DeepSeek Search API as the search provider and free local HTTP as the fetch provider; the plugin adds image search and a readiness diagnostic.
 
-- **Text search and fetch stay native.** `web_search` returns structured sources from the DeepSeek Search API with multiple queries and operators such as `site:`, `lang:`, `after:` and `before:`; `web_fetch` uses free local anonymous HTTP by default, and the DeepSeek Fetch API can be selected in Settings → Web search & fetch.
-- **Image search, both directions.** `web_image_search` calls the official Search API: text-to-image with `query`; image-to-image with `image` (http(s) URL, local file or base64 data URL), an optional auxiliary query and a relative crop `region`; 1–50 results with page, image, thumbnail and original links.
-- **Same DeepSeek credential.** Image search reuses `ctx.deepseekAuth` (DeepSeek account sign-in or API key) through the host and stores no extra secret; HTTP 401 invalidates the rejected credential, and 402/429/5xx carry specific hints.
-- **Diagnose before you retry.** `web_search_status` lists registered search/fetch providers, checks `web_search` / `web_fetch` readiness on the current model route, and reports which credential kind image search would use and to which endpoint — configuration only, no network call and no quota.
-- **Defaults you can override.** `count`, `timeoutMs`, `maxImageBytes`, `summaryMaxChars` and `billing` can be set in the profile patch; profile settings for the `web` row override the bundle patch.
+- **Billing and Automatic change with the defaults.** The bundle patch sets `web.searchProvider: deepseek-search-api` and `web.fetchProvider: http`. After install, Settings → Web search and fetch no longer offers **Automatic**, and `web_search` uses the billed DeepSeek Search API instead of the built-in free legacy search; `web_fetch` stays on free local HTTP. To restore Automatic, override the `web` row in your profile patch with only `fetchProvider: http` — a profile row replaces the whole `config`, it is not deep-merged:
 
-*Requirements:* DSH ≥ 0.2.1-rc.4 and a DeepSeek account sign-in or DeepSeek API key (the same credential DSH already uses). Search API text and image searches are billed per successful request; local HTTP fetch is free, DeepSeek Fetch API is billed per successful request. The built-in Settings → Web search & fetch page can switch providers.
+  ```yaml
+  - id: web
+    name: '@deepseek-ai/dsh-web'
+    config:
+      fetchProvider: http
+  ```
+
+- **Text search and fetch stay native.** `web_search` returns structured sources from the DeepSeek Search API with multiple queries and operators such as `site:`, `lang:`, `after:` and `before:`; `web_fetch` uses free local anonymous HTTP by default, and the DeepSeek Fetch API can be selected in Settings → Web search and fetch.
+- **Image search, both directions.** `web_image_search` calls the official Search API: text-to-image with `query`; image-to-image with `image` (http(s) URL, a local file inside the session workspace, or a base64 data URL), an optional auxiliary query and a relative crop `region`; 1–50 results with page, image, thumbnail and original links. Local files and data URLs must be JPEG/PNG/GIF/WebP (checked by magic bytes) and are capped at 32 MiB; local paths are resolved against the session working directory and confined to it (plus optional `allowedImageDirs`), with symlink escapes rejected and non-local execution hosts refused.
+- **DeepSeek credential.** Image search reuses `ctx.deepseekAuth` (DeepSeek account sign-in or API key) through the host and stores no extra secret; under default configuration this is the same credential the built-in web search uses. If `dsh-web-deepseek-api`'s `searchBaseURL`, `searchApiKeyEnv` or `searchBilling` are customized, image search still uses the deployment's default origin and default API key reference (`DEEPSEEK_API_KEY`), with this plugin's `billing` setting choosing account or API key. HTTP 401 invalidates the rejected credential; 402/408/413/429/5xx carry specific hints.
+- **Diagnose before you retry.** `web_search_status` lists registered search/fetch providers, reports the provider authentication readiness that the built-in `web_search` / `web_fetch` tools see on the current route, and reports which credential kind image search would use and to which endpoint — configuration only, no network call and no quota. Readiness covers authentication checks only: provider selection failures and key validity are not checked, and the image-search check follows the same short-circuit order as authorization.
+- **Strict arguments and safe content handling.** `web_image_search` rejects unknown fields, wrong types and out-of-range values before any file read or network call. Page-content arrays are read as text (and image alt text) parts.
+- **Defaults you can override.** `count`, `timeoutMs`, `maxImageBytes` (default and maximum 32 MiB), `summaryMaxChars`, `billing` and `allowedImageDirs` can be set in the profile patch; profile settings for the `web` row override the bundle patch.
+
+*Requirements:* DSH ≥ 0.2.3-alpha.1 and a DeepSeek account sign-in or DeepSeek API key for text and image search. Search API text and image searches are billed per successful request; local HTTP fetch is free, DeepSeek Fetch API is billed per successful request. The built-in Settings → Web search and fetch page can switch providers.
 
 ### [Version update check](./plugins/update-check)
 
@@ -280,7 +290,7 @@ Everything that can run locally does. This table is the complete list of excepti
 | Context library | Nothing. Index, notes and thumbnails live under `~/.dsh/context-lib/`. |
 | Task ledger | Nothing. The ledger is a directory on disk. |
 | QQ Mail Assistant | Nothing but IMAP traffic to `imap.qq.com:993`. |
-| Search Center | Built-in `web_search` sends queries to the selected search provider (DeepSeek Search API after this plugin's defaults); `web_fetch` retrieves the requested URL (local HTTP by default); `web_image_search` sends the query, image URL or image bytes, crop region and current-question snippet to the DeepSeek Search API with your DeepSeek credential. `web_search_status` makes no network request. |
+| Search Center | Built-in `web_search` sends queries to the selected search provider (DeepSeek Search API after this plugin's defaults); `web_fetch` retrieves the requested URL (local HTTP by default); `web_image_search` sends the query, image URL or image bytes (including a local image file it reads inside the session workspace or `allowedImageDirs`), crop region and current-question snippet to the DeepSeek Search API with your DeepSeek credential. `web_search_status` makes no network request. |
 | Version update check | Reads your configured update feed; for an explicit source build it downloads a selected GitHub release and dependencies locally, sends `GITHUB_TOKEN`/`GH_TOKEN` only in GitHub API headers, and schedules the install script after confirmation. |
 | Ink Furnace — novel forge | Prompts and prose go to your configured model provider. |
 
@@ -288,7 +298,7 @@ Original session files and scanned documents are never modified, moved or delete
 
 ## Compatibility
 
-- **DSH version.** All fifteen plugins require DSH `>=0.2.1-rc.4` and accept `<0.5.0-0`; `sidebar-entries` accepts `>=0.4.0-alpha.1 <0.5.0-0` (its 0.1.0 line is for DSH 0.2.x / 0.3.x). A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
+- **DSH version.** All fifteen plugins accept DSH `<0.5.0-0`. `search-center` needs `>=0.2.3-alpha.1` (web provider readiness APIs) and `sidebar-entries` needs `>=0.4.0-alpha.1`; the rest accept `>=0.2.1-rc.4`. A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
 - **Platform.** macOS is required for `context-lib` previews, `browser-takeover`'s Native Messaging host and `update-check`'s optional source builds; everything else is cross-platform.
 - **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively; `search-center` needs a DeepSeek account sign-in or DeepSeek API key for text and image search (local HTTP fetch needs none).

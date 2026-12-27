@@ -1,7 +1,7 @@
 # dsh-plugins
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
-[![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
+[![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.3--alpha.1%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
 [![Plugins](https://img.shields.io/badge/plugins-15-7048e8.svg)](#插件目录)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
@@ -68,7 +68,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ### 环境要求一览
 
-- DSH **`>=0.2.1-rc.4`**——所有插件都要求至少这个版本。十五个插件都接受 DSH `<0.5.0-0`（其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1 <0.5.0-0`，其余从 `>=0.2.1-rc.4` 起；以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
+- DSH **`>=0.2.3-alpha.1`**——这是 `search-center` 的最低版本（它使用 web 提供方就绪度 API）；其余插件接受 `>=0.2.1-rc.4`，其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1`。十五个插件都接受 DSH `<0.5.0-0`（以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
 - Node **22.15** 或更新版本——十五个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
 - macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`）、`browser-takeover` 的 Native Messaging 宿主，以及 `update-check` 的可选源码构建；其余功能跨平台。
 - 实验性的 **Voice input** bundle、一个麦克风，以及 Host 端的 TTS 服务，用于两个语音插件。
@@ -93,7 +93,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | [上下文资源库](./plugins/context-lib) | 上下文工程 | 把本机已有的文档、代码、图片、会话日志索引成一个可检索的库，配九个 `context_lib_*` 工具。 |
 | [任务账本](./plugins/task-ledger) | 上下文工程 | 把目标、决策、证据从对话里搬到外置账本，任务跨会话、跨模型都能接着做。 |
 | [QQ 邮箱管家](./plugins/qqmail) | 效率 | 把未读邮件分成「要处理 / 订阅噪音 / 验证码」三类并给出每日摘要；归档与标已读必须显式确认，永不删信、永不发信。 |
-| [搜索中心](./plugins/search-center) | 上网与搜索 | 一次安装接好官方搜索栈：`web_search` / `web_fetch` 默认走 DeepSeek Search API 与免费本地 HTTP；`web_image_search` 补上文搜图与以图搜图；`web_search_status` 只读诊断提供方、当前路由与凭据，不联网、不耗额度。 |
+| [搜索中心](./plugins/search-center) | 上网与搜索 | 一次安装接好官方搜索栈：`web_search` / `web_fetch` 默认走 DeepSeek Search API 与免费本地 HTTP；`web_image_search` 补上文搜图与以图搜图（支持 URL、工作区内的本地文件与 data URL）；`web_search_status` 只读诊断提供方认证就绪度与图片搜索凭据，不联网、不耗额度。 |
 | [版本更新检查](./plugins/update-check) | 开发者工具 | 读取已装版本与更新源，把升级交给应用内更新器；也可在本机源码编译指定 dsh-v* 版本，实时展示下载、依赖与打包进度，确认后才安装。 |
 | [侧边栏入口设置](./plugins/sidebar-entries) | 开发者工具 | 给左侧入口列表加一行「入口设置」：调整顺序、隐藏不常用入口，刷新与重启都保留。 |
 | [墨炉 · 小说炼炉](./plugins/novel-forge) | 创意 | 从设定到成书：世界观、人物、大纲、节拍、正文、连贯性审校、修订、导出 Markdown/EPUB。 |
@@ -206,13 +206,23 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 一次安装接好整套官方搜索能力。原生 `web_search` 与 `web_fetch` 工具名称和行为保持不变，bundle patch 把搜索提供方选为 DeepSeek Search API、抓取提供方选为免费本地 HTTP；插件补上图片搜索与就绪诊断。
 
-- **文本搜索与抓取仍是原生工具。** `web_search` 通过 DeepSeek Search API 返回结构化来源，支持多查询与 `site:`、`lang:`、`after:`、`before:` 等操作符；`web_fetch` 默认使用免费本地匿名 HTTP，可在「网页搜索与获取」设置里切到 DeepSeek Fetch API。
-- **图片搜索两个方向。** `web_image_search` 调用官方 Search API：文搜图传 `query`；以图搜图传 `image`（http(s) URL、本地文件或 base64 data URL），可加辅助 `query` 与相对坐标 `region` 裁剪；返回 1–50 条结果，带页面、图片、缩略图与原图链接。
-- **复用同一份 DeepSeek 凭据。** 图片搜索通过宿主 `ctx.deepseekAuth` 使用 DeepSeek 账号登录或 API Key，不额外保存密钥；HTTP 401 会作废被拒凭据，402/429/5xx 给出对应提示。
-- **重试前先诊断。** `web_search_status` 列出已注册的搜索/抓取提供方，检查 `web_search` / `web_fetch` 在当前模型路由下的就绪度，并报告图片搜索会用哪种凭据、发往哪个端点——只查配置，不联网、不耗额度。
-- **默认可覆盖。** `count`、`timeoutMs`、`maxImageBytes`、`summaryMaxChars`、`billing` 可在 profile patch 中调整；profile 对 `web` 行的设置优先于 bundle patch。
+- **默认设置会切换计费方式并移除 Automatic。** bundle patch 把 `web.searchProvider` 设为 `deepseek-search-api`、`web.fetchProvider` 设为 `http`。安装后，设置「网页搜索与获取」里不再提供 **Automatic**，`web_search` 从内置的免费 legacy 搜索改为按成功请求计费的 DeepSeek Search API；`web_fetch` 仍是免费的本地 HTTP。恢复 Automatic：在 profile patch 覆盖 `web` 行时**只写 `fetchProvider: http`**——profile 对 `web` 行是整行替换，不是深合并：
 
-*要求：* DSH ≥ 0.2.1-rc.4，以及 DeepSeek 账号登录或 DeepSeek API Key（与 DSH 内置网页搜索同一份凭据）。Search API 的文本与图片搜索按成功请求计费；本地 HTTP 抓取免费，DeepSeek Fetch API 按成功请求计费。内置「设置 → 网页搜索与获取」页可切换提供方。
+  ```yaml
+  - id: web
+    name: '@deepseek-ai/dsh-web'
+    config:
+      fetchProvider: http
+  ```
+
+- **文本搜索与抓取仍是原生工具。** `web_search` 通过 DeepSeek Search API 返回结构化来源，支持多查询与 `site:`、`lang:`、`after:`、`before:` 等操作符；`web_fetch` 默认使用免费本地匿名 HTTP，可在「网页搜索与获取」设置里切到 DeepSeek Fetch API。
+- **图片搜索两个方向。** `web_image_search` 调用官方 Search API：文搜图传 `query`；以图搜图传 `image`（http(s) URL、会话工作区内的本地文件或 base64 data URL），可加辅助 `query` 与相对坐标 `region` 裁剪；返回 1–50 条结果，带页面、图片、缩略图与原图链接。本地文件与 data URL 须通过 magic bytes 校验为 JPEG/PNG/GIF/WebP，单张上限 32 MiB；本地路径按会话工作目录解析，只允许该目录及可选的 `allowedImageDirs`，经 `realpath` 校验并阻止符号链接逃逸，非本地执行主机的会话拒绝本地路径。
+- **DeepSeek 凭据。** 图片搜索通过宿主 `ctx.deepseekAuth` 使用 DeepSeek 账号登录或 API Key，不额外保存密钥；默认配置下与内置网页搜索使用同一份凭据。若自定义了 `dsh-web-deepseek-api` 的 `searchBaseURL` / `searchApiKeyEnv` / `searchBilling`，图片搜索仍使用部署默认 origin 与默认 API Key 引用（`DEEPSEEK_API_KEY`），由本插件 `billing` 配置决定走账号还是 API Key。HTTP 401 会作废被拒凭据；402/408/413/429/5xx 给出对应提示。
+- **重试前先诊断。** `web_search_status` 列出已注册的搜索/抓取提供方，报告内置 `web_search` / `web_fetch` 在当前模型路由看到的提供方认证就绪度，并报告图片搜索会用哪种凭据、发往哪个端点——只查配置，不联网、不耗额度。就绪度只覆盖认证检查：提供方选择失败与密钥有效性不在检查范围内；图片搜索的就绪判断与授权使用相同的短路顺序。
+- **参数严格校验与内容提取。** `web_image_search` 在读取文件或联网前拒绝未知字段、错误类型与越界值；页面 `content` 对象数组会提取文本（与图片 alt）部件。
+- **默认可覆盖。** `count`、`timeoutMs`、`maxImageBytes`（默认且最大 32 MiB）、`summaryMaxChars`、`billing`、`allowedImageDirs` 可在 profile patch 中调整；profile 对 `web` 行的设置优先于 bundle patch。
+
+*要求：* DSH ≥ 0.2.3-alpha.1，以及用于文本与图片搜索的 DeepSeek 账号登录或 DeepSeek API Key。Search API 的文本与图片搜索按成功请求计费；本地 HTTP 抓取免费，DeepSeek Fetch API 按成功请求计费。内置「设置 → 网页搜索与获取」页可切换提供方。
 
 ### [版本更新检查](./plugins/update-check)
 
@@ -280,7 +290,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 上下文资源库 | 无。索引、笔记、缩略图都在 `~/.dsh/context-lib/` 下。 |
 | 任务账本 | 无。账本就是一个本地目录。 |
 | QQ 邮箱管家 | 无。只有到 `imap.qq.com:993` 的 IMAP 流量。 |
-| 搜索中心 | 内置 `web_search` 把查询发给选中的搜索提供方（装本插件后默认是 DeepSeek Search API）；`web_fetch` 抓取你请求的 URL（默认本地 HTTP）；`web_image_search` 把查询、图片 URL 或图片字节、裁剪区域与当前问题片段连同一份 DeepSeek 凭据发给 DeepSeek Search API。`web_search_status` 不发网络请求。 |
+| 搜索中心 | 内置 `web_search` 把查询发给选中的搜索提供方（装本插件后默认是 DeepSeek Search API）；`web_fetch` 抓取你请求的 URL（默认本地 HTTP）；`web_image_search` 把查询、图片 URL 或图片字节（包括它在会话工作区或 `allowedImageDirs` 内读取的本地图片文件）、裁剪区域与当前问题片段连同一份 DeepSeek 凭据发给 DeepSeek Search API。`web_search_status` 不发网络请求。 |
 | 版本更新检查 | 读取你配置的更新源；显式发起源码构建时会从 GitHub 下载所选 release 与依赖，`GITHUB_TOKEN`/`GH_TOKEN` 只用于 GitHub API 请求头，并在确认后安排安装脚本。 |
 | 墨炉 · 小说炼炉 | 提示词与正文发往你配置的模型服务。 |
 
@@ -288,7 +298,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 兼容性
 
-- **DSH 版本。** 十五个插件都要求 DSH `>=0.2.1-rc.4` 并接受 `<0.5.0-0`；其中 `sidebar-entries` 接受 `>=0.4.0-alpha.1 <0.5.0-0`（0.1.0 线用于 DSH 0.2.x / 0.3.x）。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
+- **DSH 版本。** 十五个插件都接受 `<0.5.0-0`。`search-center` 要求 `>=0.2.3-alpha.1`（web 提供方就绪度 API），`sidebar-entries` 要求 `>=0.4.0-alpha.1`，其余从 `>=0.2.1-rc.4` 起。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
 - **Node。** 十五个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
 - **平台。** `context-lib` 的预览、`browser-takeover` 的 Native Messaging 宿主与 `update-check` 的可选源码构建需要 macOS；其余功能跨平台。
 - **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型；`search-center` 的文本与图片搜索需要 DeepSeek 账号登录或 DeepSeek API Key（本地 HTTP 抓取不需要）。

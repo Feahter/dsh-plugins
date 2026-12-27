@@ -203,7 +203,7 @@
       <pre><code>https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json</code></pre>
       <p class="note">From the command line, install a pinned release (this example is Voice companion 0.11.0):</p>
       <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#1d51ac27354df07884e5246ec0c44c7239f4bea6&amp;path:/plugins/voice-companion"</code></pre>
-      <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. All fifteen plugins require DSH <code>&gt;=0.2.1-rc.4</code> and accept <code>&lt;0.5.0-0</code> (sidebar-entries starts at <code>&gt;=0.4.0-alpha.1 &lt;0.5.0-0</code>) — the exact range each package declares in its <code>engines</code> field.</p>
+      <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. All fifteen plugins accept DSH <code>&lt;0.5.0-0</code>; <code>search-center</code> needs <code>&gt;=0.2.3-alpha.1</code> and <code>sidebar-entries</code> needs <code>&gt;=0.4.0-alpha.1</code>, while the rest accept <code>&gt;=0.2.1-rc.4</code> — the exact range each package declares in its <code>engines</code> field.</p>
     </div>
   </div>
 
@@ -219,11 +219,12 @@
       <li><a href="#mind-canvas">Mind canvas</a> <span class="cn" lang="zh-CN">脑图创意画布</span></li>
       <li><a href="#context-lib">Context library</a> <span class="cn" lang="zh-CN">上下文资源库</span></li>
       <li><a href="#task-ledger">Task ledger</a> <span class="cn" lang="zh-CN">任务账本</span></li>
+      <li><a href="#qqmail">QQ Mail Assistant</a> <span class="cn" lang="zh-CN">QQ 邮箱管家</span></li>
+      <li><a href="#search-center">Search Center</a> <span class="cn" lang="zh-CN">搜索中心</span></li>
       <li><a href="#update-check">Version update check</a> <span class="cn" lang="zh-CN">版本更新检查</span></li>
       <li><a href="#sidebar-entries">Sidebar entries</a> <span class="cn" lang="zh-CN">侧边栏入口设置</span></li>
       <li><a href="#novel-forge">Ink Furnace — novel forge</a> <span class="cn" lang="zh-CN">墨炉 · 小说炼炉</span></li>
       <li><a href="#browser-takeover">Browser Takeover</a> <span class="cn" lang="zh-CN">接管浏览器</span></li>
-      <li><a href="#search-center">Search Center</a> <span class="cn" lang="zh-CN">搜索中心</span></li>
     </ul>
   </nav>
 
@@ -424,18 +425,19 @@
 
   <section id="search-center" class="plugin" aria-labelledby="search-center-h">
     <h2 id="search-center-h">Search Center <span class="cn" lang="zh-CN">搜索中心</span></h2>
-    <p class="def">One install wires the whole official search stack: the native <code>web_search</code> and <code>web_fetch</code> tools default to the DeepSeek Search API and free local HTTP fetch, <code>web_image_search</code> adds text-to-image and image-to-image search, and <code>web_search_status</code> diagnoses provider, route and credential readiness.</p>
-    <p class="def-zh" lang="zh-CN">一次安装接好整套官方搜索栈：原生 <code>web_search</code> / <code>web_fetch</code> 默认走 DeepSeek Search API 与免费本地 HTTP，<code>web_image_search</code> 补上文搜图与以图搜图，<code>web_search_status</code> 只读诊断提供方、当前路由与凭据。</p>
+    <p class="def">One install wires the whole official search stack: the native <code>web_search</code> and <code>web_fetch</code> tools default to the DeepSeek Search API and free local HTTP fetch, <code>web_image_search</code> adds text-to-image and image-to-image search, and <code>web_search_status</code> diagnoses provider authentication readiness and image-search credentials.</p>
+    <p class="def-zh" lang="zh-CN">一次安装接好整套官方搜索栈：原生 <code>web_search</code> / <code>web_fetch</code> 默认走 DeepSeek Search API 与免费本地 HTTP，<code>web_image_search</code> 补上文搜图与以图搜图，<code>web_search_status</code> 只读诊断提供方认证就绪度与图片搜索凭据。</p>
     <ul>
-      <li><code>web_image_search</code> calls the official Search API: text-to-image from a <code>query</code>; image-to-image from an <code>image</code> (http(s) URL, local file or base64 data URL) with optional auxiliary query and relative crop <code>region</code>; 1–50 results with page, image, thumbnail and original links.</li>
-      <li>Reuses the host's <code>ctx.deepseekAuth</code> (DeepSeek account sign-in or API key), stores no extra secret, invalidates a rejected credential after HTTP 401, and gives specific hints for 402, 429 and 5xx.</li>
-      <li><code>web_search_status</code> makes no network call: it lists registered search/fetch providers, checks <code>web_search</code> / <code>web_fetch</code> readiness on the current route, and shows which credential kind image search would use and to which endpoint.</li>
-      <li>Search API text and image searches are billed per successful request; local HTTP fetch is free, and the DeepSeek Fetch API can be selected in Settings → Web search &amp; fetch. Profile <code>web</code> settings override the bundle defaults.</li>
+      <li><b>The defaults move search to the billed API.</b> The bundle patch sets <code>web.searchProvider</code> to <code>deepseek-search-api</code> and <code>web.fetchProvider</code> to <code>http</code>, so Settings → Web search and fetch no longer offers <b>Automatic</b> and <code>web_search</code> switches from the free legacy search to the billed DeepSeek Search API. To restore Automatic, override the <code>web</code> row in your profile patch with only <code>fetchProvider: http</code>; a profile row replaces the whole <code>config</code>, it is not deep-merged.</li>
+      <li><code>web_image_search</code> calls the official Search API: text-to-image from a <code>query</code>; image-to-image from an <code>image</code> (http(s) URL, a local file inside the session workspace or <code>allowedImageDirs</code>, or a base64 data URL) with optional auxiliary query and relative crop <code>region</code>; 1–50 results with page, image, thumbnail and original links. Local files and data URLs are checked for JPEG/PNG/GIF/WebP magic bytes and capped at 32 MiB; symlink escapes are rejected and non-local execution hosts refuse local paths.</li>
+      <li>Reuses the host's <code>ctx.deepseekAuth</code> (DeepSeek account sign-in or API key) under the default configuration, stores no extra secret, invalidates a rejected credential after HTTP 401, and gives specific hints for 402, 408, 413, 429 and 5xx. If <code>dsh-web-deepseek-api</code>'s base URL, API-key reference or billing are customized, image search still uses the deployment default origin and <code>DEEPSEEK_API_KEY</code>, governed by this plugin's <code>billing</code>.</li>
+      <li><code>web_search_status</code> makes no network call: it lists registered search/fetch providers, reports the provider authentication readiness <code>web_search</code> / <code>web_fetch</code> see on the current route (provider selection failures and key validity are not covered), and shows which credential kind image search would use — following the same short-circuit order as authorization.</li>
+      <li>Search API text and image searches are billed per successful request; local HTTP fetch is free, and the DeepSeek Fetch API can be selected in Settings → Web search and fetch. Config: <code>count</code>, <code>timeoutMs</code>, <code>maxImageBytes</code>, <code>summaryMaxChars</code>, <code>billing</code> and <code>allowedImageDirs</code>; profile <code>web</code> settings override the bundle defaults. Arguments are strictly validated before any file read or network call.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.1.0</code></span>
-      <span><b>Data</b> no plugin directory; reuses the DSH DeepSeek credential</span>
-      <span><b>Requires</b> a DeepSeek account sign-in or API key for text and image search</span>
+      <span><b>Version</b> <code>0.1.1</code></span>
+      <span><b>Data</b> no plugin directory; reads local image files only inside the session workspace or allowedImageDirs</span>
+      <span><b>Requires</b> DSH ≥ 0.2.3-alpha.1 and a DeepSeek account sign-in or API key for text and image search</span>
       <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/search-center">plugins/search-center</a></span>
     </p>
   </section>
@@ -542,7 +544,7 @@
     </div>
     <div class="qa">
       <h3>How do I search the web or images from DSH?</h3>
-      <p>Install Search Center from the index. The built-in <code>web_search</code> tool returns structured web sources, <code>web_image_search</code> does text-to-image and image-to-image search, and <code>web_search_status</code> shows what is configured without spending quota. Text and image search use your DeepSeek account sign-in or DeepSeek API key; local <code>web_fetch</code> needs none.</p>
+      <p>Install Search Center from the index. The bundle defaults switch <code>web_search</code> to the billed DeepSeek Search API and remove the Automatic option in Settings → Web search and fetch; to restore Automatic, override the <code>web</code> row with only <code>fetchProvider: http</code>. The built-in <code>web_search</code> tool returns structured web sources, <code>web_image_search</code> does text-to-image and image-to-image search, and <code>web_search_status</code> shows what is configured without spending quota. Text and image search use your DeepSeek account sign-in or DeepSeek API key; local <code>web_fetch</code> needs none.</p>
     </div>
     <div class="qa">
       <h3>Which plugin should I install first?</h3>
@@ -566,7 +568,7 @@
     </div>
     <div class="qa">
       <h3>Is it free?</h3>
-      <p>Yes. All fifteen plugins and the market index are MIT licensed, so there is no price, no account and no telemetry. Model calls made by a plugin are billed by whichever provider you configured in DSH, not by this repository.</p>
+      <p>Yes. All fifteen plugins and the market index are MIT licensed, so the plugins themselves are free and collect no telemetry. Model calls and DeepSeek Search API requests made by a plugin are billed by whichever provider you configured in DSH, not by this repository.</p>
     </div>
     <div class="qa">
       <h3>Which platforms does it run on?</h3>
@@ -611,7 +613,7 @@
   "applicationSubCategory": "AI agent harness plugin collection",
   "operatingSystem": "macOS, Windows, Linux",
   "url": "https://feahter.github.io/dsh-plugins/",
-  "description": "A collection of fifteen open-source plugins for DeepSeek Harness (dsh), plus a self-hosted format-1 plugin market index. Thirteen are actively maintained; voice-control is retired and realtime-voice is superseded by voice-companion. The plugins cover local voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skill and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks, a novel-writing pipeline, and browser automation over your own signed-in Chrome.",
+  "description": "A collection of fifteen open-source plugins for DeepSeek Harness (dsh), plus a self-hosted format-1 plugin market index. Thirteen are actively maintained; voice-control is retired and realtime-voice is superseded by voice-companion. The plugins cover local voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skill and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks, web search with text-to-image and image-to-image search, a novel-writing pipeline, and browser automation over your own signed-in Chrome.",
   "license": "https://opensource.org/licenses/MIT",
   "isAccessibleForFree": true,
   "author": {
@@ -625,7 +627,7 @@
   "inLanguage": ["en", "zh-CN"],
   "dateModified": "2026-12-27",
   "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD", "availability": "https://schema.org/InStock"},
-  "softwareRequirements": "DSH >=0.2.1-rc.4 (all fifteen plugins <0.5.0-0; sidebar-entries >=0.4.0-alpha.1, others >=0.2.1-rc.4); Node >=22.15",
+  "softwareRequirements": "DSH >=0.2.3-alpha.1 (minimum for search-center; other plugins >=0.2.1-rc.4, except sidebar-entries >=0.4.0-alpha.1; all fifteen <0.5.0-0); Node >=22.15",
   "keywords": "DeepSeek Harness, dsh, dsh plugins, DSH plugin market, agent harness plugins, voice input, task ledger, context engineering"
 }
 </script>
@@ -669,13 +671,13 @@
     {"@type": "Question", "name": "How do I install a plugin?", "acceptedAnswer": {"@type": "Answer", "text": "Open Plugins → Discover in DSH, add https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json, then search for the market title. Command-line installs use dsh plugin install with the commit recorded in index.json for that version."}},
     {"@type": "Question", "name": "Do the plugins send my data anywhere?", "acceptedAnswer": {"@type": "Answer", "text": "Almost never. Recognition, session analysis, scoring, indexing and the ledger all run locally. The exceptions are: the sentence text in realtime-voice translation mode; reply text sent to your TTS provider; model calls for novel-forge and the mind-canvas AI branch; GitHub API calls made with your token; search queries, image URLs or bytes, crop regions and current-question snippets sent to the DeepSeek Search API by Search Center (plus pages requested through web_fetch); and the update-check version request to the desktop app's own update feed. When you build a desktop release from source with update-check, it downloads the selected GitHub release and dependencies, and any GITHUB_TOKEN or GH_TOKEN you set is sent only in GitHub API request headers."}},
     {"@type": "Question", "name": "Do I need an API key?", "acceptedAnswer": {"@type": "Answer", "text": "Only for features that call a model or the DeepSeek Search API: novel-forge, the mind-canvas AI branch, realtime-voice translation, voice-companion speech output, and Search Center (which uses your DeepSeek account sign-in or a DeepSeek API key). Everything else runs without one."}},
-    {"@type": "Question", "name": "How do I search the web or images from DSH?", "acceptedAnswer": {"@type": "Answer", "text": "Install Search Center from the index. The built-in web_search tool returns structured web sources, web_image_search does text-to-image and image-to-image search, and web_search_status shows what is configured without spending quota. Text and image search use your DeepSeek account sign-in or DeepSeek API key; local web_fetch needs none."}},
+    {"@type": "Question", "name": "How do I search the web or images from DSH?", "acceptedAnswer": {"@type": "Answer", "text": "Install Search Center from the index. The bundle defaults switch web_search to the billed DeepSeek Search API and remove the Automatic option in Settings → Web search and fetch; to restore Automatic, override the web row with only fetchProvider: http. The built-in web_search tool returns structured web sources, web_image_search does text-to-image and image-to-image search, and web_search_status shows what is configured without spending quota. Text and image search use your DeepSeek account sign-in or DeepSeek API key; local web_fetch needs none."}},
     {"@type": "Question", "name": "Which plugin should I install first?", "acceptedAnswer": {"@type": "Answer", "text": "If you want to stop typing, start with Realtime voice input. If you want the agent's state to survive sessions, start with Task ledger."}},
     {"@type": "Question", "name": "Where is plugin data stored?", "acceptedAnswer": {"@type": "Answer", "text": "Under ~/.dsh/<plugin>/ for the plugins that keep a directory; the voice plugins keep settings in browser localStorage, and voice-companion also keeps task memory in ~/.dsh/voice-companion/memory.json. Nothing is written into the DSH app bundle, except that update-check can replace the app bundle only after you explicitly schedule an install and fully quit the app. Original session files are never modified, moved or deleted."}},
     {"@type": "Question", "name": "Which plugins need Node 22.15 or newer?", "acceptedAnswer": {"@type": "Answer", "text": "All fifteen packages declare node >=22.15 in their engines field, so that is the supported runtime for every plugin; archive-rsi and dsh-360 need it because they decode concatenated-zstd session logs through node:zlib. macOS is required for the context-lib document previews, browser-takeover's Native Messaging host and update-check's optional source builds."}},
     {"@type": "Question", "name": "Can I run two voice plugins at the same time?", "acceptedAnswer": {"@type": "Answer", "text": "No. voice-companion and voice-control both bind Ctrl+Shift+Space, so enable one of the two. The dictation half of realtime-voice and the hotkey of voice-control already live inside voice-companion."}},
     {"@type": "Question", "name": "Does it work offline?", "acceptedAnswer": {"@type": "Answer", "text": "Yes for everything that stays on the machine: speech recognition (SenseVoice ONNX int8), sentence cleanup, session analysis, scoring, indexing and the task ledger. Features that call a model or a TTS provider — novel-forge, the mind-canvas AI branch, translation and speech output — need network access and a configured provider. Search Center's text search, image search and web fetch also need network access. Building a desktop release from source with update-check also needs GitHub and package-registry network access, plus a configured Node/pnpm toolchain."}},
-    {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. All fifteen plugins and the market index are MIT licensed, so there is no price, no account and no telemetry. Model calls made by a plugin are billed by whichever provider you configured in DSH, not by this repository."}},
+    {"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. All fifteen plugins and the market index are MIT licensed, so the plugins themselves are free and collect no telemetry. Model calls and DeepSeek Search API requests made by a plugin are billed by whichever provider you configured in DSH, not by this repository."}},
     {"@type": "Question", "name": "Which platforms does it run on?", "acceptedAnswer": {"@type": "Answer", "text": "Wherever DSH runs: the plugins are Node packages plus Web-client panels, with no native build step of their own. macOS is required for the context-lib document previews, browser-takeover's Native Messaging host and update-check's optional source builds; everything else makes no platform-specific call."}}
   ]
 }

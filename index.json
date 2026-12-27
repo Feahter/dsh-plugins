@@ -1985,8 +1985,8 @@
         "zh": "搜索中心"
       },
       "description": {
-        "en": "One install wires the whole official search stack for DeepSeek Harness. The native web_search and web_fetch tools default to the DeepSeek Search API and free local HTTP fetch; web_image_search adds text-to-image and image-to-image search (image URL, local file, data URL, optional crop region) with the same DeepSeek account or API key; web_search_status diagnoses registered providers, route readiness and image-search credentials without network calls or quota. Reuses ctx.deepseekAuth, so no extra keys are stored.",
-        "zh": "装上就把 DeepSeek Harness 的整套官方搜索能力接好：内置 web_search / web_fetch 默认走 DeepSeek Search API 与免费本地 HTTP 抓取；新增 web_image_search，用同一份 DeepSeek 账号或 API Key 做文搜图与以图搜图（支持图片 URL、本地文件、data URL 与区域裁剪）；web_search_status 只读诊断已注册提供方、当前路由就绪度与图片搜索凭据，不联网、不耗额度。复用 ctx.deepseekAuth，不额外保存密钥。"
+        "en": "One install wires the whole official search stack for DeepSeek Harness. The native web_search and web_fetch tools default to the DeepSeek Search API and free local HTTP fetch; web_image_search adds text-to-image and image-to-image search (image URL, local file inside the session workspace, data URL, optional crop region) using the host's DeepSeek account sign-in or API key; web_search_status diagnoses registered providers, provider authentication readiness and image-search credentials without network calls or quota. Reuses ctx.deepseekAuth, so no extra keys are stored.",
+        "zh": "装上就把 DeepSeek Harness 的整套官方搜索能力接好：内置 web_search / web_fetch 默认走 DeepSeek Search API 与免费本地 HTTP 抓取；新增 web_image_search，用宿主的 DeepSeek 账号登录或 API Key 做文搜图与以图搜图（支持图片 URL、会话工作区内的本地文件、data URL 与区域裁剪）；web_search_status 只读诊断已注册提供方、提供方认证就绪度与图片搜索凭据，不联网、不耗额度。复用 ctx.deepseekAuth，不额外保存密钥。"
       },
       "icon": "plugins/search-center/icon.svg",
       "author": "Feahter",
@@ -2008,10 +2008,24 @@
         ],
         "labels": [],
         "sortKeys": {
-          "updated": 1798353076
+          "updated": 1798354936
         }
       },
       "versions": [
+        {
+          "version": "0.1.1",
+          "publishTimestamp": 1798354936,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "9ee584e9c0add56c975cd4a291cc961cd07d44fc",
+            "path": "plugins/search-center"
+          },
+          "engines": {
+            "dsh": ">=0.2.3-alpha.1 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.1.0",
           "publishTimestamp": 1798353076,
