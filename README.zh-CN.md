@@ -206,7 +206,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 一次安装接好整套官方搜索能力。原生 `web_search` 与 `web_fetch` 工具名称和行为保持不变，bundle patch 把搜索提供方选为 DeepSeek Search API、抓取提供方选为免费本地 HTTP；插件补上图片搜索与就绪诊断。
 
-- **默认设置会切换计费方式并移除提供方 Automatic。** bundle patch 把 `web.searchProvider` 设为 `deepseek-search-api`、`web.fetchProvider` 设为 `http`。安装后，设置「网页搜索与获取」里的**搜索与抓取提供方菜单**不再提供 **Automatic**；但两项能力的 **Billing（计费）菜单**仍保留 **Automatic / 自动**（默认）、已登录的 DeepSeek 账号与 DeepSeek API Key。在 DeepSeek 模型路由上，`web_search` 从内置 legacy 服务端搜索（不按每次搜索收费，但计入该轮模型 token）切到按成功请求计费的 DeepSeek Search API；其他模型路由原本就使用 Search API。`web_fetch` 仍是免费的本地 HTTP。恢复搜索提供方的 Automatic（同时保留免费本地 HTTP 抓取）：在 profile patch 覆盖 `web` 行时**只写 `fetchProvider: http`**——profile 对 `web` 行是整行替换，不是深合并：
+- **默认设置会切换计费方式并移除提供方 Automatic。** bundle patch 把 `web.searchProvider` 设为 `deepseek-search-api`、`web.fetchProvider` 设为 `http`。安装后，设置「网页搜索与获取」里的**搜索与抓取提供方菜单**不再提供 **Automatic**；但选择 DeepSeek 提供方时，**Billing（计费）菜单**仍保留 **Automatic / 自动**（默认）、已登录的 DeepSeek 账号与 DeepSeek API Key。在 DeepSeek 模型路由上，`web_search` 从内置 legacy 服务端搜索（不按每次搜索收费，但计入该轮模型 token）切到按成功请求计费的 DeepSeek Search API；其他模型路由原本就使用 Search API。`web_fetch` 仍是免费的本地 HTTP。恢复搜索提供方的 Automatic（同时保留免费本地 HTTP 抓取）：在 profile patch 覆盖 `web` 行时**只写 `fetchProvider: http`**——profile 对 `web` 行是整行替换，不是深合并：
 
   ```yaml
   - id: web
