@@ -2008,17 +2008,17 @@
         ],
         "labels": [],
         "sortKeys": {
-          "updated": 1798354936
+          "updated": 1798356271
         }
       },
       "versions": [
         {
           "version": "0.1.1",
-          "publishTimestamp": 1798354936,
+          "publishTimestamp": 1798356271,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "9ee584e9c0add56c975cd4a291cc961cd07d44fc",
+            "commit": "c904988157760d1af306b2eed8fd848b696fdb1d",
             "path": "plugins/search-center"
           },
           "engines": {
@@ -2036,7 +2036,7 @@
             "path": "plugins/search-center"
           },
           "engines": {
-            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "dsh": ">=0.2.3-alpha.1 <0.5.0-0",
             "node": ">=22.15"
           }
         }

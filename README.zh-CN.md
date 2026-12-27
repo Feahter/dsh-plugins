@@ -68,13 +68,13 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ### 环境要求一览
 
-- DSH **`>=0.2.3-alpha.1`**——这是 `search-center` 的最低版本（它使用 web 提供方就绪度 API）；其余插件接受 `>=0.2.1-rc.4`，其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1`。十五个插件都接受 DSH `<0.5.0-0`（以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
+- DSH **`>=0.2.3-alpha.1`**——这是 `search-center` 的最低版本（它依赖宿主 `ctx.deepseekAuth` 服务，该服务自 0.2.3-alpha.1 起提供）；其余插件接受 `>=0.2.1-rc.4`，其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1`。十五个插件都接受 DSH `<0.5.0-0`（以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
 - Node **22.15** 或更新版本——十五个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
 - macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`）、`browser-takeover` 的 Native Messaging 宿主，以及 `update-check` 的可选源码构建；其余功能跨平台。
 - 实验性的 **Voice input** bundle、一个麦克风，以及 Host 端的 TTS 服务，用于两个语音插件。
 - 已配置模型，用于 `novel-forge` 与 `mind-canvas` 的 **AI 分支**。
 - `gh auth login` 或 `GH_TOKEN` / `GITHUB_TOKEN`，用于 `github-manager`。
-- DeepSeek 账号登录或 DeepSeek API Key，用于 `search-center`；它复用内置网页搜索已经在用的那份凭据。
+- DeepSeek 账号登录或 DeepSeek API Key，用于 `search-center`；默认配置下它使用与内置网页搜索相同的宿主 DeepSeek 认证。
 
 ## 插件目录
 
@@ -206,7 +206,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 一次安装接好整套官方搜索能力。原生 `web_search` 与 `web_fetch` 工具名称和行为保持不变，bundle patch 把搜索提供方选为 DeepSeek Search API、抓取提供方选为免费本地 HTTP；插件补上图片搜索与就绪诊断。
 
-- **默认设置会切换计费方式并移除 Automatic。** bundle patch 把 `web.searchProvider` 设为 `deepseek-search-api`、`web.fetchProvider` 设为 `http`。安装后，设置「网页搜索与获取」里不再提供 **Automatic**，`web_search` 从内置的免费 legacy 搜索改为按成功请求计费的 DeepSeek Search API；`web_fetch` 仍是免费的本地 HTTP。恢复 Automatic：在 profile patch 覆盖 `web` 行时**只写 `fetchProvider: http`**——profile 对 `web` 行是整行替换，不是深合并：
+- **默认设置会切换计费方式并移除提供方 Automatic。** bundle patch 把 `web.searchProvider` 设为 `deepseek-search-api`、`web.fetchProvider` 设为 `http`。安装后，设置「网页搜索与获取」里的**搜索与抓取提供方菜单**不再提供 **Automatic**；但两项能力的 **Billing（计费）菜单**仍保留 **Automatic / 自动**（默认）、已登录的 DeepSeek 账号与 DeepSeek API Key。在 DeepSeek 模型路由上，`web_search` 从内置 legacy 服务端搜索（不按每次搜索收费，但计入该轮模型 token）切到按成功请求计费的 DeepSeek Search API；其他模型路由原本就使用 Search API。`web_fetch` 仍是免费的本地 HTTP。恢复搜索提供方的 Automatic（同时保留免费本地 HTTP 抓取）：在 profile patch 覆盖 `web` 行时**只写 `fetchProvider: http`**——profile 对 `web` 行是整行替换，不是深合并：
 
   ```yaml
   - id: web
@@ -217,7 +217,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 - **文本搜索与抓取仍是原生工具。** `web_search` 通过 DeepSeek Search API 返回结构化来源，支持多查询与 `site:`、`lang:`、`after:`、`before:` 等操作符；`web_fetch` 默认使用免费本地匿名 HTTP，可在「网页搜索与获取」设置里切到 DeepSeek Fetch API。
 - **图片搜索两个方向。** `web_image_search` 调用官方 Search API：文搜图传 `query`；以图搜图传 `image`（http(s) URL、会话工作区内的本地文件或 base64 data URL），可加辅助 `query` 与相对坐标 `region` 裁剪；返回 1–50 条结果，带页面、图片、缩略图与原图链接。本地文件与 data URL 须通过 magic bytes 校验为 JPEG/PNG/GIF/WebP，单张上限 32 MiB；本地路径按会话工作目录解析，只允许该目录及可选的 `allowedImageDirs`，经 `realpath` 校验并阻止符号链接逃逸，非本地执行主机的会话拒绝本地路径。
-- **DeepSeek 凭据。** 图片搜索通过宿主 `ctx.deepseekAuth` 使用 DeepSeek 账号登录或 API Key，不额外保存密钥；默认配置下与内置网页搜索使用同一份凭据。若自定义了 `dsh-web-deepseek-api` 的 `searchBaseURL` / `searchApiKeyEnv` / `searchBilling`，图片搜索仍使用部署默认 origin 与默认 API Key 引用（`DEEPSEEK_API_KEY`），由本插件 `billing` 配置决定走账号还是 API Key。HTTP 401 会作废被拒凭据；402/408/413/429/5xx 给出对应提示。
+- **DeepSeek 凭据。** 图片搜索通过宿主 `ctx.deepseekAuth` 使用 DeepSeek 账号登录或 API Key，不额外保存密钥；默认配置下与内置网页搜索使用同一份凭据。端点跟随为所选凭据类型**已连接的 DeepSeek 模型路由部署**所登记的 `baseURL`（API Key 还包括其密钥引用）；没有对应连接时，API Key 回落到官方 `https://api.deepseek.com` 与 `DEEPSEEK_API_KEY`，账号回落到 `DEEPSEEK_BASE_URL`（未设置则为同一官方端点）。它忽略 `dsh-web-deepseek-api` 的 `searchBaseURL` / `searchApiKeyEnv` / `searchBilling` 覆盖，由本插件 `billing` 配置决定走账号还是 API Key。HTTP 401 会作废被拒凭据；402/408/413/429/5xx 给出对应提示。
 - **重试前先诊断。** `web_search_status` 列出已注册的搜索/抓取提供方，报告内置 `web_search` / `web_fetch` 在当前模型路由看到的提供方认证就绪度，并报告图片搜索会用哪种凭据、发往哪个端点——只查配置，不联网、不耗额度。就绪度只覆盖认证检查：提供方选择失败与密钥有效性不在检查范围内；图片搜索的就绪判断与授权使用相同的短路顺序。
 - **参数严格校验与内容提取。** `web_image_search` 在读取文件或联网前拒绝未知字段、错误类型与越界值；页面 `content` 对象数组会提取文本（与图片 alt）部件。
 - **默认可覆盖。** `count`、`timeoutMs`、`maxImageBytes`（默认且最大 32 MiB）、`summaryMaxChars`、`billing`、`allowedImageDirs` 可在 profile patch 中调整；profile 对 `web` 行的设置优先于 bundle patch。
@@ -298,7 +298,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 兼容性
 
-- **DSH 版本。** 十五个插件都接受 `<0.5.0-0`。`search-center` 要求 `>=0.2.3-alpha.1`（web 提供方就绪度 API），`sidebar-entries` 要求 `>=0.4.0-alpha.1`，其余从 `>=0.2.1-rc.4` 起。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
+- **DSH 版本。** 十五个插件都接受 `<0.5.0-0`。`search-center` 要求 `>=0.2.3-alpha.1`（需要宿主 `ctx.deepseekAuth` 服务），`sidebar-entries` 要求 `>=0.4.0-alpha.1`，其余从 `>=0.2.1-rc.4` 起。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
 - **Node。** 十五个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
 - **平台。** `context-lib` 的预览、`browser-takeover` 的 Native Messaging 宿主与 `update-check` 的可选源码构建需要 macOS；其余功能跨平台。
 - **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型；`search-center` 的文本与图片搜索需要 DeepSeek 账号登录或 DeepSeek API Key（本地 HTTP 抓取不需要）。
