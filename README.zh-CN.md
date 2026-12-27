@@ -2,18 +2,18 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
-[![Plugins](https://img.shields.io/badge/plugins-14-7048e8.svg)](#插件目录)
+[![Plugins](https://img.shields.io/badge/plugins-15-7048e8.svg)](#插件目录)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
 [English](README.md) · **简体中文**
 
-**dsh-plugins 是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（简称 DSH）的开源插件合集，收录十四个插件，并自带一份可自托管、机器可读的插件市场索引。** DSH 是 DeepSeek AI 开源、以「一切皆插件」的 [Cordis](https://github.com/cordiverse/cordis) 架构搭建的 agent 运行框架。
+**dsh-plugins 是一个 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（简称 DSH）的开源插件合集，收录十五个插件，并自带一份可自托管、机器可读的插件市场索引。** DSH 是 DeepSeek AI 开源、以「一切皆插件」的 [Cordis](https://github.com/cordiverse/cordis) 架构搭建的 agent 运行框架。
 
-十四个插件覆盖：实时语音输入与语音播报、GitHub 项目管理、会话归档与 PDCA 自我改进、技能与说明书体检、脑图创意画布、本机上下文资源库、外置任务账本、版本更新检查、长篇小说流水线、按会话路由的语音控制。每个插件都是标准 DSH bundle：一个 Host 半边、一个可选的 Web client 半边，以及把它们接入应用的 `cordis.patch.yml`。
+十五个插件覆盖：实时语音输入与语音播报、GitHub 项目管理、会话归档与 PDCA 自我改进、技能与说明书体检、脑图创意画布、本机上下文资源库、外置任务账本、版本更新检查、搜索中心（文本搜索、网页抓取、文搜图与以图搜图）、长篇小说流水线、按会话路由的语音控制。每个插件都是标准 DSH bundle：一个 Host 半边、一个可选的 Web client 半边，以及把它们接入应用的 `cordis.patch.yml`。
 
-- **一个索引地址，无需构建。** 在 DSH 插件市场里添加下面的索引，十四个插件都能装。
+- **一个索引地址，无需构建。** 在 DSH 插件市场里添加下面的索引，十五个插件都能装。
 - **本地优先。** 识别、扫描、评分、账本都在本机完成；少数必须外发的功能全部列在「隐私与数据」一节。
-- **MIT 许可。** 十四个插件与索引格式都在这个仓库里。
+- **MIT 许可。** 十五个插件与索引格式都在这个仓库里。
 
 **文档站：** <https://feahter.github.io/dsh-plugins/> —— 同一份目录的静态落地页，每个插件一个锚点（`#novel-forge`、`#voice-companion` 等），带安装代码与常见问答。页面的插件清单、锚点与版本号由 `docs/verify-readme.mjs` 对照 `index.json` 校验，不会出现市场里没有的插件。
 
@@ -61,22 +61,24 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/task-ledger"
 dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/update-check"
 dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/novel-forge"
+dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/search-center"
 ```
 
 把 `<commit>` 换成 [`index.json`](./index.json) 中该版本记录的 commit。本地开发时，让插件管理器指向你本地 checkout 的 `plugins/<名称>` 目录即可。
 
 ### 环境要求一览
 
-- DSH **`>=0.2.1-rc.4`**——所有插件都要求至少这个版本。十四个插件都接受 DSH `<0.5.0-0`（其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1 <0.5.0-0`，其余从 `>=0.2.1-rc.4` 起；以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
-- Node **22.15** 或更新版本——十四个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
+- DSH **`>=0.2.1-rc.4`**——所有插件都要求至少这个版本。十五个插件都接受 DSH `<0.5.0-0`（其中 `sidebar-entries` 要求 `>=0.4.0-alpha.1 <0.5.0-0`，其余从 `>=0.2.1-rc.4` 起；以各包 `engines.dsh` 为准；开发者预览期，版本之间可能有破坏性变更）。
+- Node **22.15** 或更新版本——十五个包都声明了这个下限；`archive-rsi` 与 `dsh-360` 靠它解码拼接的 zstd 会话日志。
 - macOS 用于 `context-lib` 的文档预览（`textutil`、`qlmanage`）、`browser-takeover` 的 Native Messaging 宿主，以及 `update-check` 的可选源码构建；其余功能跨平台。
 - 实验性的 **Voice input** bundle、一个麦克风，以及 Host 端的 TTS 服务，用于两个语音插件。
 - 已配置模型，用于 `novel-forge` 与 `mind-canvas` 的 **AI 分支**。
 - `gh auth login` 或 `GH_TOKEN` / `GITHUB_TOKEN`，用于 `github-manager`。
+- DeepSeek 账号登录或 DeepSeek API Key，用于 `search-center`；它复用内置网页搜索已经在用的那份凭据。
 
 ## 插件目录
 
-十四个插件，按用途分组；其中十二个在维护。括号里是 DSH 发现页显示的市场标题。
+十五个插件，按用途分组；其中十三个在维护。括号里是 DSH 发现页显示的市场标题。
 
 | 插件 | 分类 | 作用 |
 | --- | --- | --- |
@@ -91,6 +93,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | [上下文资源库](./plugins/context-lib) | 上下文工程 | 把本机已有的文档、代码、图片、会话日志索引成一个可检索的库，配九个 `context_lib_*` 工具。 |
 | [任务账本](./plugins/task-ledger) | 上下文工程 | 把目标、决策、证据从对话里搬到外置账本，任务跨会话、跨模型都能接着做。 |
 | [QQ 邮箱管家](./plugins/qqmail) | 效率 | 把未读邮件分成「要处理 / 订阅噪音 / 验证码」三类并给出每日摘要；归档与标已读必须显式确认，永不删信、永不发信。 |
+| [搜索中心](./plugins/search-center) | 上网与搜索 | 一次安装接好官方搜索栈：`web_search` / `web_fetch` 默认走 DeepSeek Search API 与免费本地 HTTP；`web_image_search` 补上文搜图与以图搜图；`web_search_status` 只读诊断提供方、当前路由与凭据，不联网、不耗额度。 |
 | [版本更新检查](./plugins/update-check) | 开发者工具 | 读取已装版本与更新源，把升级交给应用内更新器；也可在本机源码编译指定 dsh-v* 版本，实时展示下载、依赖与打包进度，确认后才安装。 |
 | [侧边栏入口设置](./plugins/sidebar-entries) | 开发者工具 | 给左侧入口列表加一行「入口设置」：调整顺序、隐藏不常用入口，刷新与重启都保留。 |
 | [墨炉 · 小说炼炉](./plugins/novel-forge) | 创意 | 从设定到成书：世界观、人物、大纲、节拍、正文、连贯性审校、修订、导出 Markdown/EPUB。 |
@@ -199,6 +202,18 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 *要求：* DSH ≥ 0.2.1-rc.4，且 `PATH` 里有 `python3`（只用标准库）。数据在 `~/.dsh/qqmail/`。分类是数据不是代码：改 `~/.dsh/qqmail/rules.json` 里的域名与主题规则。
 
+### [搜索中心](./plugins/search-center)
+
+一次安装接好整套官方搜索能力。原生 `web_search` 与 `web_fetch` 工具名称和行为保持不变，bundle patch 把搜索提供方选为 DeepSeek Search API、抓取提供方选为免费本地 HTTP；插件补上图片搜索与就绪诊断。
+
+- **文本搜索与抓取仍是原生工具。** `web_search` 通过 DeepSeek Search API 返回结构化来源，支持多查询与 `site:`、`lang:`、`after:`、`before:` 等操作符；`web_fetch` 默认使用免费本地匿名 HTTP，可在「网页搜索与获取」设置里切到 DeepSeek Fetch API。
+- **图片搜索两个方向。** `web_image_search` 调用官方 Search API：文搜图传 `query`；以图搜图传 `image`（http(s) URL、本地文件或 base64 data URL），可加辅助 `query` 与相对坐标 `region` 裁剪；返回 1–50 条结果，带页面、图片、缩略图与原图链接。
+- **复用同一份 DeepSeek 凭据。** 图片搜索通过宿主 `ctx.deepseekAuth` 使用 DeepSeek 账号登录或 API Key，不额外保存密钥；HTTP 401 会作废被拒凭据，402/429/5xx 给出对应提示。
+- **重试前先诊断。** `web_search_status` 列出已注册的搜索/抓取提供方，检查 `web_search` / `web_fetch` 在当前模型路由下的就绪度，并报告图片搜索会用哪种凭据、发往哪个端点——只查配置，不联网、不耗额度。
+- **默认可覆盖。** `count`、`timeoutMs`、`maxImageBytes`、`summaryMaxChars`、`billing` 可在 profile patch 中调整；profile 对 `web` 行的设置优先于 bundle patch。
+
+*要求：* DSH ≥ 0.2.1-rc.4，以及 DeepSeek 账号登录或 DeepSeek API Key（与 DSH 内置网页搜索同一份凭据）。Search API 的文本与图片搜索按成功请求计费；本地 HTTP 抓取免费，DeepSeek Fetch API 按成功请求计费。内置「设置 → 网页搜索与获取」页可切换提供方。
+
 ### [版本更新检查](./plugins/update-check)
 
 一个回答「我现在跑的是哪版、有没有更新的」的侧栏面板。
@@ -246,6 +261,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 让一个长任务跨会话、跨模型活下去 | [任务账本](./plugins/task-ledger) |
 | 把侧边栏收短，并按自己的顺序排 | [侧边栏入口设置](./plugins/sidebar-entries) |
 | 让两千封未读里真正需要我的那几封浮出来 | [QQ 邮箱管家](./plugins/qqmail) |
+| 搜网页、抓页面，或做文搜图 / 以图搜图 | [搜索中心](./plugins/search-center) |
 | 知道自己的 DSH 是不是最新版 | [版本更新检查](./plugins/update-check) |
 | 写长篇并做连贯性审校 | [墨炉 · 小说炼炉](./plugins/novel-forge) |
 
@@ -264,6 +280,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 上下文资源库 | 无。索引、笔记、缩略图都在 `~/.dsh/context-lib/` 下。 |
 | 任务账本 | 无。账本就是一个本地目录。 |
 | QQ 邮箱管家 | 无。只有到 `imap.qq.com:993` 的 IMAP 流量。 |
+| 搜索中心 | 内置 `web_search` 把查询发给选中的搜索提供方（装本插件后默认是 DeepSeek Search API）；`web_fetch` 抓取你请求的 URL（默认本地 HTTP）；`web_image_search` 把查询、图片 URL 或图片字节、裁剪区域与当前问题片段连同一份 DeepSeek 凭据发给 DeepSeek Search API。`web_search_status` 不发网络请求。 |
 | 版本更新检查 | 读取你配置的更新源；显式发起源码构建时会从 GitHub 下载所选 release 与依赖，`GITHUB_TOKEN`/`GH_TOKEN` 只用于 GitHub API 请求头，并在确认后安排安装脚本。 |
 | 墨炉 · 小说炼炉 | 提示词与正文发往你配置的模型服务。 |
 
@@ -271,10 +288,10 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 ## 兼容性
 
-- **DSH 版本。** 十四个插件都要求 DSH `>=0.2.1-rc.4` 并接受 `<0.5.0-0`；其中 `sidebar-entries` 接受 `>=0.4.0-alpha.1 <0.5.0-0`（0.1.0 线用于 DSH 0.2.x / 0.3.x）。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
-- **Node。** 十四个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
+- **DSH 版本。** 十五个插件都要求 DSH `>=0.2.1-rc.4` 并接受 `<0.5.0-0`；其中 `sidebar-entries` 接受 `>=0.4.0-alpha.1 <0.5.0-0`（0.1.0 线用于 DSH 0.2.x / 0.3.x）。要跟进新的大版本，需要先改 `engines` 并发版。DSH 处于开发者预览期，请钉住你安装的版本，升级前先读发行说明。
+- **Node。** 十五个包都声明 `22.15+`；`archive-rsi` 与 `dsh-360` 靠它解码拼接 zstd 会话日志。
 - **平台。** `context-lib` 的预览、`browser-takeover` 的 Native Messaging 宿主与 `update-check` 的可选源码构建需要 macOS；其余功能跨平台。
-- **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型。
+- **可选能力。** 两个语音插件需要实验性 Voice input bundle 与麦克风；`voice-companion` 与 `novel-forge` 分别需要 TTS 服务与已配置模型；`search-center` 的文本与图片搜索需要 DeepSeek 账号登录或 DeepSeek API Key（本地 HTTP 抓取不需要）。
 - **已退役 / 被取代的包。** 独立的 `realtime-voice` 听写已并入 `voice-companion`；`skills-360` 与 `agents-360` 已并入 `dsh-360`；`voice-control` 的热键与按会话路由也已并入 `voice-companion ≥0.4.0`，它保留在索引里只为老安装，不再加新功能。它和 `voice-companion` 都占用 `Ctrl+Shift+Space`，两者只启用一个。
 
 ## 常见问题
@@ -283,7 +300,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 DeepSeek Harness（`dsh`）是 DeepSeek AI 开源、基于 Cordis 的「一切皆插件」架构搭建的 agent 运行框架，以本地 Web UI / 桌面应用形式运行，插件为它加上面板、工具和服务。
 
 **dsh-plugins 是什么？**
-一个收录十四个 DSH 插件的仓库，外加一份自托管的 format-1 插件市场索引（`index.json`）。把索引地址加进 DSH 发现页，十四个插件都能一键安装。
+一个收录十五个 DSH 插件的仓库，外加一份自托管的 format-1 插件市场索引（`index.json`）。把索引地址加进 DSH 发现页，十五个插件都能一键安装。
 
 **这些是 DeepSeek 官方插件吗？**
 不是。dsh-plugins 是由 [Feahter](https://github.com/Feahter) 维护的独立社区项目，对接公开的 DSH 插件 API，不由 DeepSeek 发布或背书。
@@ -292,10 +309,10 @@ DeepSeek Harness（`dsh`）是 DeepSeek AI 开源、基于 Cordis 的「一切�
 在 DSH 里打开 **插件 → 发现**，添加 `https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json`，再按市场标题搜索。命令行安装见[安装](#安装)一节。
 
 **插件会把我的数据发出去吗？**
-几乎不会。识别、会话分析、评分、索引、账本都在本地。「隐私与数据」表就是完整的例外清单——翻译、TTS、模型调用、GitHub API。
+几乎不会。识别、会话分析、评分、索引、账本都在本地。「隐私与数据」表就是完整的例外清单——翻译、TTS、模型调用、GitHub API，以及搜索中心的搜索与图片搜索工具会接触的 DeepSeek Search API 或你请求的网页。
 
 **需要 API key 吗？**
-只有会调用模型的功能需要：`novel-forge`、`mind-canvas` 的 AI 分支、`realtime-voice` 的翻译、`voice-companion` 的 TTS。其余都不需要。
+只有会调用模型或 DeepSeek Search API 的功能需要：`novel-forge`、`mind-canvas` 的 AI 分支、`realtime-voice` 的翻译、`voice-companion` 的 TTS，以及 `search-center`（或由它配置的内置 `web_search` / `web_image_search`）——它使用 DeepSeek 账号登录或 DeepSeek API Key。其余都不需要。
 
 **先装哪个？**
 想少打字，先装**实时语音输入**；想让 agent 的状态跨会话存活，先装**任务账本**。目标与插件的对应关系见[我该装哪个](#我该装哪个)表。
@@ -345,6 +362,7 @@ dsh-plugins/
     ├── context-lib/     # 本机上下文资源库
     ├── task-ledger/     # 外置任务账本
     ├── update-check/    # 版本更新面板
+    ├── search-center/   # 网页搜索、抓取默认值、图片搜索与诊断
     └── novel-forge/     # 小说流水线
 ```
 
@@ -354,7 +372,7 @@ dsh-plugins/
 
 欢迎提 issue 和 PR。插件 PR 应当包含：带 `engines.dsh` 的 `package.json`、`cordis.patch.yml`、写明要求与数据路径的 README，以及在 `index.json` 里带钉死 commit 的条目。开 PR 前请先跑该插件自己的测试。
 
-如果你在别的地方做了 DSH 插件，给仓库加上 [`dsh-plugin`](https://github.com/topics/dsh-plugin) 话题，方便别人找到。改文档前先跑 `node docs/verify-readme.mjs`：它检查所有相对链接与锚点是否有效，以及十四个插件是否都出现在 `index.json`、`llms.txt` 与两个 README 里。
+如果你在别的地方做了 DSH 插件，给仓库加上 [`dsh-plugin`](https://github.com/topics/dsh-plugin) 话题，方便别人找到。改文档前先跑 `node docs/verify-readme.mjs`：它检查所有相对链接与锚点是否有效，以及十五个插件是否都出现在 `index.json`、`llms.txt` 与两个 README 里。
 
 ## 许可证
 

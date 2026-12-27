@@ -2,16 +2,16 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-2f9e44.svg)](./LICENSE)
 [![DeepSeek Harness](https://img.shields.io/badge/DSH-0.2.1--rc.4%2B-4c6ef5.svg)](https://github.com/deepseek-ai/deepseek-harness)
-[![Plugins](https://img.shields.io/badge/plugins-14-7048e8.svg)](#plugin-catalog)
+[![Plugins](https://img.shields.io/badge/plugins-15-7048e8.svg)](#plugin-catalog)
 [![Topic](https://img.shields.io/badge/topic-dsh--plugin-1c7ed6.svg)](https://github.com/topics/dsh-plugin)
 
 **English** · [简体中文](README.zh-CN.md)
 
-**dsh-plugins is a collection of fourteen open-source plugins for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) — the open-source agent harness built on the everything-is-a-plugin [Cordis](https://github.com/cordiverse/cordis) architecture — plus the self-hosted, machine-readable plugin market index that installs them.**
+**dsh-plugins is a collection of fifteen open-source plugins for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`dsh`) — the open-source agent harness built on the everything-is-a-plugin [Cordis](https://github.com/cordiverse/cordis) architecture — plus the self-hosted, machine-readable plugin market index that installs them.**
 
-The plugins cover voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skills and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks, and a full novel-writing pipeline. Each one is a standard DSH bundle: a Host half, an optional Web client half, and a `cordis.patch.yml` that wires it into the app.
+The plugins cover voice input and speech output, GitHub project management, session archiving with a PDCA self-improvement loop, skills and agent-instruction health checks, mind mapping, a local context library, an external task ledger, version update checks, web search with text-to-image and image-to-image search, and a full novel-writing pipeline. Each one is a standard DSH bundle: a Host half, an optional Web client half, and a `cordis.patch.yml` that wires it into the app.
 
-- **One index URL, no build step.** Add the index in DSH's plugin market and install any of the fourteen.
+- **One index URL, no build step.** Add the index in DSH's plugin market and install any of the fifteen.
 - **Local first.** Recognition, scanning, scoring and ledger data stay on the machine; the few features that call out are listed under [Privacy and data](#privacy-and-data).
 - **MIT licensed.** Every plugin, including the index format, is in this repository.
 
@@ -61,22 +61,24 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/task-ledger"
 dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/update-check"
 dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/novel-forge"
+dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path:/plugins/search-center"
 ```
 
 Replace `<commit>` with the commit recorded for the version you want in [`index.json`](./index.json). For local development, point the plugin manager at a checkout of the corresponding `plugins/<name>` directory instead.
 
 ### Requirements at a glance
 
-- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version. All fourteen accept DSH `<0.5.0-0` (`sidebar-entries` requires `>=0.4.0-alpha.1 <0.5.0-0`; the rest accept `>=0.2.1-rc.4`; see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
-- Node **22.15** or newer — declared by all fourteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
+- DSH **`>=0.2.1-rc.4`** — every plugin requires at least this version. All fifteen accept DSH `<0.5.0-0` (`sidebar-entries` requires `>=0.4.0-alpha.1 <0.5.0-0`; the rest accept `>=0.2.1-rc.4`; see each package's `engines.dsh`; developer preview, breaking changes can happen between releases).
+- Node **22.15** or newer — declared by all fifteen packages; `archive-rsi` and `dsh-360` need it to decode concatenated-zstd session logs.
 - macOS for the `context-lib` document previews (`textutil`, `qlmanage`), `browser-takeover`'s Native Messaging host, and `update-check`'s optional source builds; the rest of their functionality is cross-platform.
 - The experimental **Voice input** bundle, a microphone, and a TTS provider on the Host for the two voice plugins.
 - A configured model for `novel-forge` and for `mind-canvas`'s **AI branch**.
 - `gh auth login` or `GH_TOKEN` / `GITHUB_TOKEN` for `github-manager`.
+- A DeepSeek account sign-in or DeepSeek API key for `search-center`; it reuses the same credential the built-in web search already uses.
 
 ## Plugin catalog
 
-Fourteen plugins, grouped by what they are for. Twelve are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
+Fifteen plugins, grouped by what they are for. Thirteen are actively maintained; `voice-control` is retired and `realtime-voice` is superseded by Voice companion. The market title in brackets is the name shown in DSH Discover.
 
 | Plugin | Category | What it does |
 | --- | --- | --- |
@@ -91,6 +93,7 @@ Fourteen plugins, grouped by what they are for. Twelve are actively maintained; 
 | [Context library](./plugins/context-lib) | Context engineering | Indexes documents, code, images and session logs already on the machine into one searchable library with nine `context_lib_*` tools. |
 | [Task ledger](./plugins/task-ledger) | Context engineering | Moves goals, decisions and evidence out of the transcript into an external ledger, so a task resumes after any session ends. |
 | [QQ Mail Assistant](./plugins/qqmail) | Productivity | Triages unseen QQ Mail into actionable / newsletter-noise / verification-code buckets, writes one daily brief, and archives or marks read only after an explicit confirmation. |
+| [Search Center](./plugins/search-center) | Web & search | One install for the official search stack: `web_search` / `web_fetch` default to the DeepSeek Search API and free local HTTP fetch; `web_image_search` adds text-to-image and image-to-image search; `web_search_status` diagnoses provider, route and credential readiness without network calls. |
 | [Version update check](./plugins/update-check) | Developer tools | Reads the installed version and update feed, hands upgrades to the in-app updater, and can build a tagged source release locally with live download, dependency and packaging progress before a confirmed install. |
 | [Sidebar entries](./plugins/sidebar-entries) | Developer tools | Adds an Entry settings row to the sidebar: reorder entries and hide the ones you rarely open, both persisted across reloads and restarts. |
 | [Ink Furnace — novel forge](./plugins/novel-forge) | Creative | Premise to finished novel: world bible, characters, outline, beats, prose, continuity review, revision, Markdown/EPUB export. |
@@ -199,6 +202,18 @@ A neglected inbox becomes one short brief. Six tools wrap a bundled IMAP engine:
 
 *Requirements:* DSH ≥ 0.2.1-rc.4 and `python3` on `PATH` (standard library only). Data: `~/.dsh/qqmail/` (credentials, optional `rules.json`, `digests/`). Classification is data, not code: override domains and subject patterns in `~/.dsh/qqmail/rules.json`.
 
+### [Search Center](./plugins/search-center)
+
+One install wires the whole official search stack. The native `web_search` and `web_fetch` tools keep their names and behavior, while the bundle patch selects the DeepSeek Search API as the search provider and free local HTTP as the fetch provider; the plugin adds image search and a readiness diagnostic.
+
+- **Text search and fetch stay native.** `web_search` returns structured sources from the DeepSeek Search API with multiple queries and operators such as `site:`, `lang:`, `after:` and `before:`; `web_fetch` uses free local anonymous HTTP by default, and the DeepSeek Fetch API can be selected in Settings → Web search & fetch.
+- **Image search, both directions.** `web_image_search` calls the official Search API: text-to-image with `query`; image-to-image with `image` (http(s) URL, local file or base64 data URL), an optional auxiliary query and a relative crop `region`; 1–50 results with page, image, thumbnail and original links.
+- **Same DeepSeek credential.** Image search reuses `ctx.deepseekAuth` (DeepSeek account sign-in or API key) through the host and stores no extra secret; HTTP 401 invalidates the rejected credential, and 402/429/5xx carry specific hints.
+- **Diagnose before you retry.** `web_search_status` lists registered search/fetch providers, checks `web_search` / `web_fetch` readiness on the current model route, and reports which credential kind image search would use and to which endpoint — configuration only, no network call and no quota.
+- **Defaults you can override.** `count`, `timeoutMs`, `maxImageBytes`, `summaryMaxChars` and `billing` can be set in the profile patch; profile settings for the `web` row override the bundle patch.
+
+*Requirements:* DSH ≥ 0.2.1-rc.4 and a DeepSeek account sign-in or DeepSeek API key (the same credential DSH already uses). Search API text and image searches are billed per successful request; local HTTP fetch is free, DeepSeek Fetch API is billed per successful request. The built-in Settings → Web search & fetch page can switch providers.
+
 ### [Version update check](./plugins/update-check)
 
 A sidebar panel that answers "what am I running, and is there anything newer?"
@@ -246,6 +261,7 @@ An **Entry settings** row below *More* in the sidebar: reorder the left-hand ent
 | Keep the sidebar short, and in my own order | [Sidebar entries](./plugins/sidebar-entries) |
 | Keep a long task alive across sessions and models | [Task ledger](./plugins/task-ledger) |
 | Know what in a 2,000-unread inbox actually needs me | [QQ Mail Assistant](./plugins/qqmail) |
+| Search the web, fetch pages, or run text-to-image / reverse image search | [Search Center](./plugins/search-center) |
 | Know whether your DSH install is current | [Version update check](./plugins/update-check) |
 | Write a long novel with continuity checks | [Ink Furnace — novel forge](./plugins/novel-forge) |
 
@@ -264,6 +280,7 @@ Everything that can run locally does. This table is the complete list of excepti
 | Context library | Nothing. Index, notes and thumbnails live under `~/.dsh/context-lib/`. |
 | Task ledger | Nothing. The ledger is a directory on disk. |
 | QQ Mail Assistant | Nothing but IMAP traffic to `imap.qq.com:993`. |
+| Search Center | Built-in `web_search` sends queries to the selected search provider (DeepSeek Search API after this plugin's defaults); `web_fetch` retrieves the requested URL (local HTTP by default); `web_image_search` sends the query, image URL or image bytes, crop region and current-question snippet to the DeepSeek Search API with your DeepSeek credential. `web_search_status` makes no network request. |
 | Version update check | Reads your configured update feed; for an explicit source build it downloads a selected GitHub release and dependencies locally, sends `GITHUB_TOKEN`/`GH_TOKEN` only in GitHub API headers, and schedules the install script after confirmation. |
 | Ink Furnace — novel forge | Prompts and prose go to your configured model provider. |
 
@@ -271,10 +288,10 @@ Original session files and scanned documents are never modified, moved or delete
 
 ## Compatibility
 
-- **DSH version.** All fourteen plugins require DSH `>=0.2.1-rc.4` and accept `<0.5.0-0`; `sidebar-entries` accepts `>=0.4.0-alpha.1 <0.5.0-0` (its 0.1.0 line is for DSH 0.2.x / 0.3.x). A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
+- **DSH version.** All fifteen plugins require DSH `>=0.2.1-rc.4` and accept `<0.5.0-0`; `sidebar-entries` accepts `>=0.4.0-alpha.1 <0.5.0-0` (its 0.1.0 line is for DSH 0.2.x / 0.3.x). A newer major line needs its own `engines` update and release. DSH is in developer preview, so pin the version you install and read the release notes before upgrading.
 - **Node.** `archive-rsi` and `dsh-360` need Node `22.15+` to decode concatenated-zstd session logs.
 - **Platform.** macOS is required for `context-lib` previews, `browser-takeover`'s Native Messaging host and `update-check`'s optional source builds; everything else is cross-platform.
-- **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively.
+- **Optional capabilities.** The voice plugins need the experimental Voice input bundle and a microphone; `voice-companion` and `novel-forge` need a TTS provider or a configured model respectively; `search-center` needs a DeepSeek account sign-in or DeepSeek API key for text and image search (local HTTP fetch needs none).
 - **Superseded packages.** The standalone `realtime-voice` dictation is folded into `voice-companion`; `skills-360` and `agents-360` are folded into `dsh-360`. `voice-control` hotkeys and per-session routing have also been folded into `voice-companion` ≥0.4.0; it remains in the index only for existing installs and no longer receives new features. It and `voice-companion` both bind `Ctrl+Shift+Space`, so enable one of the two, not both.
 
 ## FAQ
@@ -283,7 +300,7 @@ Original session files and scanned documents are never modified, moved or delete
 DeepSeek Harness (`dsh`) is an open-source agent harness from DeepSeek AI, built on an everything-is-a-plugin architecture powered by Cordis. It runs as a local Web UI / desktop app, and plugins add panels, tools and services to it.
 
 **What is dsh-plugins?**
-A repository of fourteen DSH plugins plus a self-hosted format-1 plugin market index (`index.json`). Adding the index URL to DSH Discover makes all fourteen installable with one click.
+A repository of fifteen DSH plugins plus a self-hosted format-1 plugin market index (`index.json`). Adding the index URL to DSH Discover makes all fifteen installable with one click.
 
 **Are these official DeepSeek plugins?**
 No. dsh-plugins is an independent community project maintained by [Feahter](https://github.com/Feahter). It targets the public DSH plugin API and is not published or endorsed by DeepSeek.
@@ -292,10 +309,10 @@ No. dsh-plugins is an independent community project maintained by [Feahter](http
 Open **Plugins → Discover** in DSH, add `https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json`, then search for the market title. Command-line installs are listed under [Install](#install).
 
 **Do the plugins send my data anywhere?**
-Almost never. Recognition, session analysis, scoring, indexing and the ledger are local. The complete exception list is the [Privacy and data](#privacy-and-data) table — translation, TTS, model calls and the GitHub API.
+Almost never. Recognition, session analysis, scoring, indexing and the ledger are local. The complete exception list is the [Privacy and data](#privacy-and-data) table — translation, TTS, model calls, the GitHub API, and the DeepSeek Search API or requested web pages touched by Search Center's search and image-search tools.
 
 **Do I need an API key?**
-Only for the features that call a model: `novel-forge`, `mind-canvas`'s AI branch, `realtime-voice` translation and `voice-companion` TTS. Everything else runs without one.
+Only for features that call a model or the DeepSeek Search API: `novel-forge`, `mind-canvas`'s AI branch, `realtime-voice` translation, `voice-companion` TTS, and `search-center` (or the built-in `web_search` / `web_image_search` tools configured by it), which uses your DeepSeek account sign-in or a DeepSeek API key. Everything else runs without one.
 
 **Which plugin should I install first?**
 If you want to stop typing, start with **Realtime voice input**; if you want the agent's state to survive sessions, start with **Task ledger**. The [use-case table](#which-plugin-do-i-need) maps goals to plugins.
@@ -345,6 +362,7 @@ dsh-plugins/
     ├── context-lib/     # local context library
     ├── task-ledger/     # external task ledger
     ├── update-check/    # version update panel
+    ├── search-center/   # web search, fetch defaults, image search + diagnostics
     └── novel-forge/     # novel writing pipeline
 ```
 
@@ -354,7 +372,7 @@ Each plugin directory is a standard DSH bundle: `package.json`, `cordis.patch.ym
 
 Issues and pull requests are welcome. A plugin PR should include: a `package.json` with `engines.dsh`, a `cordis.patch.yml`, a README that states requirements and data paths, and an entry in `index.json` with a pinned commit. Run the plugin's own tests before opening the PR.
 
-If you build a DSH plugin somewhere else, add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your repository so it can be found. For a docs change, run `node docs/verify-readme.mjs` first — it checks that every relative link and anchor resolves and that all fourteen plugins appear in `index.json`, `llms.txt` and both READMEs.
+If you build a DSH plugin somewhere else, add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your repository so it can be found. For a docs change, run `node docs/verify-readme.mjs` first — it checks that every relative link and anchor resolves and that all fifteen plugins appear in `index.json`, `llms.txt` and both READMEs.
 
 ## License
 
