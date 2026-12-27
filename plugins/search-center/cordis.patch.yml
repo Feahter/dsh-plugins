@@ -1,0 +1,19 @@
+# dsh-search-center bundle patch
+#
+# 1) 让内置 web_search / web_fetch 默认走官方直连：
+#    - searchProvider: deepseek-search-api（结构化结果、支持查询语法；按成功请求计费）
+#    - fetchProvider: http（本地匿名抓取，免费；可在「网页搜索与获取」设置切换 DeepSeek Fetch API）
+#    如果 profile 自己覆盖了 web 行，profile 配置优先于本层。
+- id: web
+  name: '@deepseek-ai/dsh-web'
+  config:
+    searchProvider: deepseek-search-api
+    fetchProvider: http
+# 2) 挂载搜索中心：web_image_search（文搜图/以图搜图）+ web_search_status（只读诊断）
+- insert:
+    - id: search-center
+      name: 'dsh-search-center'
+      config:
+        count: 10
+        timeoutMs: 60000
+        billing: auto
