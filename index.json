@@ -442,17 +442,17 @@
           "branches"
         ],
         "sortKeys": {
-          "updated": 1798238051
+          "updated": 1798353430
         }
       },
       "versions": [
         {
           "version": "1.2.2",
-          "publishTimestamp": 1798238051,
+          "publishTimestamp": 1798353430,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "126d66fbe0435bcee1a6442fdea688dc1bd13af5",
+            "commit": "a62e86bbf7364504bb6095ac61b9fd57e18496e7",
             "path": "plugins/github-manager"
           },
           "engines": {
@@ -577,17 +577,17 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1798238051
+          "updated": 1798353430
         }
       },
       "versions": [
         {
           "version": "0.5.2",
-          "publishTimestamp": 1798238051,
+          "publishTimestamp": 1798353430,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "f72f7e97fc87c8e499450f2ea6edff74dfe0a918",
+            "commit": "a62e86bbf7364504bb6095ac61b9fd57e18496e7",
             "path": "plugins/archive-rsi"
           },
           "engines": {
@@ -775,17 +775,17 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1798276912
+          "updated": 1798353430
         }
       },
       "versions": [
         {
           "version": "0.4.0",
-          "publishTimestamp": 1798276912,
+          "publishTimestamp": 1798353430,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "9be60cb6a41ff917c4c2b6a37f327f35914928e3",
+            "commit": "a62e86bbf7364504bb6095ac61b9fd57e18496e7",
             "path": "plugins/dsh-360"
           },
           "engines": {
@@ -923,17 +923,17 @@
           "dictation"
         ],
         "sortKeys": {
-          "updated": 1798299872
+          "updated": 1798353430
         }
       },
       "versions": [
         {
           "version": "0.5.0",
-          "publishTimestamp": 1798299872,
+          "publishTimestamp": 1798353430,
           "source": {
             "type": "git",
             "url": "https://github.com/Feahter/dsh-plugins",
-            "commit": "9b76d17b2ea9eac2c8cbb693b9cc8712a776cb53",
+            "commit": "a62e86bbf7364504bb6095ac61b9fd57e18496e7",
             "path": "plugins/mind-canvas"
           },
           "engines": {
