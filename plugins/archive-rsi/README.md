@@ -29,7 +29,7 @@
 # 1) 目录已在工作区：<workspace>/archive-rsi
 # 2) 装进 profile（以 desktop 为例）
 cd ~/.dsh/profiles/desktop
-pnpm add link:/Users/fuzhuo/Documents/deepseek-harness/default-workspace/archive-rsi
+pnpm add link:<repo>/plugins/archive-rsi
 ```
 
 然后在 `~/.dsh/profiles/desktop/package.json` 的 `dsh.profile.bundles` 里加一行

@@ -4,7 +4,7 @@
 v0.4 新增第三个只读体检面 `plugins`（已安装插件），三面统一 **S~E × ±（18 档）** 等级制。
 本文件是 core / host / ui / packaging 四方并行开发的唯一事实源；v0.2/v0.4 增量见 §9/§10，不破坏 v1 契约。
 
-插件根：`/Users/fuzhuo/Documents/deepseek-harness/dsh-plugins/plugins/dsh-360`
+插件根：`plugins/dsh-360`
 来源（只读，供移植）：
 - `~/Documents/deepseek-harness/default-workspace/skills-360/`
 - `~/Documents/deepseek-harness/default-workspace/agents-360/`
@@ -156,7 +156,7 @@ export function createAgentsSurface({ ctx, config, paths }) // -> AgentsSurface
 ## 8. 验收
 
 ```bash
-cd /Users/fuzhuo/Documents/deepseek-harness/dsh-plugins/plugins/dsh-360
+cd <repo>/plugins/dsh-360
 node test/run-all.mjs     # grade + skills core + agents core + host verify + client verify
 node --check index.js && node --check client.js
 ```

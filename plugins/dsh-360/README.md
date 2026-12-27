@@ -58,7 +58,7 @@
 用 plugin_manager 装 bundle（自动写 profile 依赖与 `dsh.profile.bundles`）：
 
 ```
-plugin_manager install_bundle target = link:/Users/fuzhuo/Documents/deepseek-harness/dsh-plugins/plugins/dsh-360
+plugin_manager install_bundle target = link:<repo>/plugins/dsh-360
 ```
 
 手工等价：把 `dsh-360` 以 `link:` 加进 profile 的 `package.json` dependencies，把 [cordis.patch.yml](cordis.patch.yml) 里的那一行 `insert` 追加到 profile 的 `cordis.patch.yml`，再刷新 Web 页面。
@@ -191,7 +191,7 @@ dsh360_evolve surface=skills —— 哪些技能刚被纠正过但还没沉淀�
 ## 开发与验证
 
 ```bash
-cd /Users/fuzhuo/Documents/deepseek-harness/dsh-plugins/plugins/dsh-360
+cd <repo>/plugins/dsh-360
 node test/run-all.mjs        # 语法 + grade/skills/agents/plugins 单测 + host 验证 + client 验证
 node --test test/plugins.test.mjs   # 只跑 plugins surface 单测（发现/静态扫描/评分/市场/分类/路由）
 node scripts/probe.mjs              # 真实数据探针（agents core，无需 DSH 运行时）
