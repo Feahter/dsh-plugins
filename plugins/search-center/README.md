@@ -19,7 +19,7 @@
 
 ## 默认搜索提供方与计费（安装前请读）
 
-- bundle patch 把内置 `web` 行设为 `searchProvider: deepseek-search-api`、`fetchProvider: http`。因此在 DSH 设置「网页搜索与获取」（英文界面 **Web search and fetch**）里，**搜索与抓取提供方菜单**不再提供 **Automatic**；但 **Billing（计费）菜单**仍保留 **Automatic / 自动**、已登录的 DeepSeek 账号与 DeepSeek API Key，默认是 Automatic。开启后，在 DeepSeek 模型路由上，`web_search` 从内置 legacy 服务端搜索（不按每次搜索收费，但计入该轮模型 token）切到按成功请求计费的 DeepSeek Search API；其他模型路由原本就使用 Search API。文本搜索需要 DeepSeek 账号登录或 API Key。`web_fetch` 默认走免费的本地匿名 HTTP 抓取。
+- bundle patch 把内置 `web` 行设为 `searchProvider: deepseek-search-api`、`fetchProvider: http`。因此在 DSH 设置「网页搜索与获取」（英文界面 **Web search and fetch**）里，**搜索与抓取提供方菜单**不再提供 **Automatic**；但选用 DeepSeek 搜索提供方时，**Billing（计费）菜单**仍保留 **Automatic / 自动**、已登录的 DeepSeek 账号与 DeepSeek API Key，默认是 Automatic。开启后，在 DeepSeek 模型路由上，`web_search` 从内置 legacy 服务端搜索（不按每次搜索收费，但计入该轮模型 token）切到按成功请求计费的 DeepSeek Search API；其他模型路由原本就使用 Search API。文本搜索需要 DeepSeek 账号登录或 API Key。`web_fetch` 默认走免费的本地匿名 HTTP 抓取。
 - 恢复搜索提供方的 Automatic（同时保留免费本地 HTTP 抓取）：在你自己的 profile `cordis.patch.yml` 覆盖 `web` 行时**只写 `fetchProvider: http`**，不要写 `searchProvider`：
 
 ```yaml
