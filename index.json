@@ -39,6 +39,12 @@
           "en": "Web & search",
           "zh": "上网与搜索"
         }
+      },
+      "productivity": {
+        "title": {
+          "en": "Productivity",
+          "zh": "效率"
+        }
       }
     },
     "labels": {
@@ -46,6 +52,12 @@
         "title": {
           "en": "Experimental",
           "zh": "实验性"
+        }
+      },
+      "beta": {
+        "title": {
+          "en": "Beta",
+          "zh": "测试版"
         }
       }
     },
