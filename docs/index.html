@@ -201,8 +201,8 @@
       <h2>Install</h2>
       <p class="note">Add this index URL in DSH under <b>Plugins → Discover</b>, then search for a plugin by its market title:</p>
       <pre><code>https://raw.githubusercontent.com/Feahter/dsh-plugins/main/index.json</code></pre>
-      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.11.0):</p>
-      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#1d51ac27354df07884e5246ec0c44c7239f4bea6&amp;path:/plugins/voice-companion"</code></pre>
+      <p class="note">From the command line, install a pinned release (this example is Voice companion 0.11.1):</p>
+      <pre><code>dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#3dbdd38a6f9da8ff1482dbda4d631fe345dbe7e7&amp;path:/plugins/voice-companion"</code></pre>
       <p class="note">The commit after <code>#</code> is the one recorded for that version in <code>index.json</code>; swap it for the version you want. All fifteen plugins accept DSH <code>&lt;0.5.0-0</code>; <code>search-center</code> needs <code>&gt;=0.2.3-alpha.1</code> and <code>sidebar-entries</code> needs <code>&gt;=0.4.0-alpha.1</code>, while the rest accept <code>&gt;=0.2.1-rc.4</code> — the exact range each package declares in its <code>engines</code> field.</p>
     </div>
   </div>
@@ -261,9 +261,10 @@
       <li>The panel drags anywhere, remembers its position, and folds into a pill when it is in the way.</li>
       <li>A task view draws one spoken task as a node chain — heard, dispatched, every tool call and reply, delivered — refreshing every 1.6 s and freezing into a snapshot when the task ends.</li>
       <li>Task results persist to <code>~/.dsh/voice-companion/memory.json</code>, can be read back by time or keyword, and the latest results are fed into the persona context.</li>
+      <li>Dispatching a spoken task keeps the session's existing permission preset; any wider access goes through the host's own permission prompt where the user confirms.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.11.0</code></span>
+      <span><b>Version</b> <code>0.11.1</code></span>
       <span><b>Data</b> browser <code>localStorage</code> (<code>dsh.voice-companion.voice</code>, <code>.face</code>, <code>.scale</code>, <code>.buttons</code>, <code>.pos</code>, <code>.collapsed</code>, <code>.hotkey</code>); task memory in <code>~/.dsh/voice-companion/memory.json</code>; the task list and node-chain snapshot live in Host memory and clear on restart</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/voice-companion">plugins/voice-companion</a></span>
     </p>
@@ -318,9 +319,10 @@
       <li><code>rsi_apply</code> (actions: act, adopt) proposes context patches — prompt lessons, <code>AGENTS.md</code> rules, skill candidates — and applies or reverts one, with a backup written first.</li>
       <li>The boot-time run re-measures adopted patches against the sessions on both sides of the adoption, so the loop closes without anyone remembering to ask.</li>
       <li>0.5.0 cut the resident tool surface from eleven tools to three, shrinking the tool catalog from 7352 B to 5231 B — context you pay for every step.</li>
+      <li>0.5.3 adds <code>scripts/rsi-heartbeat.mjs</code> for an external schedule (sync → due PDCA → proposals → re-measure) and <code>scripts/rsi-evals.mjs</code> for ten system-invariant checks; <code>exposeTools: false</code> keeps only the panel and lessons injection.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.5.2</code></span>
+      <span><b>Version</b> <code>0.5.3</code></span>
       <span><b>Data</b> <code>~/.dsh/archive-rsi/</code></span>
       <span><b>Requires</b> Node ≥ 22.15</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/archive-rsi">plugins/archive-rsi</a></span>
@@ -355,12 +357,12 @@
       <li>Jot a thought and press Enter for the first node; <code>Tab</code> grows a child and drops straight into editing, <code>⌘Z</code> undoes, and deleting a node takes its whole subtree.</li>
       <li>Tidy up runs a d3-hierarchy tidy-tree layout so siblings never overlap, growing right or down, and any node can collapse its subtree.</li>
       <li>Five theme presets (paper, midnight, forest, sunset, indigo) plus a custom palette of 13 colour slots; Follow app inherits the host's light and dark tokens, and all 14 colour pairs pass WCAG 4.5:1.</li>
-      <li>From inspirations imports entries from the Media desk plugin as roots; local files scans common folders (Documents, Desktop, Downloads, iCloud Drive) and imports JSON Canvas / FreeMind / OPML / plugin JSON — re-importing a path updates that map while keeping your title, theme and layout; AI branch asks the host's default model for 3–6 concrete child ideas and fails loudly instead of inventing content when no model is configured.</li>
-      <li>Export to a Markdown outline, OPML (XMind / MindNode), FreeMind <code>.mm</code>, raw JSON or PNG.</li>
+      <li>From inspirations imports entries from the Media desk plugin as roots; local files scans common folders (Documents, Desktop, Downloads, iCloud Drive) and imports JSON Canvas / FreeMind / OPML / XMind <code>.xmind</code> / iThoughts <code>.itmz</code> (plain <code>.json</code> is not scanned) — re-importing a path updates that map while keeping your title, theme and layout; AI branch asks the host's default model for 3–6 concrete child ideas and fails loudly instead of inventing content when no model is configured.</li>
+      <li>Export to a Markdown outline, OPML (XMind / MindNode), FreeMind <code>.mm</code>, JSON Canvas <code>.canvas</code>, raw JSON or PNG.</li>
       <li>Agent tools <code>mind_canvas_read</code> (outline plus stats) and <code>mind_canvas_add</code> (branch a node by text match) let the model work on the same map.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.5.0</code></span>
+      <span><b>Version</b> <code>0.6.0</code></span>
       <span><b>Data</b> <code>~/.dsh/mind-canvas/state.json</code>, <code>$DSH_HOME/mind-canvas/library.json</code></span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/mind-canvas">plugins/mind-canvas</a></span>
     </p>
@@ -443,18 +445,18 @@
   </section>
   <section id="update-check" class="plugin" aria-labelledby="update-check-h">
     <h2 id="update-check-h">Version update check <span class="cn" lang="zh-CN">版本更新检查</span></h2>
-    <p class="def">Version update check reads the installed DSH version from the app bundle and the newest version from your update feed, hands supported upgrades to the in-app updater, and can build a chosen <code>dsh-v*</code> release from source locally with live download, dependency and packaging progress before a confirmed install.</p>
-    <p class="def-zh" lang="zh-CN">侧边栏面板：当前版本从安装包本体读，最新版本从桌面端自己的更新源读，有新版就交给应用内更新器；也可选择 <code>dsh-v*</code> release 在本机用 Node/pnpm 编译源码，实时显示下载、依赖安装、编译打包与校验进度，显式确认后才安排安装。</p>
+    <p class="def">Version update check reads the installed DSH version from the app bundle and the newest version from your update feed, hands supported upgrades to the in-app updater, and can build a chosen <code>dsh-v*</code> release from source locally with live download, dependency and packaging progress, then opens the generated DMG after a confirmed click so you drag the app into Applications.</p>
+    <p class="def-zh" lang="zh-CN">侧边栏面板：当前版本从安装包本体读，最新版本从桌面端自己的更新源读，有新版就交给应用内更新器；也可选择 <code>dsh-v*</code> release 在本机用 Node/pnpm 编译源码，实时显示下载、依赖安装、编译打包与校验进度，显式确认后打开生成的 DMG，由你拖拽安装。</p>
     <ul>
       <li>The installed version is read from the app bundle itself (Info.plist or the packaged manifest), not guessed from a filename.</li>
       <li>The newest version comes from your configured update source — the same <code>app-update.yml</code> electron-updater uses.</li>
       <li><b>Source build with live progress.</b> Clones a tagged release, installs and packages it on this Mac with Node/pnpm, and shows git download percentage/objects/bytes/speed, pnpm dependency counts, compile output and per-stage elapsed time.</li>
-      <li><b>Verified before install, confirmed by you.</b> Checks the <code>.app</code>/<code>.dmg</code>, target version and <code>codesign</code>; a successful build does nothing until you schedule install. The isolated script then waits for the app to quit, backs up the old app, replaces it, rolls back on failure and reopens.</li>
+      <li><b>Verified before opening, confirmed by you.</b> Checks the <code>.app</code>/<code>.dmg</code>, target version and <code>codesign</code>; a successful build does nothing until you confirm. It then runs <code>open &lt;dmg&gt;</code> so you drag DeepSeek Harness into Applications yourself — the plugin writes no install script, backs up and replaces nothing, and never waits for the app to quit.</li>
       <li><b>Degrades honestly.</b> The in-app updater path does not shell out; in a plain browser with no preload bridge it says so and turns the button into a download link.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.3.1</code></span>
-      <span><b>Data</b> <code>~/.dsh/updater/</code> for source builds (logs, artifacts, installer script); the old-app backup stays next to the installed app; update checks read the app bundle and feed</span>
+      <span><b>Version</b> <code>0.3.2</code></span>
+      <span><b>Data</b> <code>~/.dsh/updater/</code> for source builds (logs, artifacts, cross-build cache); update checks read the app bundle and feed</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/update-check">plugins/update-check</a></span>
     </p>
   </section>
@@ -504,11 +506,11 @@
     <ul>
       <li><code>browser_run</code> runs one JavaScript batch against the page and returns the last expression plus console output; <code>browser_status</code> reports wiring stage, ownership and temporary workspaces.</li>
       <li>Windows stay in the background, opened tabs are cleaned up when the task ends, and <code>browser_handoff</code> locks control to you for a login or CAPTCHA — only a real click on the page capsule unlocks it.</li>
-      <li><code>/browser-setup</code> (or <code>browser_setup</code>) walks host install → Load unpacked extension → connect → verify, and the plugin self-checks at load so an unwired install says which step is missing instead of failing backstage.</li>
+      <li><code>/browser-setup</code> (or <code>browser_setup</code>) walks host install → Load unpacked extension → connect → verify, and the plugin self-checks at load so an unwired install says which step is missing instead of failing backstage. Installing the host asks the user to confirm in the host UI first; the model cannot supply that confirmation.</li>
       <li>No remote debugging port and no separate profile: the extension connects to a loopback bridge authenticated by a 64-hex token in <code>bridge.json</code>.</li>
     </ul>
     <p class="meta">
-      <span><b>Version</b> <code>0.1.1</code></span>
+      <span><b>Version</b> <code>0.1.2</code></span>
       <span><b>Data</b> <code>~/.dsh/browser-takeover/</code>; Chrome registration under <code>~/Library/Application Support/Google/Chrome/NativeMessagingHosts/</code></span>
       <span><b>Requires</b> macOS and Chrome; one manual Load unpacked step</span>
           <span><b>Source</b> <a href="https://github.com/Feahter/dsh-plugins/tree/main/plugins/browser-takeover">plugins/browser-takeover</a></span>
@@ -552,7 +554,7 @@
     </div>
     <div class="qa">
       <h3>Where is plugin data stored?</h3>
-      <p>Under <code>~/.dsh/&lt;plugin&gt;/</code> for the plugins that keep a directory; the voice plugins keep settings in browser localStorage, and voice-companion also keeps task memory in <code>~/.dsh/voice-companion/memory.json</code>. Nothing is written into the DSH app bundle, except that update-check can replace the app bundle only after you explicitly schedule an install and fully quit the app. Original session files are never modified, moved or deleted.</p>
+      <p>Under <code>~/.dsh/&lt;plugin&gt;/</code> for the plugins that keep a directory; the voice plugins keep settings in browser localStorage, and voice-companion also keeps task memory in <code>~/.dsh/voice-companion/memory.json</code>. Nothing is written into the DSH app bundle: update-check only opens the built DMG for you to drag into Applications. Original session files are never modified, moved or deleted.</p>
     </div>
     <div class="qa">
       <h3>Which plugins need Node 22.15 or newer?</h3>
@@ -673,7 +675,7 @@
     {"@type": "Question", "name": "Do I need an API key?", "acceptedAnswer": {"@type": "Answer", "text": "Only for features that call a model or the DeepSeek Search API: novel-forge, the mind-canvas AI branch, realtime-voice translation, voice-companion speech output, and Search Center (which uses your DeepSeek account sign-in or a DeepSeek API key). Everything else runs without one."}},
     {"@type": "Question", "name": "How do I search the web or images from DSH?", "acceptedAnswer": {"@type": "Answer", "text": "Install Search Center from the index. The bundle defaults set the search provider to the DeepSeek Search API (on DeepSeek model routes this replaces the built-in legacy server-side search, which has no per-search charge but is billed with that model turn's tokens; other routes already used the Search API) and the fetch provider to free local HTTP, so the search and fetch provider menus in Settings → Web search and fetch offer no Automatic; the Billing menu for the DeepSeek provider still offers Automatic (the default). To restore the search provider's Automatic, override the web row with only fetchProvider: http. The built-in web_search tool returns structured web sources, web_image_search does text-to-image and image-to-image search, and web_search_status shows what is configured without spending quota. Text and image search use your DeepSeek account sign-in or DeepSeek API key; local web_fetch needs none."}},
     {"@type": "Question", "name": "Which plugin should I install first?", "acceptedAnswer": {"@type": "Answer", "text": "If you want to stop typing, start with Realtime voice input. If you want the agent's state to survive sessions, start with Task ledger."}},
-    {"@type": "Question", "name": "Where is plugin data stored?", "acceptedAnswer": {"@type": "Answer", "text": "Under ~/.dsh/<plugin>/ for the plugins that keep a directory; the voice plugins keep settings in browser localStorage, and voice-companion also keeps task memory in ~/.dsh/voice-companion/memory.json. Nothing is written into the DSH app bundle, except that update-check can replace the app bundle only after you explicitly schedule an install and fully quit the app. Original session files are never modified, moved or deleted."}},
+    {"@type": "Question", "name": "Where is plugin data stored?", "acceptedAnswer": {"@type": "Answer", "text": "Under ~/.dsh/<plugin>/ for the plugins that keep a directory; the voice plugins keep settings in browser localStorage, and voice-companion also keeps task memory in ~/.dsh/voice-companion/memory.json. Nothing is written into the DSH app bundle: update-check only opens the built DMG for you to drag into Applications. Original session files are never modified, moved or deleted."}},
     {"@type": "Question", "name": "Which plugins need Node 22.15 or newer?", "acceptedAnswer": {"@type": "Answer", "text": "All fifteen packages declare node >=22.15 in their engines field, so that is the supported runtime for every plugin; archive-rsi and dsh-360 need it because they decode concatenated-zstd session logs through node:zlib. macOS is required for the context-lib document previews, browser-takeover's Native Messaging host and update-check's optional source builds."}},
     {"@type": "Question", "name": "Can I run two voice plugins at the same time?", "acceptedAnswer": {"@type": "Answer", "text": "No. voice-companion and voice-control both bind Ctrl+Shift+Space, so enable one of the two. The dictation half of realtime-voice and the hotkey of voice-control already live inside voice-companion."}},
     {"@type": "Question", "name": "Does it work offline?", "acceptedAnswer": {"@type": "Answer", "text": "Yes for everything that stays on the machine: speech recognition (SenseVoice ONNX int8), sentence cleanup, session analysis, scoring, indexing and the task ledger. Features that call a model or a TTS provider — novel-forge, the mind-canvas AI branch, translation and speech output — need network access and a configured provider. Search Center's text search, image search and web fetch also need network access. Building a desktop release from source with update-check also needs GitHub and package-registry network access, plus a configured Node/pnpm toolchain."}},

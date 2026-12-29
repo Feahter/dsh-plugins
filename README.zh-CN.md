@@ -94,7 +94,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | [任务账本](./plugins/task-ledger) | 上下文工程 | 把目标、决策、证据从对话里搬到外置账本，任务跨会话、跨模型都能接着做。 |
 | [QQ 邮箱管家](./plugins/qqmail) | 效率 | 把未读邮件分成「要处理 / 订阅噪音 / 验证码」三类并给出每日摘要；归档与标已读必须显式确认，永不删信、永不发信。 |
 | [搜索中心](./plugins/search-center) | 上网与搜索 | 一次安装接好官方搜索栈：`web_search` / `web_fetch` 默认走 DeepSeek Search API 与免费本地 HTTP；`web_image_search` 补上文搜图与以图搜图（支持 URL、工作区内的本地文件与 data URL）；`web_search_status` 只读诊断提供方认证就绪度与图片搜索凭据，不联网、不耗额度。 |
-| [版本更新检查](./plugins/update-check) | 开发者工具 | 读取已装版本与更新源，把升级交给应用内更新器；也可在本机源码编译指定 dsh-v* 版本，实时展示下载、依赖与打包进度，确认后才安装。 |
+| [版本更新检查](./plugins/update-check) | 开发者工具 | 读取已装版本与更新源，把升级交给应用内更新器；也可在本机源码编译指定 dsh-v* 版本，实时展示下载、依赖与打包进度，确认后打开 DMG 由你拖拽安装。 |
 | [侧边栏入口设置](./plugins/sidebar-entries) | 开发者工具 | 给左侧入口列表加一行「入口设置」：调整顺序、隐藏不常用入口，刷新与重启都保留。 |
 | [墨炉 · 小说炼炉](./plugins/novel-forge) | 创意 | 从设定到成书：世界观、人物、大纲、节拍、正文、连贯性审校、修订、导出 Markdown/EPUB。 |
 
@@ -121,7 +121,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 - **不看屏幕也能用。** 「停 / 再说一遍 / 挂断」固定口令不调模型即时生效；1 秒内连按两次 Esc 叫停语音并取消运行中的语音派发任务。
 - **会看状态的桌面伙伴。** 默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，后台跑活、完成落地、报错各有反馈；也可切回自研 3D 科幻核心、胖鲸鱼、看板娘，或上传单图 / 三视图自定义形象（正面、侧面、背面切换）。
 - **外观、声音都能调。** 看板娘可按 60%–160% 比例缩放，按钮主色、圆角与尺寸可自定义；三槽音色 + 最多 24 套自定义音色（一键切换，可调语速与音高），设置全存本地。
-- **本机优先，任务看得见。** SenseVoice 在本机识别，听写按最近几轮对话纠正同音字；每次语音派活都画成「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报；任务结果持久化到 `~/.dsh/voice-companion/memory.json`，可按时间或关键词读回，并把最近结果带进人格上下文。
+- **本机优先，任务看得见。** SenseVoice 在本机识别，听写按最近几轮对话纠正同音字；每次语音派活都画成「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报；派活默认保留会话原权限，需要更大权限时由宿主自己的权限确认流程请你批准；任务结果持久化到 `~/.dsh/voice-companion/memory.json`，可按时间或关键词读回，并把最近结果带进人格上下文。
 - **吞并了两个旧插件。** `dsh-realtime-voice-feahter` 的听写半边与 `dsh-voice-control-feahter` 的热键，现在都在这里。
 
 *要求：* DSH ≥ 0.2.1-rc.4 且启用实验性的 **Voice input** bundle、一个麦克风，以及 Host 端供 `/speak` 使用的 TTS 服务；不要与 `voice-control` 同时启用（两者共用 `Ctrl+Shift+Space`）。路由：均在 `/api/voice-companion` 下：`GET /health`、`/characters`、`/events`、`/tasks`、`/context`、`/memory`；`POST /turn`、`/turn/stream`、`/speak`、`/dispatch`、`/transcribe`、`/plan`、`/send`、`/memory`、`/memory/feedback`。
@@ -141,7 +141,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 - **归档整理。** 一个 `session_archive` 工具（`action`：sync、list、read、update、autotag、delete）补上 Harness 缺的能力——在 `~/.dsh/sessions` 上打标签、写笔记、检索、移入回收站。Harness 自己的归档/置顶状态是只读镜像而不是分叉，原始会话文件永不被修改、移动或删除。
 - **在语料上跑 PDCA。** `rsi`（`action`：plan、run、status）计算工具错误率、纠错率、「改了没验证」的缺口、上下文压力和工具目录成本，把异常值变成带 `sessionId + seq` 证据的发现；`rsi_apply`（`action`：act、adopt）产出并应用/回滚上下文补丁（prompt 教训、`AGENTS.md` 规则、技能候选项）。落不成可采纳补丁的观察只留在发现里，不再写成不可采纳的提案。
-- **采纳之后要重估。** 补丁采纳后会在采纳点两侧的会话上重新度量；现在这一步由启动时的自动 run 自己完成（`autoEvaluate`），「观察 → 改上下文 → 再度量」这个闭环不再依赖有人记得去查。
+- **采纳之后要重估。** 补丁采纳后会在采纳点两侧的会话上重新度量；现在这一步由启动时的自动 run 自己完成（`autoEvaluate`），「观察 → 改上下文 → 再度量」这个闭环不再依赖有人记得去查。`scripts/rsi-heartbeat.mjs` 可用外部调度（macOS LaunchAgent / cron）跑 sync → 到期 PDCA → 提案 → 重估并写 `heartbeat.json`，`scripts/rsi-evals.mjs` 跑十项系统不变量检查；`exposeTools: false` 只保留面板与 lessons 注入。
 
 *要求：* DSH ≥ 0.2.1-rc.4 与 Node ≥ 22.15（会话日志是拼接的 zstd 容器，通过 `node:zlib` 解码）。数据在 `~/.dsh/archive-rsi/`。全部计算都在本地，不调用任何 LLM。
 
@@ -165,8 +165,8 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 - **整洁的树状布局。** 「整理」用 d3-hierarchy 的 tidy tree，兄弟节点永不重叠，向右或向下生长；任意节点可折叠子树。
 - **主题。** 五套预设（paper / midnight / forest / sunset / indigo），外加 13 个色槽的自定义配色；「跟随应用」继承宿主的明暗令牌，14 组配色都过 WCAG 4.5:1。
-- **导入与 AI 分支。** 「从灵感导入」把 Media desk 插件的条目导入为根节点；「本地文件」扫描常见目录（文档 / 桌面 / 下载 / iCloud Drive）并导入 JSON Canvas / FreeMind / OPML / 插件 JSON，重复导入同一路径会更新原脑图并保留你改过的标题、主题和布局；「AI 分支」向宿主默认模型要 3–6 条具体子想法，没配模型时明确失败，而不是编内容。
-- **导出。** Markdown 大纲、OPML（XMind / MindNode）、FreeMind `.mm`、原始 JSON、PNG。Markdown 只有一份实现，UI 导出与 `mind_canvas_read` 工具共用。
+- **导入与 AI 分支。** 「从灵感导入」把 Media desk 插件的条目导入为根节点；「本地文件」扫描常见目录（文档 / 桌面 / 下载 / iCloud Drive）并导入 JSON Canvas / FreeMind / OPML / XMind `.xmind`（content.json 或旧版 content.xml）/ iThoughts `.itmz`（普通 `.json` 不参与扫描），重复导入同一路径会更新原脑图并保留你改过的标题、主题和布局；「AI 分支」向宿主默认模型要 3–6 条具体子想法，没配模型时明确失败，而不是编内容。
+- **导出。** Markdown 大纲、OPML（XMind / MindNode）、FreeMind `.mm`、JSON Canvas `.canvas`、原始 JSON、PNG。Markdown 只有一份实现，UI 导出与 `mind_canvas_read` 工具共用。
 - **Agent 工具。** `mind_canvas_read`（大纲 + 统计）与 `mind_canvas_add`（按文本匹配给节点加分支）。
 
 *要求：* DSH ≥ 0.2.1-rc.4。数据在 `~/.dsh/mind-canvas/state.json`，扫描目录列表在 `$DSH_HOME/mind-canvas/library.json`；Host 半边零运行时依赖。
@@ -230,8 +230,8 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 
 - **已装版本从应用包本身读取**（Info.plist / 打包清单，不靠猜）；最新版本来自你的更新源（electron-updater 用的同一份 `app-update.yml`）。
 - **一个按钮把升级交给应用内更新器：** 下载、校验、确认重启。
-- **可选源码编译更新，进度实时可见。** 选择 `dsh-v*` release，在本机拉取源码、用 Node/pnpm 安装依赖并打包，面板实时显示下载百分比、依赖计数、编译输出与各阶段耗时；`.app` 与 `.dmg` 会按目标版本与 `codesign` 校验通过后才进入安装安排。
-- **绝不改动运行中的应用。** 构建成功只提示「安排安装更新」；显式确认后，独立脚本才会等 DSH 完全退出、备份旧应用并替换，失败回滚，成功后重新打开。
+- **可选源码编译更新，进度实时可见。** 选择 `dsh-v*` release，在本机拉取源码、用 Node/pnpm 安装依赖并打包，面板实时显示下载百分比、依赖计数、编译输出与各阶段耗时；`.app` 与 `.dmg` 会按目标版本与 `codesign` 校验通过后才提供打开 DMG，下载与 pnpm store 可跨构建复用。
+- **绝不改动运行中的应用。** 构建成功只提示「打开 DMG 安装包」；显式确认后执行 `open <dmg>`，由你把 DeepSeek Harness 拖进「应用程序」完成更新；插件不生成安装脚本、不备份或替换应用，也不等应用退出。
 - **降级得很诚实。** 应用内更新器路径不调用 shell；在没有 preload 桥的普通浏览器里，它会说明情况并把按钮变成下载链接。
 
 *要求：* DSH ≥ 0.2.1-rc.4 < 0.5.0-0。源码编译更新目前仅支持 macOS，且需要满足目标版本的 Node、pnpm、Xcode 命令行工具以及访问 GitHub；工作文件默认在 `~/.dsh/updater/`，版本检查本身只读取应用包和更新源。
@@ -291,7 +291,7 @@ dsh plugin install "git+https://github.com/Feahter/dsh-plugins.git#<commit>&path
 | 任务账本 | 无。账本就是一个本地目录。 |
 | QQ 邮箱管家 | 无。只有到 `imap.qq.com:993` 的 IMAP 流量。 |
 | 搜索中心 | 内置 `web_search` 把查询发给选中的搜索提供方（装本插件后默认是 DeepSeek Search API）；`web_fetch` 抓取你请求的 URL（默认本地 HTTP）；`web_image_search` 把查询、图片 URL 或图片字节（包括它在会话工作区或 `allowedImageDirs` 内读取的本地图片文件）、裁剪区域与当前问题片段连同一份 DeepSeek 凭据发给 DeepSeek Search API。`web_search_status` 不发网络请求。 |
-| 版本更新检查 | 读取你配置的更新源；显式发起源码构建时会从 GitHub 下载所选 release 与依赖，`GITHUB_TOKEN`/`GH_TOKEN` 只用于 GitHub API 请求头，并在确认后安排安装脚本。 |
+| 版本更新检查 | 读取你配置的更新源；显式发起源码构建时会从 GitHub 下载所选 release 与依赖，`GITHUB_TOKEN`/`GH_TOKEN` 只用于 GitHub API 请求头，并在确认后打开生成的 DMG 由你拖拽安装。 |
 | 墨炉 · 小说炼炉 | 提示词与正文发往你配置的模型服务。 |
 
 本仓库任何插件都不会修改、移动或删除原始会话文件与被扫描的文档。
@@ -328,7 +328,7 @@ DeepSeek Harness（`dsh`）是 DeepSeek AI 开源、基于 Cordis 的「一切�
 想少打字，先装**实时语音输入**；想让 agent 的状态跨会话存活，先装**任务账本**。目标与插件的对应关系见[我该装哪个](#我该装哪个)表。
 
 **插件数据存在哪里？**
-`~/.dsh/<插件>/` 下。各插件小节写明了它的目录；任何东西都不会写进 DSH 应用包。唯一例外是 update-check 的可选源码安装：只在你显式安排安装并完全退出应用后替换应用包。
+`~/.dsh/<插件>/` 下。各插件小节写明了它的目录；任何东西都不会写进 DSH 应用包。update-check 只会在你确认后打开生成的 DMG，替换应用由你在系统安装对话框里手动拖拽完成，插件不碰应用包。
 
 **可以自建索引吗？**
 可以。格式由索引文件自身说明——复制 [`index.json`](./index.json)，改插件与版本，放到任何 DSH 能访问的 URL 上即可。

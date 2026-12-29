@@ -211,8 +211,8 @@
         "zh": "语音看板娘"
       },
       "description": {
-        "zh": "一个面板包办整套语音交互：面板连续通话、输入框听写、全局热键派活，后台干完还会主动念给你听。真·流式对话：模型边写、宿主边切句、客户端边合成边播，首句实测 0.4–1.1 秒到达；你一开口就同时停播并中止模型请求与在飞 TTS。固定口令「停 / 再说一遍 / 挂断」不调模型即时生效，1 秒内连按两次 Esc 可叫停语音并取消运行中的语音派发任务。默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，任务运行、完成落地、报错都有独立反馈；也可切回 3D 科幻核心、胖鲸鱼、看板娘，或上传单图 / 三视图自定义形象（支持正面、侧面、背面切换）；看板娘可按比例缩放，按钮主色、圆角与尺寸可自定义；三槽音色与多套自定义音色（最多 24 套，一键切换，可调语速与音高）。听写优先本机 SenseVoice（音频不出机器），按最近几轮对话纠正同音人名与产品名；只有回复文本会发给 TTS。语音派出的任务在任务画布展开为「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报。已合并旧版 realtime-voice 听写与 voice-control 热键；需要 DSH ≥0.2.1-rc.4、实验性 Voice input bundle、麦克风与 Host 端 TTS，且不要与 voice-control 同时启用（共用 Ctrl+Shift+Space）。",
-        "en": "One floating panel for your whole voice surface: continuous call mode, composer dictation, and a global hold-to-talk hotkey that hands spoken work to DSH — then reads the result back when it is done. Calls are truly streaming: the model writes, the host splits sentences, and TTS starts on the first one (0.4–1.1 s measured); start talking and playback, the model request, and in-flight TTS stop at once. Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks. The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed, and error-shake feedback; switch to the 3D sci-fi core, whale, chibi, your own image, or a three-view sheet (front/side/back); scale the mascot proportionally and customize button color, radius and size; save up to 24 custom voice presets with one-click switching, and tune three voice slots, speaking speed and pitch. Audio is local-first: SenseVoice transcription stays on the device and dictation fixes homophones from recent conversation, so only reply text goes to TTS. Spoken tasks stay visible as a node chain — heard, dispatched, tool calls, delivered — with a spoken announcement on completion. Absorbs realtime-voice dictation and the voice-control hotkey. Needs DSH ≥0.2.1-rc.4 with the experimental Voice input bundle, a microphone, and a TTS provider on the Host; do not enable voice-control alongside it (both bind Ctrl+Shift+Space)."
+        "zh": "一个面板包办整套语音交互：面板连续通话、输入框听写、全局热键派活，后台干完还会主动念给你听。真·流式对话：模型边写、宿主边切句、客户端边合成边播，首句实测 0.4–1.1 秒到达；你一开口就同时停播并中止模型请求与在飞 TTS。固定口令「停 / 再说一遍 / 挂断」不调模型即时生效，1 秒内连按两次 Esc 可叫停语音并取消运行中的语音派发任务。默认形象是 DeepSeek 鲸鱼娘「深海领航员」（三视图裁切、离线内嵌），倾听/说话光晕随音量起伏，任务运行、完成落地、报错都有独立反馈；也可切回 3D 科幻核心、胖鲸鱼、看板娘，或上传单图 / 三视图自定义形象（支持正面、侧面、背面切换）；看板娘可按比例缩放，按钮主色、圆角与尺寸可自定义；三槽音色与多套自定义音色（最多 24 套，一键切换，可调语速与音高）。听写优先本机 SenseVoice（音频不出机器），按最近几轮对话纠正同音人名与产品名；只有回复文本会发给 TTS。语音派出的任务在任务画布展开为「听到 → 派活 → 工具调用 → 交付」节点链，完成主动播报；派活默认保留会话原有权限，需要更大权限时走宿主的权限确认流程。已合并旧版 realtime-voice 听写与 voice-control 热键；需要 DSH ≥0.2.1-rc.4、实验性 Voice input bundle、麦克风与 Host 端 TTS，且不要与 voice-control 同时启用（共用 Ctrl+Shift+Space）。",
+        "en": "One floating panel for your whole voice surface: continuous call mode, composer dictation, and a global hold-to-talk hotkey that hands spoken work to DSH — then reads the result back when it is done. Calls are truly streaming: the model writes, the host splits sentences, and TTS starts on the first one (0.4–1.1 s measured); start talking and playback, the model request, and in-flight TTS stop at once. Fixed voice commands — stop, repeat, hang up — bypass the model, and double-Esc within one second stops speech and cancels running voice-dispatched tasks. The default DeepSeek whale-girl Navigator avatar (a three-view crop embedded offline) has listening/speaking halos driven by mic level, plus working, done-landed, and error-shake feedback; switch to the 3D sci-fi core, whale, chibi, your own image, or a three-view sheet (front/side/back); scale the mascot proportionally and customize button color, radius and size; save up to 24 custom voice presets with one-click switching, and tune three voice slots, speaking speed and pitch. Audio is local-first: SenseVoice transcription stays on the device and dictation fixes homophones from recent conversation, so only reply text goes to TTS. Spoken tasks stay visible as a node chain — heard, dispatched, tool calls, delivered — with a spoken announcement on completion; dispatch keeps the session's existing permission preset, and any wider access goes through the host permission prompt. Absorbs realtime-voice dictation and the voice-control hotkey. Needs DSH ≥0.2.1-rc.4 with the experimental Voice input bundle, a microphone, and a TTS provider on the Host; do not enable voice-control alongside it (both bind Ctrl+Shift+Space)."
       },
       "icon": "plugins/voice-companion/icon.svg",
       "author": "Feahter",
@@ -241,10 +241,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1798357129
+          "updated": 1798506278
         }
       },
       "versions": [
+        {
+          "version": "0.11.1",
+          "publishTimestamp": 1798506278,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "3dbdd38a6f9da8ff1482dbda4d631fe345dbe7e7",
+            "path": "plugins/voice-companion"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.11.0",
           "publishTimestamp": 1798357129,
@@ -561,8 +575,8 @@
         "zh": "归档会话与 PDCA 炼金"
       },
       "description": {
-        "zh": "0.5.0 把常驻工具面从 11 个压到 3 个（session_archive 归档；rsi 计划/运行/状态；rsi_apply 采纳/回滚），工具 schema 7352B → 5231B，省掉的目录开销是你每一步都要付的；每次启动的自动 run 结束后会自己重估已采纳提案（采纳点两侧各取一半会话，判决写进提案），「改完上下文 → 再度量」不再靠人记得去查；不可采纳的只读建议不再落成提案，只留在发现里。数据仍在 ~/.dsh/archive-rsi/，只读镜像 Harness 的归档开关、不改原始会话文件。",
-        "en": "0.5.0 compresses the resident tool surface from eleven tools to three (session_archive for curation, rsi for plan/run/status, rsi_apply for act/adopt); the tool catalog shrinks from 7352 B to 5231 B, which is context you pay for every step. The boot-time run now re-measures adopted patches on its own, sampling sessions on both sides of each adoption and recording the verdict; unadoptable advisories stay findings instead of becoming proposals. Data lives in ~/.dsh/archive-rsi/ — a read-only mirror of the Harness archive flag that never modifies original session files."
+        "zh": "归档 Harness 会话历史（标签、笔记、搜索、回收站，只读镜像归档/置顶，不改原始会话文件），并用 PDCA 循环把工具错误率、纠错率、改了没验证的缺口、上下文压力与工具目录成本变成带证据的提案，产出并应用/回滚上下文补丁，采纳后自动重估；0.5.3 起可用 scripts/rsi-heartbeat.mjs 独立心跳定时跑同步/PDCA/提案/重估并写 heartbeat.json，scripts/rsi-evals.mjs 做 10 项系统不变量检查，exposeTools:false 只保留面板与 lessons 注入；apply_patch 计入编辑、CODE_RUN_FAILED 按子原因细分。数据在 ~/.dsh/archive-rsi/，全部本地计算，不调 LLM。",
+        "en": "Session archive for the DeepSeek Harness: tags, notes, search and trash over ~/.dsh/sessions (archive/pin state is mirrored read-only; original session files are never modified), plus a PDCA loop that turns tool-error rate, correction rate, the edit-without-verification gap, context pressure and tool-catalog cost into evidence-backed proposals and applies/reverts context patches, re-measuring adopted ones. Since 0.5.3, scripts/rsi-heartbeat.mjs runs sync → due PDCA → proposals → re-measure on an external schedule and writes heartbeat.json, scripts/rsi-evals.mjs checks ten system invariants, exposeTools:false keeps only the panel and lessons injection, apply_patch counts as an edit, and CODE_RUN_FAILED is split into sub-causes. Data lives in ~/.dsh/archive-rsi/; all computation is local and calls no LLM."
       },
       "icon": "plugins/archive-rsi/icon.svg",
       "author": "Feahter",
@@ -589,10 +603,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1798353430
+          "updated": 1798506278
         }
       },
       "versions": [
+        {
+          "version": "0.5.3",
+          "publishTimestamp": 1798506278,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "99692efa6edd741f24e374a0a9fa84d205940b8f",
+            "path": "plugins/archive-rsi"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.5.2",
           "publishTimestamp": 1798353430,
@@ -909,8 +937,8 @@
         "zh": "脑图创意画布"
       },
       "description": {
-        "en": "A mind map on an infinite canvas: press Tab to grow a branch, tidy the tree with d3-hierarchy, import inspirations, or let the assistant branch a node with AI. Scan and import existing mind-map files (JSON Canvas, FreeMind, OPML, plugin JSON) from local folders; re-importing a file updates the same map. Export to Markdown / OPML / FreeMind / JSON / PNG.",
-        "zh": "无限画布上的选题脑图：Tab 往右长、一键整理成树、从自媒体工作台导入灵感、让助手 AI 发散节点；可扫描并导入本机已有的脑图文件（JSON Canvas / FreeMind / OPML / 插件 JSON），重复导入会更新同一张脑图。5 套主题 + 自定义配色，可导出 Markdown / OPML / FreeMind / JSON / PNG。"
+        "en": "An infinite-canvas mind map in the sidebar: Tab grows a branch, tidy into a tree with d3-hierarchy, import inspirations, or let the assistant branch a node with AI. Scan and import existing mind-map files (JSON Canvas / FreeMind / OPML / XMind .xmind / iThoughts .itmz; plain .json is not scanned) from local folders; re-importing a path updates the same map. Five themes plus a custom palette; export to Markdown / OPML / FreeMind / JSON / JSON Canvas / PNG. Data lives in ~/.dsh/mind-canvas/state.json.",
+        "zh": "无限画布上的选题脑图：Tab 往右长、一键整理成树、从自媒体工作台导入灵感、让助手 AI 发散节点；可扫描并导入本机已有的脑图文件（JSON Canvas / FreeMind / OPML / XMind .xmind / iThoughts .itmz；普通 .json 不参与扫描），重复导入会更新同一张脑图。5 套主题 + 自定义配色，可导出 Markdown / OPML / FreeMind / JSON / JSON Canvas / PNG。数据在 ~/.dsh/mind-canvas/state.json。"
       },
       "icon": "plugins/mind-canvas/icon.svg",
       "author": "Feahter",
@@ -935,10 +963,24 @@
           "dictation"
         ],
         "sortKeys": {
-          "updated": 1798353430
+          "updated": 1798506278
         }
       },
       "versions": [
+        {
+          "version": "0.6.0",
+          "publishTimestamp": 1798506278,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "14d5b48a428abec6aa99423dec02e2903e236413",
+            "path": "plugins/mind-canvas"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.5.0",
           "publishTimestamp": 1798353430,
@@ -1190,8 +1232,8 @@
         "zh": "版本更新检查"
       },
       "description": {
-        "en": "A sidebar panel for DSH Desktop updates: it reads the installed version from the app bundle and the newest release from your update feed, then hands supported upgrades to the in-app updater. It can also build a chosen dsh-v* release from source locally with Node and pnpm, showing live download, dependency, packaging and verification progress; after a clean verify, only an explicit confirmation schedules the isolated installer that waits for the app to quit, backs up the old app, replaces it and reopens on success. It never modifies the running app.",
-        "zh": "侧边栏面板：从安装包本体读当前版本、从桌面端自己的更新源读最新版本，有新版就交给应用内更新器。也可选中 dsh-v* release 在本机用 Node/pnpm 编译源码，实时显示源码下载、依赖安装、编译打包与校验进度；产物校验通过后，必须再显式确认，才由独立脚本等待应用完全退出，备份旧应用、替换并在成功后重新打开。不会在运行中修改应用。"
+        "en": "Sidebar panel: reads the installed version from the app bundle and the newest version from the desktop app's own update feed, and hands upgrades to the in-app updater. Can also build a chosen dsh-v* release from source on this Mac with Node/pnpm while showing live source download, dependency, packaging and verification progress; after a successful build, an explicit confirmation opens the generated DMG so you drag DeepSeek Harness into Applications — the plugin writes no install script, backs up and replaces nothing, and caches downloads and the pnpm store across builds. Data lives in ~/.dsh/updater/.",
+        "zh": "侧边栏面板：从安装包本体读当前版本、从桌面端自己的更新源读最新版本，有新版就交给应用内更新器。也可选中 dsh-v* release 在本机用 Node/pnpm 编译源码，实时显示源码下载、依赖安装、编译打包与校验进度；构建成功后可显式确认打开生成的 DMG，由用户拖拽安装，插件不生成安装脚本、不备份或替换运行中的应用文件；下载与 pnpm store 可跨构建缓存复用。数据在 ~/.dsh/updater/。"
       },
       "icon": "plugins/update-check/icon.svg",
       "author": "Feahter",
@@ -1217,10 +1259,24 @@
           "experimental"
         ],
         "sortKeys": {
-          "updated": 1798357129
+          "updated": 1798506278
         }
       },
       "versions": [
+        {
+          "version": "0.3.2",
+          "publishTimestamp": 1798506278,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "8ab8333655212d16126dd26ee8a6b4887e45e634",
+            "path": "plugins/update-check"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.3.1",
           "publishTimestamp": 1798357129,
@@ -1866,8 +1922,8 @@
         "zh": "接管浏览器"
       },
       "description": {
-        "en": "Lets the agent drive the Chrome you are already signed into, without a debug port or a second profile. A local Native Messaging host plus an MV3 extension give four tools: browser_status (stage, ownership, workspace), browser_run (one JavaScript batch against the page), browser_handoff (lock control to you for a login or CAPTCHA), and browser_setup (four-step wiring guide). Windows stay in the background and opened tabs are cleaned up when the task ends. Requires macOS and a one-time Load unpacked step in chrome://extensions; runtime state lives in ~/.dsh/browser-takeover. The page-side engine derives from ChromeHelm (MIT, by Bohan), and the DSH integration and tool interface are this project's adaptations.",
-        "zh": "让 agent 直接操作你正在用的那个 Chrome：不打开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具：browser_status（阶段、归属、工作区）、browser_run（对页面跑一段 JavaScript 批量脚本）、browser_handoff（登录或验证码时把控制权锁给你）、browser_setup（四步串联引导）。窗口在后台无焦点运行，任务结束自动关掉它开的标签。需要 macOS，并在 chrome://extensions 里手动「加载已解压的扩展程序」一次；运行状态落在 ~/.dsh/browser-takeover。页面引擎衍生自 Bohan 的 ChromeHelm（MIT），DSH 集成与工具接口由本项目改造。"
+        "zh": "让 agent 直接操作你正在用的那个 Chrome：不打开调试端口、不换 Profile。本机 Native Messaging 宿主加一个 MV3 扩展，提供四个工具：browser_status（阶段、归属、工作区）、browser_run（对页面跑一段 JavaScript 批量脚本）、browser_handoff（登录或验证码时把控制权锁给你）、browser_setup（四步串联引导）。窗口在后台无焦点运行，任务结束自动关掉它开的标签。需要 macOS，并在 chrome://extensions 里手动「加载已解压的扩展程序」一次；运行状态落在 ~/.dsh/browser-takeover；安装本机宿主前会在宿主界面请用户确认。页面引擎衍生自 Bohan 的 ChromeHelm（MIT），DSH 集成与工具接口由本项目改造。",
+        "en": "Lets the agent drive the Chrome you are already signed into, without a debug port or a second profile. A local Native Messaging host plus an MV3 extension give four tools: browser_status (stage, ownership, workspace), browser_run (one JavaScript batch against the page), browser_handoff (lock control to you for a login or CAPTCHA), and browser_setup (four-step wiring guide). Windows stay in the background and opened tabs are cleaned up when the task ends. Requires macOS and a one-time Load unpacked step in chrome://extensions; runtime state lives in ~/.dsh/browser-takeover; installing the host asks you to confirm in the host UI. The page-side engine derives from ChromeHelm (MIT, by Bohan), and the DSH integration and tool interface are this project's adaptations."
       },
       "icon": "plugins/browser-takeover/icon.svg",
       "author": "Feahter",
@@ -1890,10 +1946,24 @@
           "beta"
         ],
         "sortKeys": {
-          "updated": 1798357129
+          "updated": 1798506278
         }
       },
       "versions": [
+        {
+          "version": "0.1.2",
+          "publishTimestamp": 1798506278,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/Feahter/dsh-plugins",
+            "commit": "10b0b4d4307365d303340410439ba9f8722abeab",
+            "path": "plugins/browser-takeover"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.4 <0.5.0-0",
+            "node": ">=22.15"
+          }
+        },
         {
           "version": "0.1.1",
           "publishTimestamp": 1798357129,
