@@ -22,7 +22,7 @@
 | POST | `/speak` | `{text, character?, voiceMode?, index?, total?, voiceId?, voiceMap?}` | `{ok, audioBase64, mimeType, durationMs, voiceId, cached}` |
 | POST | `/plan` | `{utterance, currentSessionId?, pending?}` | `{ok, plan:{action:'ask'\|'new'\|'resume', sessionId?, candidates?, confidence, reason, text}, confirmation}` |
 | POST | `/send` | `{action:'prompt'\|'new'\|'cancel', sessionId?, text?}` | `{ok, action:'prompt'\|'new'\|'cancel', sessionId?, text?}`，动作非法 400，Session 不存在 404 |
-| POST | `/dispatch` | `{text, sessionId?, title?, utterance?}` | `{ok, taskId, sessionId}`（目标会话先被设成完全权限 + medium 推理，见下） |
+| POST | `/dispatch` | `{text, sessionId?, title?, utterance?}` | `{ok, taskId, sessionId}`（目标会话保留原权限并设 medium 推理，见下） |
 | GET | `/events?since=<cursor>` | — | `{ok, events:[{id,type,text,summary,sessionId,title}], cursor}` |
 | GET | `/tasks` | — | `{ok, tasks:[{taskId,sessionId,title,text,utterance,status,dispatchedAt,settledAt,summary,nodeCount}], tracked}`（新→旧，最多 50 条） |
 | GET | `/tasks?taskId=<id>&live=1` | — | `{ok, task, nodes:[{id,kind,title,content,status,detail?}]}`；`live=0` 不读会话事件，404 表示没有这个任务 |
@@ -129,11 +129,11 @@ data: {"status":502,"code":"upstream","message":"…"}
 
 ## 派活的默认会话设置
 
-`/dispatch`（以及 `/turn` 判定为派活）在把 prompt 写进目标会话之前，先给这个会话铺好两个默认值，让语音派活不用再手动点权限：
+`/dispatch`（以及 `/turn` 判定为派活）在把 prompt 写进目标会话之前，只铺推理默认值，**不改会话权限**：
 
 | 设置 | 值 | 怎么设 |
 | --- | --- | --- |
-| 权限 | 完全访问（`danger-full-access`，沙箱 `danger-full-access` + 审批 `never`） | `permissionPresets.set(session, 'danger-full-access')`；该 preset 不在表里时按 `resolve(name).sandbox === 'danger-full-access'` 找替代，已是目标就跳过 |
+| 权限 | 保留会话原权限（`preserve`） | 不调用 `permissionPresets.set`。确实需要扩大权限时走宿主自己的权限审批流程，由用户在宿主界面确认，插件不自动提升权限 |
 | 推理 | `medium` | `agent.model.select({provider, model, reasoningEffort: 'medium'})`；模型不支持时按 `medium → low → high → max → off` 取第一个可用的，一个都读不到也仍尝试 `medium`（失败只记日志） |
 
 时序上有个坑：`sessionController.create()` 只建 Session 不建 Agent，所以派活那一刻新会话还没有 Agent 可改。板子同时订阅 `agent/created`（宿主 `serial` 派发，在 Agent 开跑前触发），对该板子跟踪中的会话补一次同样的设置。老会话在 dispatch 时直接设。
@@ -145,7 +145,7 @@ data: {"status":502,"code":"upstream","message":"…"}
 `/tasks` 是任务画布的数据源，不进播报链路。
 
 - `task.status`：`running` / `done` / `failed`。派活那一刻就进列表；`prompt` 没投进会立刻标成 `failed` 并带原因，不会留一个永远 running 的卡片。
-- `nodes[].kind`：`heard`（语音原话）、`dispatch`（派活，带权限/推理/会话短 id）、`tool`（工具调用，`content` 是参数摘要、`detail` 是结果前缀）、`message`（助手回复）、`live`（模型继续思考的占位）、`result`（交付或失败原因）、`gap`（长链折叠）。
+- `nodes[].kind`：`heard`（语音原话）、`dispatch`（派活，带保留权限/推理/会话短 id）、`tool`（工具调用，`content` 是参数摘要、`detail` 是结果前缀）、`message`（助手回复）、`live`（模型继续思考的占位）、`result`（交付或失败原因）、`gap`（长链折叠）。
 - `nodes[].status`：`active`（正在跑，同一时刻最多一个）/ `done` / `error` / `pending`（已停但没结算）。
 - 运行中每次请求读最近 60 条会话事件（`tool/call`、`tool/result`、`assistant/message`）；任务结算时把节点链快照写进内存，之后 `detail` 直接回快照，不再读日志。
 - 节点正文截到 1200 字符串；超过 36 个节点时保留头 5 + 尾 30，中间折成一个 `gap` 节点。
@@ -180,7 +180,7 @@ data: {"status":502,"code":"upstream","message":"…"}
   | `task` | 派活正文（≤ 4000 字） |
   | `utterance` | 语音原话（≤ 1000 字） |
 
-- **自动写入**：`onAgentStatus` / `onAgentError` 完成结算后，宿主先调用 `memoryStore.add(...)`，成功或失败后才把任务在 `/tasks` 标成完成、把 `task-done` / `task-failed` 事件放进 `/events` 队列；因此轮询 `/events` 或 `/tasks` 看到完成时，正常情况下记忆已经可读。写记忆失败只记 warn，不阻塞播报和任务画布；磁盘很慢时会拖慢完成状态的更新和事件排队。派活阶段（新建会话、权限设置、投递）就失败、从未进入会话的任务不写记忆。
+- **自动写入**：`onAgentStatus` / `onAgentError` 完成结算后，宿主先调用 `memoryStore.add(...)`，成功或失败后才把任务在 `/tasks` 标成完成、把 `task-done` / `task-failed` 事件放进 `/events` 队列；因此轮询 `/events` 或 `/tasks` 看到完成时，正常情况下记忆已经可读。写记忆失败只记 warn，不阻塞播报和任务画布；磁盘很慢时会拖慢完成状态的更新和事件排队。派活阶段（新建会话、推理设置、投递）就失败、从未进入会话的任务不写记忆。
 - **老板反馈**：手工写入时可直接带 `feedback`；之后用 `POST /memory/feedback` 按 `id` 或 `taskId` 补写（`taskId` 命中最新一条记录）。反馈不会从普通聊天里自动识别，需要调用方显式写入。
 - **查询**：`GET /memory`。`q` 按空白拆成关键词，要求**全部命中**（不区分大小写），在 `title` / `summary` / `feedback` / `task` / `utterance` 里做子串匹配；`from` / `to` 是闭区间，按 `at` 过滤，接受 ISO 8601 或毫秒时间戳（仅日期的 ISO 字符串按 UTC 零点解析，不存在的日期如 `2026-02-30` 返回 400）；`limit` 1–100（默认 20），`offset` 默认 0。结果新→旧，`total` 是过滤后总数。`from > to` 或非法数字返回 400。
 - **下次对话回读**：`/turn` 与 `/turn/stream` 每次读取最近 5 条记忆，由 `buildMessages({ memories })` 生成一条 system 消息放在人格 prompt 里（状态、标题、摘要、老板反馈）。直接问「上次那个任务怎么样了」时，模型以这条上下文作答；读记忆失败时回退为空数组，不影响通话。

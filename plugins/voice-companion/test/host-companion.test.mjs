@@ -397,7 +397,7 @@ test('GET /health exposes providers, voices, key state and tracked tasks', async
   })
   assert.equal(response.status, 200)
   assert.equal(response.json.ok, true)
-  assert.equal(response.json.version, '0.11.0')
+  assert.equal(response.json.version, '0.11.1')
   assert.deepEqual(response.json.tts.voices, [
     'stella',
     'tide',
@@ -411,7 +411,7 @@ test('GET /health exposes providers, voices, key state and tracked tasks', async
   assert.equal(response.json.tts.apiKeyConfigured, true)
   assert.deepEqual(response.json.asr.providers, ['sensevoice', 'parakeet'])
   assert.equal(response.json.tasks.tracked, 0)
-  assert.deepEqual(response.json.tasks.defaults, { permission: 'danger-full-access', reasoningEffort: 'medium' })
+  assert.deepEqual(response.json.tasks.defaults, { permission: 'preserve', reasoningEffort: 'medium' })
   assert.equal(response.json.character, 'whale')
   assert.deepEqual(response.json.characters, ['whale', 'chibi', 'navigator'])
   assert.equal(response.json.commands.sessions, true)
@@ -495,7 +495,7 @@ test('POST /turn dispatches a task through sessionController.prompt', async () =
   assert.deepEqual(prompt.content, [{ type: 'text', text: '查一下 Node 26 的新特性' }])
 })
 
-for (const stage of ['normal', 'model', 'create', 'permission', 'reasoning', 'prompt', 'dispatch']) {
+for (const stage of ['normal', 'model', 'create', 'reasoning', 'prompt', 'dispatch']) {
   test(`HTTP disconnect boundary: ${stage}`, { timeout: 5000 }, async () => {
     const entered = Promise.withResolvers()
     const release = Promise.withResolvers()
@@ -520,7 +520,6 @@ for (const stage of ['normal', 'model', 'create', 'permission', 'reasoning', 'pr
     const get = ctx.get
     const services = {
       sessions: { get: () => ({ id: 'new' }) },
-      permissionPresets: { names: ['danger-full-access'], set: () => step('permission') },
       agents: { get: () => ({ model: {
         current: () => ({ provider: 'p', model: 'm' }),
         select: () => step('select'),
@@ -580,7 +579,7 @@ for (const stage of ['normal', 'model', 'create', 'permission', 'reasoning', 'pr
         release.resolve()
         await handled.promise
       }
-      const all = ['model', 'create', 'permission', 'reasoning', 'select', 'prompt']
+      const all = ['model', 'create', 'reasoning', 'select', 'prompt']
       assert.deepEqual(steps, stage === 'normal' ? all : stage === 'dispatch' ? all.slice(1) : all.slice(0, all.indexOf(stage) + 1))
       const health = await call(routes.get(ROUTE_PREFIX + '/health'))
       const committed = ['normal', 'prompt', 'dispatch'].includes(stage)

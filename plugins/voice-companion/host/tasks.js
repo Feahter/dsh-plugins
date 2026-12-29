@@ -175,7 +175,7 @@ export function buildTaskNodes({ task, events = [], running = false, failure } =
     title: '派活',
     content: trimText(asString(task?.text) || heard, NODE_TEXT_MAX),
     status: 'done',
-    detail: `会话 ${shortSession(task?.sessionId)} · 完全访问 · 推理 ${TASK_REASONING_EFFORT}`,
+    detail: `会话 ${shortSession(task?.sessionId)} · 保留会话权限 · 推理 ${TASK_REASONING_EFFORT}`,
   })
 
   /** @type {Map<string, any>} */
@@ -262,8 +262,12 @@ export function shortSession(value) {
   return `${id.slice(0, 6)}…${id.slice(-3)}`
 }
 
-/** Permission preset a dispatched Session should run under. */
-export const TASK_PERMISSION_PRESET = 'danger-full-access'
+/**
+ * Permission policy for a dispatched Session: keep the Session's existing
+ * preset. Tasks that need wider access go through the host's own permission
+ * prompt, where the user confirms; the board never widens permissions itself.
+ */
+export const TASK_PERMISSION_POLICY = 'preserve'
 /** Reasoning effort a dispatched Session should use when the model supports it.
  *  2026-12-21 cost pass: high → medium (every voice-dispatched session ran at
  *  high, and reasoning was effectively all model output). */
@@ -390,74 +394,6 @@ export function createTaskBoard({ ctx, now = () => Date.now(), onSettled } = {})
   }
 
   /**
-   * Resolve the preset name to apply: the canonical name when the profile has
-   * it, otherwise the first preset whose sandbox mode matches.
-   * @param {any} presets
-   * @returns {string | undefined}
-   */
-  function pickPresetName(presets) {
-    if (presets === null || presets === undefined) return undefined
-    const listed = typeof presets.names === 'function' ? presets.names() : presets.names
-    const names = Array.isArray(listed) ? listed.filter((name) => typeof name === 'string') : []
-    if (names.includes(TASK_PERMISSION_PRESET)) return TASK_PERMISSION_PRESET
-    for (const name of names) {
-      let resolved
-      try {
-        resolved = typeof presets.resolve === 'function' ? presets.resolve(name) : undefined
-      } catch {
-        resolved = undefined
-      }
-      if (resolved?.sandbox === TASK_PERMISSION_PRESET) return name
-    }
-    return undefined
-  }
-
-  /**
-   * Read a preset name out of `current(session)` whether it hands back a string
-   * or the resolved preset object.
-   * @param {unknown} value
-   * @returns {string}
-   */
-  function currentPresetName(value) {
-    if (typeof value === 'string') return value
-    if (value !== null && typeof value === 'object') {
-      if (typeof value.name === 'string') return value.name
-      if (typeof value.preset === 'string') return value.preset
-    }
-    return ''
-  }
-
-  /**
-   * Switch the Session to the full-access preset before the prompt is queued.
-   * Idempotent: a Session already on the target preset is left alone.
-   * @param {string} sessionId
-   * @param {AbortSignal} [signal]
-   */
-  async function applyPermission(sessionId, signal) {
-    const presets = service('permissionPresets')
-    if (presets === null || presets === undefined || typeof presets.set !== 'function') return
-    const sessions = service('sessions')
-    const session = typeof sessions?.get === 'function' ? sessions.get(sessionId) : undefined
-    if (session === undefined || session === null) return
-    const name = pickPresetName(presets)
-    if (name === undefined) {
-      logger.warn?.(`[voice-companion] permission preset "${TASK_PERMISSION_PRESET}" is not available`)
-      return
-    }
-    if (typeof presets.current === 'function') {
-      let current
-      try {
-        current = presets.current(session)
-      } catch {
-        current = undefined
-      }
-      if (currentPresetName(current) === name) return
-    }
-    signal?.throwIfAborted()
-    await presets.set(session, name)
-  }
-
-  /**
    * Ask the model registry which reasoning efforts this model accepts.
    * `resolveModelInfo` may return a Promise, so the whole read is awaited.
    * @param {string} provider
@@ -526,19 +462,14 @@ export function createTaskBoard({ ctx, now = () => Date.now(), onSettled } = {})
   }
 
   /**
-   * Apply permission + reasoning defaults for a Session. Every step is
-   * best-effort: a missing service or a failing call must never fail dispatch.
+   * Apply reasoning defaults for a Session. Permissions are deliberately left
+   * as the Session already has them: widening access is the host permission
+   * prompt's job (the user confirms), never an automatic dispatch side effect.
+   * Best-effort: a missing service or a failing call must never fail dispatch.
    * @param {string} sessionId
    * @param {AbortSignal} [signal]
    */
   async function applyDefaults(sessionId, signal) {
-    signal?.throwIfAborted()
-    try {
-      await applyPermission(sessionId, signal)
-    } catch (error) {
-      signal?.throwIfAborted()
-      logger.warn?.(`[voice-companion] could not apply permission preset: ${errorMessage(error)}`)
-    }
     signal?.throwIfAborted()
     try {
       await applyEffort(sessionId, signal)

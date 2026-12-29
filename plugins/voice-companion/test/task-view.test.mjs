@@ -4,7 +4,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import {
-  TASK_PERMISSION_PRESET,
   buildTaskNodes,
   createTaskBoard,
   lastAssistantText,
@@ -76,7 +75,7 @@ test('running task nodes: heard → dispatch → tool(active) → live step', ()
     ],
   )
   assert.equal(nodes[3].content, 'ls')
-  assert.match(nodes[1].detail, /完全访问/)
+  assert.match(nodes[1].detail, /保留会话权限/)
   assert.equal(nodes[0].content, BASE_TASK.utterance)
   assert.equal(nodes.some((node) => node.kind === 'result'), false)
 })
@@ -158,12 +157,6 @@ function createHarness({ events = [], uniqueSessions = false } = {}) {
   }
   const services = {
     sessionController: controller,
-    permissionPresets: {
-      names: [TASK_PERMISSION_PRESET],
-      current: () => TASK_PERMISSION_PRESET,
-      set: async () => {},
-      resolve: () => ({ sandbox: TASK_PERMISSION_PRESET }),
-    },
     sessions: { get: () => ({ id: 's1' }) },
     agents: { get: () => undefined },
     llm: { resolveModelInfo: async () => ({ reasoning: { efforts: ['high'] } }) },

@@ -20,7 +20,7 @@ import { createVersionChecker, createVersionRoute } from './version-check.js'
 import { STREAM_SYSTEM_PROMPT, buildMessages, createBrain, splitSentences } from './host/persona.js'
 import { createSentenceStream, sseFrame } from './host/stream.js'
 import { createSentenceSpeaker, VOICES } from './host/tts.js'
-import { TASK_PERMISSION_PRESET, TASK_REASONING_EFFORT, createTaskBoard } from './host/tasks.js'
+import { TASK_PERMISSION_POLICY, TASK_REASONING_EFFORT, createTaskBoard } from './host/tasks.js'
 import { createCommandService } from './host/command.js'
 import { createContextReader } from './host/context.js'
 import { createMemoryStore, parseMemoryTime } from './host/memory.js'
@@ -35,7 +35,7 @@ import { DEFAULT_CHARACTER, listCharacters, resolveCharacter } from './src/clien
 
 export const name = 'voice-companion'
 export const ROUTE_PREFIX = '/api/voice-companion'
-export const VERSION = '0.11.0'
+export const VERSION = '0.11.1'
 
 const CONFIG_PATH = join(homedir(), '.deepseek', 'config.toml')
 const CONFIG_TTL_MS = 60_000
@@ -768,7 +768,7 @@ export function apply(ctx, options = {}) {
         tasks: {
           tracked: board.tracked,
           defaults: {
-            permission: TASK_PERMISSION_PRESET,
+            permission: TASK_PERMISSION_POLICY,
             reasoningEffort: TASK_REASONING_EFFORT,
           },
         },
