@@ -3,13 +3,13 @@
  *
  * Downloads a GitHub release tag of DSH, installs dependencies without running
  * arbitrary lifecycle scripts, compiles and packages an unsigned macOS app in a
- * non-iCloud work directory, verifies the result, and schedules a detached
- * installer that swaps the bundle only after the running app has exited.
+ * non-iCloud work directory, verifies the result, and opens the generated DMG
+ * so the user drags the new app into Applications manually.
  */
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { constants as fsConstants } from 'node:fs'
-import { access, appendFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
 import { appendFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { delimiter, dirname, join, resolve, sep } from 'node:path'
@@ -50,17 +50,19 @@ export function normalizeSourceConfig(raw = {}, options = {}) {
     ? candidate.repository.trim()
     : DEFAULT_REPOSITORY
   const workDirInput = typeof candidate.workDir === 'string' && candidate.workDir.trim() !== '' ? candidate.workDir : DEFAULT_WORK_DIR
+  const workDir = resolve(expandHomePath(workDirInput, home))
+  const cacheDirInput = typeof candidate.cacheDir === 'string' && candidate.cacheDir.trim() !== '' ? candidate.cacheDir : join(workDir, 'cache')
   return {
     enabled: candidate.enabled !== false,
     repository: repo,
-    workDir: resolve(expandHomePath(workDirInput, home)),
+    workDir,
+    cacheDir: resolve(expandHomePath(cacheDirInput, home)),
     nodePath: typeof candidate.nodePath === 'string' && candidate.nodePath.trim() !== '' ? resolve(expandHomePath(candidate.nodePath, home)) : null,
     pnpmPath: typeof candidate.pnpmPath === 'string' && candidate.pnpmPath.trim() !== '' ? resolve(expandHomePath(candidate.pnpmPath, home)) : null,
     allowICloudWorkDir: candidate.allowICloudWorkDir === true,
     platform: typeof candidate.platform === 'string' ? candidate.platform : (process.platform),
     arch: typeof candidate.arch === 'string' ? candidate.arch : (process.arch),
     cacheSeconds: clampInt(candidate.cacheSeconds, 60, 0, 86400),
-    installWaitSeconds: clampInt(candidate.installWaitSeconds, 600, 30, 7200),
     maxLogLines: clampInt(candidate.maxLogLines, 240, 40, 2000),
   }
 }
@@ -403,64 +405,6 @@ function parseProgressLine(stageId, line) {
   return null
 }
 
-// ----------------------------------------------------------- installer script
-
-export function buildInstallerScript(options) {
-  const {
-    installedApp,
-    builtApp,
-    backupPath,
-    stagedPath,
-    expectedVersion,
-    installWaitSeconds = 600,
-    logPath,
-  } = options
-  for (const [name, value] of Object.entries({ installedApp, builtApp, backupPath, stagedPath, expectedVersion, logPath })) {
-    if (typeof value !== 'string' || value === '') throw new TypeError('installer script is missing ' + name)
-  }
-  if (parseVersion(expectedVersion) === null) throw new TypeError('installer script has an invalid version')
-  const lines = [
-    '#!/bin/bash',
-    'set -u',
-    'LOG=' + shellQuote(logPath),
-    'exec >>"$LOG" 2>&1',
-    'INSTALLED=' + shellQuote(installedApp),
-    'BUILT=' + shellQuote(builtApp),
-    'BACKUP=' + shellQuote(backupPath),
-    'STAGED=' + shellQuote(stagedPath),
-    'EXPECTED=' + shellQuote(expectedVersion),
-    'WAIT_SECONDS=' + String(Math.floor(installWaitSeconds)),
-    'echo "[dsh-updater] scheduled install of $EXPECTED"',
-    'echo "[dsh-updater] waiting for $INSTALLED to exit"',
-    'wait_start=$(date +%s)',
-    'while pgrep -f "$INSTALLED/Contents/MacOS/" >/dev/null 2>&1; do',
-    '  now=$(date +%s)',
-    '  if [ $((now - wait_start)) -ge "$WAIT_SECONDS" ]; then',
-    '    echo "[dsh-updater] timed out waiting for the app to exit; nothing was changed"',
-    '    exit 1',
-    '  fi',
-    '  sleep 1',
-    'done',
-    'if [ ! -d "$BUILT" ]; then echo "[dsh-updater] built app is missing"; exit 1; fi',
-    'if [ ! -d "$INSTALLED" ]; then echo "[dsh-updater] installed app is missing"; exit 1; fi',
-    'if [ -e "$BACKUP" ]; then echo "[dsh-updater] backup path already exists"; exit 1; fi',
-    'rm -rf "$STAGED"',
-    'if ! ditto "$BUILT" "$STAGED"; then echo "[dsh-updater] copy failed"; rm -rf "$STAGED"; exit 1; fi',
-    'if ! codesign --verify --deep --strict "$STAGED"; then echo "[dsh-updater] staged app failed codesign verification"; rm -rf "$STAGED"; exit 1; fi',
-    'ACTUAL=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$STAGED/Contents/Info.plist" 2>/dev/null)',
-    'if [ "$ACTUAL" != "$EXPECTED" ]; then echo "[dsh-updater] staged app version mismatch: $ACTUAL"; rm -rf "$STAGED"; exit 1; fi',
-    'if ! mv "$INSTALLED" "$BACKUP"; then echo "[dsh-updater] cannot move installed app aside"; rm -rf "$STAGED"; exit 1; fi',
-    'if ! mv "$STAGED" "$INSTALLED"; then echo "[dsh-updater] cannot promote staged app; restoring"; mv "$BACKUP" "$INSTALLED"; exit 1; fi',
-    'if ! codesign --verify --deep --strict "$INSTALLED"; then echo "[dsh-updater] installed app failed codesign verification; restoring"; rm -rf "$INSTALLED"; mv "$BACKUP" "$INSTALLED"; exit 1; fi',
-    'echo "[dsh-updater] installed $EXPECTED; backup at $BACKUP"',
-    'if ! open "$INSTALLED"; then echo "[dsh-updater] installed, but failed to reopen the app"; exit 1; fi',
-    'echo "[dsh-updater] done"',
-    'exit 0',
-    '',
-  ]
-  return lines.join('\n')
-}
-
 function cancelledError() {
   const error = new Error('cancelled')
   error.code = 'cancelled'
@@ -484,11 +428,6 @@ export function createSourceUpdater(config = {}, deps = {}) {
   const now = deps.now ?? (() => Date.now())
   const maxBodyBytes = deps.maxBodyBytes ?? MAX_BODY_BYTES
   const runCommand = deps.runCommand ?? defaultRunCommand
-  const spawnInstaller = deps.spawnInstaller ?? ((options) => {
-    const child = spawn('/bin/bash', [options.scriptPath], { detached: true, stdio: 'ignore', env: baseEnvironment() })
-    child.unref()
-    return { pid: child.pid }
-  })
   const probeNode = deps.probeNode ?? (async (nodePath) => {
     try {
       const result = await execCapture(nodePath, ['--version'], { env: baseEnvironment(), timeoutMs: 8000 })
@@ -502,7 +441,6 @@ export function createSourceUpdater(config = {}, deps = {}) {
   const execCaptureImpl = deps.execCapture ?? execCapture
 
   let job = null
-  let pendingInstaller = null
   let releasesCache = null
   let releaseGeneration = 0
   let releaseInflight = null
@@ -610,11 +548,6 @@ export function createSourceUpdater(config = {}, deps = {}) {
       logTail: job.logLines.slice(-LOG_TAIL_LINES),
       logFile: job.logFile,
     }
-  }
-
-  function installerSnapshot() {
-    if (pendingInstaller === null) return null
-    return { ...pendingInstaller }
   }
 
   function logLine(line) {
@@ -878,9 +811,11 @@ export function createSourceUpdater(config = {}, deps = {}) {
       const workDirFailure = workDirError(settings, home)
       if (workDirFailure !== null) throw Object.assign(new Error(workDirFailure.message), { kind: workDirFailure.kind })
       await mkdir(jobRef.buildDir, { recursive: true })
+      await mkdir(settings.cacheDir, { recursive: true })
       beginStage('prepare')
       logLine('tag ' + jobRef.tag + ', version ' + jobRef.version + ', repository ' + settings.repository)
       logLine('work directory ' + settings.workDir)
+      logLine('package cache ' + settings.cacheDir)
       endStage('prepare')
 
       beginStage('fetch')
@@ -943,6 +878,7 @@ export function createSourceUpdater(config = {}, deps = {}) {
         DSH_DESKTOP_TARGET_ARCH: settings.arch,
         DSH_DESKTOP_MACOS_SKIP_NOTARIZATION: '0',
         DSH_DESKTOP_MACOS_ZIP_COMPRESSION_LEVEL: '3',
+        DSH_DESKTOP_PACKAGE_CACHE_DIR: settings.cacheDir,
       }
       logLine('running ' + packageScript + ' (includes compile, native build and unsigned packaging)')
       await runStep(jobRef, 'package:desktop', {
@@ -1057,16 +993,14 @@ export function createSourceUpdater(config = {}, deps = {}) {
         enabled: settings.enabled,
       },
       job: snapshot,
-      installer: installerSnapshot(),
-      canStart: settings.enabled === true && snapshot?.status !== 'running' && updateAvailable && pendingInstaller === null,
-      canInstall: snapshot?.status === 'succeeded' && snapshot.result !== null && pendingInstaller === null,
+      canStart: settings.enabled === true && snapshot?.status !== 'running' && updateAvailable,
+      canInstall: snapshot?.status === 'succeeded' && snapshot.result !== null,
     }
   }
 
   async function start(options = {}) {
     if (settings.enabled !== true) return errorResult('source-disabled', '源码更新通道已在配置中禁用。')
     if (job !== null && job.status === 'running') return errorResult('source-busy', '已有源码构建任务正在运行。')
-    if (pendingInstaller !== null) return errorResult('install-pending', '已有一个等待退出应用的安装任务，请先取消它或退出应用完成安装。')
     const guard = workDirError(settings, home)
     if (guard !== null) return errorResult(guard.kind, guard.message)
     if (settings.platform !== 'darwin' || !['x64', 'arm64'].includes(settings.arch)) {
@@ -1133,85 +1067,21 @@ export function createSourceUpdater(config = {}, deps = {}) {
   }
 
   async function install(options = {}) {
-    if (options.confirm !== true) return errorResult('invalid-request', '安装需要显式确认：请传入 confirm: true。')
-    if (job === null) return errorResult('job-not-found', '没有可安装的源码构建任务。')
+    if (options.confirm !== true) return errorResult('invalid-request', '打开安装包需要显式确认：请传入 confirm: true。')
+    if (job === null) return errorResult('job-not-found', '没有可打开的源码构建任务。')
     if (typeof options.jobId === 'string' && options.jobId !== job.id) return errorResult('job-not-found', '找不到指定的构建任务。')
-    if (job.status !== 'succeeded' || job.result === null) return errorResult('job-not-ready', '源码构建尚未成功完成，无法安装。')
-    if (pendingInstaller !== null) return errorResult('install-pending', '已有一个等待退出应用的安装任务。')
-    if (settings.platform !== 'darwin') return errorResult('unsupported-platform', '安装切换目前仅支持 macOS。')
-    const installedApp = deps.installedAppPath !== undefined
-      ? deps.installedAppPath
-      : await resolveInstalledAppPath({ execPath: deps.execPath ?? process.execPath, env, override: null, home })
-    if (installedApp === null || !(await existsWith(join(installedApp, 'Contents', 'Info.plist')))) {
-      return errorResult('installed-app-missing', '找不到已安装的 DeepSeek Harness.app，无法安排替换。')
+    if (job.status !== 'succeeded' || job.result === null) return errorResult('job-not-ready', '源码构建尚未成功完成，无法打开 DMG。')
+    if (settings.platform !== 'darwin') return errorResult('unsupported-platform', '打开 DMG 安装包目前仅支持 macOS。')
+    const dmgPath = typeof job.result.dmgPath === 'string' ? job.result.dmgPath : ''
+    let dmgStat = null
+    try { dmgStat = dmgPath === '' ? null : await stat(dmgPath) } catch { dmgStat = null }
+    if (dmgStat === null || !dmgStat.isFile()) return errorResult('artifact-invalid', '构建产物的 DMG 不存在：' + (dmgPath || '(empty)'))
+    const opened = await runCommand({ file: 'open', args: [dmgPath], cwd: job.buildDir, env: baseEnvironment() })
+    if (typeof opened?.code === 'number' && opened.code !== 0) {
+      return errorResult('open-failed', '无法打开 DMG：' + String(opened.stderr || opened.stdout || '').slice(-800))
     }
-    const builtApp = job.result.appPath
-    const builtVersion = await readAppVersion(builtApp)
-    if (builtVersion !== job.version) return errorResult('artifact-invalid', '构建产物版本已变化或不可读：' + String(builtVersion))
-    const verifyCodesign = await runCommand({
-      file: 'codesign',
-      args: ['--verify', '--deep', '--strict', builtApp],
-      cwd: job.buildDir,
-      env: baseEnvironment(),
-      signal: job.abort.signal,
-      onLine: (line) => logLine(line),
-    })
-    if (typeof verifyCodesign?.code === 'number' && verifyCodesign.code !== 0) {
-      return errorResult('artifact-invalid', '安装前 codesign 校验失败：' + String(verifyCodesign.stderr || verifyCodesign.stdout || '').slice(-800))
-    }
-    const currentInstalled = await readAppVersion(installedApp)
-    const stamp = new Date(now()).toISOString().replace(/[-:]/g, '').replace(/\..+$/, '')
-    let backupPath = installedApp + '.bak-' + (currentInstalled ?? 'unknown') + '-' + stamp
-    let counter = 1
-    while (await existsWith(backupPath)) {
-      backupPath = installedApp + '.bak-' + (currentInstalled ?? 'unknown') + '-' + stamp + '-' + counter
-      counter += 1
-    }
-    const stagedPath = join(dirname(installedApp), '.DeepSeek Harness staged ' + job.id + '.app')
-    const scriptPath = join(settings.workDir, 'install-' + job.version + '-' + job.id + '.sh')
-    const logPath = join(settings.workDir, 'install-' + job.version + '-' + job.id + '.log')
-    await mkdir(settings.workDir, { recursive: true })
-    const script = buildInstallerScript({
-      installedApp,
-      builtApp,
-      backupPath,
-      stagedPath,
-      expectedVersion: job.version,
-      installWaitSeconds: settings.installWaitSeconds,
-      logPath,
-    })
-    await writeFile(scriptPath, script, { mode: 0o755 })
-    try {
-      await appendFile(logPath, '[dsh-updater] installer scheduled at ' + new Date(now()).toISOString() + '\n')
-    } catch {}
-    let spawned = null
-    try {
-      spawned = await spawnInstaller({ scriptPath, logPath, jobId: job.id, version: job.version })
-    } catch (error) {
-      return errorResult('install-spawn-failed', '无法启动安装脚本：' + String(error?.message ?? error))
-    }
-    pendingInstaller = {
-      jobId: job.id,
-      version: job.version,
-      scriptPath,
-      logPath,
-      backupPath,
-      installedApp,
-      scheduledAt: new Date(now()).toISOString(),
-      pid: spawned?.pid ?? null,
-    }
-    return { ok: true, installer: installerSnapshot() }
-  }
-
-  function cancelInstall() {
-    if (pendingInstaller === null) return errorResult('no-pending-install', '当前没有已安排的安装任务。')
-    const pid = pendingInstaller.pid
-    if (typeof pid === 'number' && pid > 0) {
-      try { process.kill(-pid, 'SIGTERM') } catch { try { process.kill(pid, 'SIGTERM') } catch {} }
-    }
-    const cancelled = pendingInstaller
-    pendingInstaller = null
-    return { ok: true, cancelled: true, installer: cancelled }
+    logLine('opened DMG for manual install: ' + dmgPath)
+    return { ok: true, opened: true, version: job.version, dmgPath }
   }
 
   return {
@@ -1220,7 +1090,6 @@ export function createSourceUpdater(config = {}, deps = {}) {
     start,
     cancel,
     install,
-    cancelInstall,
     async getJobForTest() { return jobSnapshot() },
     dispose() {
       if (job !== null && job.status === 'running') {
@@ -1247,7 +1116,6 @@ export const __internals = Object.freeze({
   normalizeRequestedTag,
   satisfiesNodeRange,
   parsePlistVersion,
-  buildInstallerScript,
   shellQuote,
   unsignedAppFolder,
 })

@@ -410,13 +410,11 @@ const SOURCE_ERROR_STATUS = Object.freeze({
   'job-not-found': 404,
   'source-busy': 409,
   'already-current': 409,
-  'install-pending': 409,
   'job-not-ready': 409,
   'no-running-build': 409,
-  'no-pending-install': 409,
   'artifact-missing': 409,
   'artifact-invalid': 409,
-  'installed-app-missing': 409,
+  'open-failed': 500,
   'source-unavailable': 503,
   'release-unreachable': 502,
 })
@@ -526,11 +524,6 @@ export function createRouteHandler(ctx, host, versionChecker, sourceUpdater) {
         if (method === 'POST' && route === '/source/install') {
           const body = await readJsonBody(req, { bodyText: options?.bodyText })
           const result = await sourceUpdater.install({ jobId: body.jobId, confirm: body.confirm === true })
-          send(res, result.ok ? 200 : (SOURCE_ERROR_STATUS[result.error?.kind] ?? 500), result)
-          return
-        }
-        if (method === 'POST' && route === '/source/install/cancel') {
-          const result = sourceUpdater.cancelInstall()
           send(res, result.ok ? 200 : (SOURCE_ERROR_STATUS[result.error?.kind] ?? 500), result)
           return
         }

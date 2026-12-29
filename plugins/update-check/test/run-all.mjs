@@ -765,6 +765,11 @@ function makeFakeRunner(state) {
   })
   return async ({ file, args, env, signal, onLine }) => {
     state.calls.push({ file, args: [...args], env })
+    if (file === 'open') {
+      state.openCalls = Array.isArray(state.openCalls) ? state.openCalls : []
+      state.openCalls.push(args[0])
+      return { code: 0, stdout: '', stderr: '' }
+    }
     if (file === 'git' && args[0] === 'clone') {
       if (state.gitFail) return { code: 1, stdout: '', stderr: 'fatal: simulated clone failure' }
       emit(state.gitProgress, 'stderr', onLine)
@@ -968,7 +973,7 @@ await check('source: fake pipeline clones, installs, packages, verifies and logs
   }
   try {
     const installedApp = await makeFakeInstalledApp(root, '0.3.0')
-    const updater = sourceModule.createSourceUpdater({ workDir: work, platform: 'darwin', arch: 'arm64', installWaitSeconds: 120 }, {
+    const updater = sourceModule.createSourceUpdater({ workDir: work, platform: 'darwin', arch: 'arm64' }, {
       env: { ...process.env, GITHUB_TOKEN: 'ghp_testsecret', GH_TOKEN: 'gh_altsecret' },
       readInstalledVersion: async () => '0.3.0',
       fetchReleases: async () => [{ tag_name: 'dsh-v0.4.0-alpha.1', draft: false, prerelease: true }],
@@ -979,7 +984,6 @@ await check('source: fake pipeline clones, installs, packages, verifies and logs
       },
       resolveIncludePath: async () => '/fake/sdk/usr/include/c++/v1',
       runCommand: makeFakeRunner(state),
-      spawnInstaller: async () => ({ pid: null }),
     })
     const started = await updater.start({})
     assert.equal(started.ok, true)
@@ -1003,6 +1007,8 @@ await check('source: fake pipeline clones, installs, packages, verifies and logs
     assert.match(log, /node 26\.15\.1/)
     assert.ok(state.packageEnv.CPLUS_INCLUDE_PATH === '/fake/sdk/usr/include/c++/v1')
     assert.ok(state.packageEnv.PATH.startsWith(join(buildDir, 'bin') + ':'))
+    assert.equal(state.packageEnv.DSH_DESKTOP_PACKAGE_CACHE_DIR, join(work, 'cache'), 'package cache must persist across builds')
+    assert.match(log, /package cache /)
     assert.equal(state.packageScript, 'package:desktop:mac:arm64:unsigned')
     assert.equal(state.installEnv.PATH.startsWith(join(buildDir, 'bin') + ':'), true)
     assert.equal(state.runtimeContext.appBundle, installedApp)
@@ -1022,31 +1028,22 @@ await check('source: fake pipeline clones, installs, packages, verifies and logs
     const shim = await readFile(join(buildDir, 'bin', 'node'), 'utf8')
     assert.match(shim, /\/fake\/node/)
 
-    // Scheduling install: explicit confirm, artifact verification and a safe bash script.
+    // Opening the built DMG: explicit confirm, artifact check, and open() on the DMG path.
     const noConfirm = await updater.install({ jobId: done.id })
     assert.equal(noConfirm.ok, false)
     assert.equal(noConfirm.error.kind, 'invalid-request')
-    const scheduled = await updater.install({ jobId: done.id, confirm: true })
-    assert.equal(scheduled.ok, true, JSON.stringify(scheduled.error))
-    assert.equal(scheduled.installer.jobId, done.id)
-    assert.equal(scheduled.installer.version, '0.4.0-alpha.1')
-    assert.match(scheduled.installer.backupPath, /\.bak-0\.3\.0-/)
-    const script = await readFile(scheduled.installer.scriptPath, 'utf8')
-    assert.match(script, /pgrep -f/)
-    assert.match(script, /codesign --verify --deep --strict/)
-    assert.match(script, /PlistBuddy/)
-    assert.match(script, /open "\$INSTALLED"/)
-    const syntax = spawnSync('/bin/bash', ['-n', scheduled.installer.scriptPath], { encoding: 'utf8' })
-    assert.equal(syntax.status, 0, syntax.stderr)
+    const opened = await updater.install({ jobId: done.id, confirm: true })
+    assert.equal(opened.ok, true, JSON.stringify(opened.error))
+    assert.equal(opened.opened, true)
+    assert.equal(opened.version, '0.4.0-alpha.1')
+    assert.equal(opened.dmgPath, done.result.dmgPath)
+    assert.deepEqual(state.openCalls, [done.result.dmgPath])
+    const openCall = state.calls.find((call) => call.file === 'open')
+    assert.ok(openCall, 'install must open the DMG, not run an installer script')
+    assert.deepEqual(openCall.args, [done.result.dmgPath])
     const statusAfter = await updater.status()
-    assert.equal(statusAfter.installer.jobId, done.id)
-    assert.equal(statusAfter.canInstall, false)
-    const pendingStart = await updater.start({ force: true })
-    assert.equal(pendingStart.error.kind, 'install-pending')
-    const cancelledInstall = updater.cancelInstall()
-    assert.equal(cancelledInstall.ok, true)
-    assert.equal((await updater.status()).installer, null)
-    assert.equal(updater.cancelInstall().error.kind, 'no-pending-install')
+    assert.equal(statusAfter.canInstall, true)
+    assert.equal(statusAfter.installer, undefined)
   } finally {
     await rm(root, { recursive: true, force: true })
   }
@@ -1337,30 +1334,6 @@ await check('source: job exposes pnpm install progress, compile activity and tim
   }
 })
 
-await check('source: installer script quotes hostile paths and passes bash -n', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'dsh-update-script-'))
-  try {
-    const weirdInstalled = join(root, "Weird App's Dir $(touch /tmp/dsh-pwned)", 'DeepSeek Harness.app')
-    const scriptPath = join(root, 'install.sh')
-    const script = sourceModule.buildInstallerScript({
-      installedApp: weirdInstalled,
-      builtApp: join(root, 'built', 'DeepSeek Harness.app'),
-      backupPath: join(root, 'backup.app'),
-      stagedPath: join(root, 'staged.app'),
-      expectedVersion: '0.4.0-alpha.1',
-      installWaitSeconds: 600,
-      logPath: join(root, 'install.log'),
-    })
-    await writeFile(scriptPath, script, { mode: 0o755 })
-    const syntax = spawnSync('/bin/bash', ['-n', scriptPath], { encoding: 'utf8' })
-    assert.equal(syntax.status, 0, syntax.stderr)
-    assert.ok(script.includes("Weird App'\\''s Dir $(touch /tmp/dsh-pwned)/DeepSeek Harness.app'"))
-    assert.match(script, /^INSTALLED='.*'$/m)
-  } finally {
-    await rm(root, { recursive: true, force: true })
-  }
-})
-
 await check('route: source endpoints authenticate, validate bodies and map errors', async () => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-update-route-source-'))
   try {
@@ -1405,9 +1378,9 @@ await check('route: source endpoints authenticate, validate bodies and map error
       assert.equal(noJob.status, 404)
       assert.equal((await noJob.json()).error.kind, 'job-not-found')
 
-      const noPending = await post('/source/install/cancel', '{}')
-      assert.equal(noPending.status, 409)
-      assert.equal((await noPending.json()).error.kind, 'no-pending-install')
+      const removedCancel = await post('/source/install/cancel', '{}')
+      assert.equal(removedCancel.status, 404)
+      assert.equal((await removedCancel.json()).error.kind, 'not-found')
 
       const badTag = await post('/source/start', JSON.stringify({ tag: 'dsh-v../evil' }))
       assert.equal(badTag.status, 400)
@@ -1455,7 +1428,6 @@ const SOURCE_BASE = {
     enabled: true,
   },
   job: null,
-  installer: null,
   canStart: true,
   canInstall: false,
 }
@@ -1491,7 +1463,6 @@ await check('source client: helper mapping is pure and old payload stays source-
   const loaded = await loadClient({ nativeBridge: nativeBridge({ open: 0 }), payload: UP_TO_DATE, fetchUrls: { urls: [], opened: [] } })
   const { describeSource, requestSourceStatus } = loaded.module.__test
   assert.equal(describeSource(null).title, null)
-  assert.equal(describeSource({ installer: { version: '1.0.0' } }).title, 'sourceInstallPending')
   assert.equal(describeSource({ job: { status: 'running', version: '1.0.0', stage: 'fetch', elapsedMs: 1000 } }).title, 'sourceRunning')
   assert.equal(describeSource({ job: { status: 'failed', error: { message: 'boom' } } }).title, 'sourceBuildFailed')
   assert.equal(describeSource({ job: { status: 'failed', error: { message: 'boom' } } }).detail, 'boom')
@@ -1812,7 +1783,7 @@ await check('source client: compile status shows activity, log line count and st
   view.unmount()
 })
 
-await check('source client: succeeded job asks confirm and schedules install', async () => {
+await check('source client: succeeded job asks confirm and opens the DMG', async () => {
   const succeededPayload = {
     ...SOURCE_BASE,
     canStart: false,
@@ -1838,32 +1809,7 @@ await check('source client: succeeded job asks confirm and schedules install', a
     sourcePayload: succeededPayload,
     actions: {
       '/api/dsh-update-check/source/install': () => ({
-        response: {
-          ok: true,
-          installer: {
-            jobId: 'job-ok',
-            version: '0.4.0-alpha.1',
-            scriptPath: '/tmp/install.sh',
-            logPath: '/tmp/install.log',
-            backupPath: '/tmp/backup',
-            installedApp: '/Applications/DeepSeek Harness.app',
-            scheduledAt: '2026-12-24T00:11:00.000Z',
-            pid: null,
-          },
-        },
-        sourcePayload: {
-          ...succeededPayload,
-          installer: {
-            jobId: 'job-ok',
-            version: '0.4.0-alpha.1',
-            scriptPath: '/tmp/install.sh',
-            logPath: '/tmp/install.log',
-            backupPath: '/tmp/backup',
-            installedApp: '/Applications/DeepSeek Harness.app',
-            scheduledAt: '2026-12-24T00:11:00.000Z',
-            pid: null,
-          },
-        },
+        response: { ok: true, opened: true, version: '0.4.0-alpha.1', dmgPath: '/tmp/app.dmg' },
       }),
     },
   })
@@ -1879,72 +1825,24 @@ await check('source client: succeeded job asks confirm and schedules install', a
   view.render()
   const primary = findBy(view.tree(), (node) => node.props?.['data-kind'] === 'primary')
   assert.equal(primary.length, 1)
-  assert.equal(collectText(primary[0]).join(''), '安排安装更新')
+  assert.equal(collectText(primary[0]).join(''), '打开 DMG 安装包')
   primary[0].props.onClick()
   await new Promise((resolvePromise) => setTimeout(resolvePromise, 0))
   assert.equal(confirms.length, 1)
   assert.match(confirms[0], /0\.4\.0-alpha\.1/)
-  assert.match(confirms[0], /安排安装 v0\.4\.0-alpha\.1/)
-  assert.match(confirms[0], /完全退出 DeepSeek Harness/)
-  assert.doesNotMatch(confirms[0], /将先退出/)
+  assert.match(confirms[0], /DMG/)
+  assert.match(confirms[0], /拖入「应用程序」/)
+  assert.doesNotMatch(confirms[0], /完全退出 DeepSeek Harness/)
   const installCall = router.fetchUrls.calls.find((call) => call.url === '/api/dsh-update-check/source/install')
   assert.ok(installCall)
   assert.equal(installCall.method, 'POST')
   assert.deepEqual(JSON.parse(installCall.body), { jobId: 'job-ok', confirm: true })
   view.render()
   const text = collectText(view.tree()).join(' | ')
-  assert.match(text, /已安排安装 v0\.4\.0-alpha\.1/)
-  assert.match(text, /Command\+Q/)
+  assert.match(text, /已打开 DMG，请拖拽 DeepSeek Harness 到「应用程序」完成更新/)
   assert.match(text, /安装镜像/)
   assert.match(text, /\/tmp\/app\.dmg/)
-  assert.match(text, /安装日志/)
-  assert.match(text, /\/tmp\/install\.log/)
-  assert.match(text, /旧版备份/)
-  assert.match(text, /\/tmp\/backup/)
-  const cancelInstall = findBy(view.tree(), (node) => node.type === 'button' && collectText(node).join('') === '取消已安排的安装')
-  assert.equal(cancelInstall.length, 1)
-})
-
-await check('source client: pending installer can be cancelled', async () => {
-  const pendingPayload = {
-    ...SOURCE_BASE,
-    canStart: false,
-    job: null,
-    installer: {
-      jobId: 'job-ok',
-      version: '0.4.0-alpha.1',
-      scriptPath: '/tmp/install.sh',
-      logPath: '/tmp/install.log',
-      backupPath: '/tmp/backup',
-      installedApp: '/Applications/DeepSeek Harness.app',
-      scheduledAt: '2026-12-24T00:11:00.000Z',
-      pid: null,
-    },
-  }
-  const router = sourceClientRouter({
-    sourcePayload: pendingPayload,
-    actions: {
-      '/api/dsh-update-check/source/install/cancel': { response: { ok: true, cancelled: true, installer: pendingPayload.installer }, sourcePayload: { ...pendingPayload, installer: null } },
-    },
-  })
-  const loaded = await loadClient({
-    nativeBridge: nativeBridge({ open: 0 }),
-    payloadByUrl: router.payloadByUrl,
-    fetchUrls: router.fetchUrls,
-  })
-  const view = mountPage(loaded, { t: loaded.t })
-  view.runEffects()
-  await new Promise((resolvePromise) => setTimeout(resolvePromise, 0))
-  view.render()
-  const text = collectText(view.tree()).join(' | ')
-  assert.match(text, /已安排安装 v0\.4\.0-alpha\.1/)
-  const button = findBy(view.tree(), (node) => node.type === 'button' && collectText(node).join('') === '取消已安排的安装')
-  assert.equal(button.length, 1)
-  button[0].props.onClick()
-  await new Promise((resolvePromise) => setTimeout(resolvePromise, 0))
-  const call = router.fetchUrls.calls.find((entry) => entry.url === '/api/dsh-update-check/source/install/cancel')
-  assert.ok(call)
-  assert.equal(call.method, 'POST')
+  assert.doesNotMatch(text, /安排安装|取消已安排的安装|安装日志|旧版备份/)
 })
 
 // ---------------------------------------------------------------------- report

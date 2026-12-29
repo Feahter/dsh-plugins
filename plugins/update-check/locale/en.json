@@ -1,1 +1,1 @@
-{ "meta": { "title": "Version & updates", "description": "Shows the installed build and the feed's latest release, hands it to the Desktop updater, or builds a GitHub source tag locally and swaps it after the app quits." } }
+{ "meta": { "title": "Version & updates", "description": "Shows the installed build and the feed's latest release, hands it to the Desktop updater, or builds a GitHub source tag locally and opens the DMG so you drag the update into Applications." } }

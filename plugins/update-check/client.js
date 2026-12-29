@@ -5,8 +5,8 @@
  * newer release, offers the one click that actually updates: it hands the version
  * to the Desktop's own updater (`window.dshDesktop.updates.open()`), which owns
  * download, verification, task teardown and restart. Nothing here ever replaces
- * application files itself; source builds are verified by the Host and replaced
- * only by the detached installer after the app has fully quit.
+ * application files itself; source builds are verified by the Host and end by
+ * opening the generated DMG so the user drags the app into Applications.
  */
 window.__ModuleLoader__.load({
   id: 'dsh-update-check-feahter',
@@ -58,19 +58,17 @@ window.__ModuleLoader__.load({
       updateFailedGeneric: '未知原因',
       noAction: '该更新源不属于应用内更新器，无法一键安装',
       sourceTitle: '源码编译更新',
-      sourceHint: '从 GitHub 拉取指定 tag 的源码，在非 iCloud 工作目录里用本机 Node/pnpm 编译打包；完成后由你确认安排安装并完全退出应用，独立安装脚本才会替换并重新打开，不会在运行中修改应用文件。',
+      sourceHint: '从 GitHub 拉取指定 tag 的源码，在非 iCloud 工作目录里用本机 Node/pnpm 编译打包；完成后由你确认打开生成的 DMG，自行把 DeepSeek Harness 拖入「应用程序」完成更新，不会自动修改应用文件。',
       sourceAvailable: '发现源码新版本 v{version}（{tag}）',
       sourceRunning: '正在源码构建 v{version}（{stage}，已用 {elapsed} 秒）',
       sourceBuildFailed: '源码构建失败',
       sourceCancelled: '源码构建已取消',
       sourceBuilt: 'v{version} 已构建并校验完成',
-      sourceInstallPending: '已安排安装 v{version}：请完全退出 DeepSeek Harness（Command+Q），退出后将自动替换并重新打开',
       sourceCheckFailed: '源码更新检查失败',
       sourceStart: '源码编译更新',
       sourceRebuild: '重新构建',
-      sourceInstall: '安排安装更新',
+      sourceInstall: '打开 DMG 安装包',
       sourceCancel: '取消构建',
-      sourceCancelInstall: '取消已安排的安装',
       sourceRepo: '源码仓库',
       sourceTag: '源码版本',
       sourceWorkDir: '构建工作目录',
@@ -81,9 +79,8 @@ window.__ModuleLoader__.load({
       stageInstall: '安装依赖',
       stagePackage: '编译并打包',
       stageVerify: '校验产物',
-      installConfirm: '将安排安装 v{version}，不会立即退出应用。请完全退出 DeepSeek Harness（Command+Q），应用退出后独立安装脚本才会替换原应用并在完成后重新打开。继续？',
-      installScheduled: '已安排安装，请完全退出 DeepSeek Harness 以完成替换',
-      installCancelled: '已取消等待中的安装任务',
+      openConfirm: '将打开 v{version} 的 DMG 安装包。请在窗口中把 DeepSeek Harness 拖入「应用程序」完成更新（需要时会提示替换旧版本）。继续？',
+      openDmgNotice: '已打开 DMG，请拖拽 DeepSeek Harness 到「应用程序」完成更新',
       sourceStarted: '已开始源码构建，可以在这里查看阶段与日志',
       sourceCancelledNotice: '已请求取消源码构建',
       sourceFailedNotice: '操作失败：{reason}',
@@ -115,8 +112,6 @@ window.__ModuleLoader__.load({
       sourceDmg: '安装镜像',
       sourceApp: '应用包',
       sourceVerifiedAt: '校验时间',
-      sourceInstallLog: '安装日志',
-      sourceBackup: '旧版备份',
     }
 
     const en = {
@@ -157,19 +152,17 @@ window.__ModuleLoader__.load({
       updateFailedGeneric: 'unknown reason',
       noAction: 'That feed is not the app’s own updater feed, so it cannot be installed from here',
       sourceTitle: 'Build from source',
-      sourceHint: 'Fetches a DSH release tag from GitHub, compiles and packages it with local Node/pnpm in a non-iCloud work directory, then — only after you confirm and quit the app — a detached installer swaps the bundle and reopens it. Nothing is modified while the app is running.',
+      sourceHint: 'Fetches a DSH release tag from GitHub, compiles and packages it with local Node/pnpm in a non-iCloud work directory, then opens the generated DMG when you confirm so you drag DeepSeek Harness into Applications yourself. Application files are never replaced automatically.',
       sourceAvailable: 'Source version v{version} is available ({tag})',
       sourceRunning: 'Building v{version} from source ({stage}, {elapsed}s elapsed)',
       sourceBuildFailed: 'Source build failed',
       sourceCancelled: 'Source build cancelled',
       sourceBuilt: 'v{version} was built and verified',
-      sourceInstallPending: 'Install of v{version} scheduled: quit DeepSeek Harness completely (Command+Q) to swap and reopen',
       sourceCheckFailed: 'Source update check failed',
       sourceStart: 'Build from source',
       sourceRebuild: 'Rebuild',
-      sourceInstall: 'Schedule install',
+      sourceInstall: 'Open DMG installer',
       sourceCancel: 'Cancel build',
-      sourceCancelInstall: 'Cancel scheduled install',
       sourceRepo: 'Source repository',
       sourceTag: 'Source version',
       sourceWorkDir: 'Work directory',
@@ -180,9 +173,8 @@ window.__ModuleLoader__.load({
       stageInstall: 'Install dependencies',
       stagePackage: 'Compile and package',
       stageVerify: 'Verify artifacts',
-      installConfirm: 'This will schedule v{version} for install; the app will not quit automatically. Quit DeepSeek Harness completely (Command+Q); only after it exits will the detached installer replace the app and reopen it on success. Continue?',
-      installScheduled: 'Install scheduled — quit DeepSeek Harness completely to finish the swap',
-      installCancelled: 'Cancelled the waiting install job',
+      openConfirm: 'This will open the v{version} DMG. In the window that appears, drag DeepSeek Harness into Applications to finish updating (confirm the replacement if prompted). Continue?',
+      openDmgNotice: 'DMG opened — drag DeepSeek Harness into Applications to finish updating',
       sourceStarted: 'Source build started; stages and logs will appear here',
       sourceCancelledNotice: 'Requested cancellation of the source build',
       sourceFailedNotice: 'Action failed: {reason}',
@@ -214,8 +206,6 @@ window.__ModuleLoader__.load({
       sourceDmg: 'Disk image',
       sourceApp: 'Application bundle',
       sourceVerifiedAt: 'Verified at',
-      sourceInstallLog: 'Install log',
-      sourceBackup: 'Previous backup',
     }
 
     const CSS = [
@@ -367,9 +357,6 @@ window.__ModuleLoader__.load({
     /** Pure: turn a source status payload into what the source card shows. */
     function describeSource(value) {
       if (value === null || value === undefined || typeof value !== 'object') return { tone: 'idle', title: null, detail: '' }
-      if (value.installer && typeof value.installer === 'object') {
-        return { tone: 'accent', title: 'sourceInstallPending', detail: '', version: value.installer.version ?? '' }
-      }
       const job = value.job
       if (job && typeof job === 'object') {
         if (job.status === 'running') {
@@ -643,7 +630,6 @@ window.__ModuleLoader__.load({
           return t('sourceAvailable', { version: sourceView.version, tag: sourceView.tag })
         }
         if (sourceView.title === 'sourceBuilt') return t('sourceBuilt', { version: sourceView.version })
-        if (sourceView.title === 'sourceInstallPending') return t('sourceInstallPending', { version: sourceView.version })
         return t(sourceView.title)
       })()
 
@@ -679,19 +665,14 @@ window.__ModuleLoader__.load({
       }
       const onSourceInstall = () => {
         if (!sourceJob || typeof sourceJob.id !== 'string') return
-        const question = t('installConfirm', { version: sourceJob.version })
+        const question = t('openConfirm', { version: sourceJob.version })
         if (typeof window.confirm === 'function') {
           let confirmed = false
           try { confirmed = window.confirm(question) === true } catch (_error) { confirmed = false }
           if (!confirmed) return
         }
         runSource('/source/install', { jobId: sourceJob.id, confirm: true }, () => {
-          setNotice('installScheduled')
-        })
-      }
-      const onSourceCancelInstall = () => {
-        runSource('/source/install/cancel', {}, () => {
-          setNotice('installCancelled')
+          setNotice('openDmgNotice')
         })
       }
 
@@ -931,18 +912,6 @@ window.__ModuleLoader__.load({
               h('div', { className: 'upd-detail' }, t('sourceStageElapsed', { seconds: stageSeconds })))
           }
         }
-        if (sourceValue.installer && typeof sourceValue.installer === 'object') {
-          if (typeof sourceValue.installer.logPath === 'string' && sourceValue.installer.logPath !== '') {
-            sourceRows.push(h('div', { key: 'installer-log', className: 'upd-row' },
-              h('span', { className: 'upd-key' }, t('sourceInstallLog')),
-              h('span', { className: 'upd-mono' }, sourceValue.installer.logPath)))
-          }
-          if (typeof sourceValue.installer.backupPath === 'string' && sourceValue.installer.backupPath !== '') {
-            sourceRows.push(h('div', { key: 'installer-backup', className: 'upd-row' },
-              h('span', { className: 'upd-key' }, t('sourceBackup')),
-              h('span', { className: 'upd-mono' }, sourceValue.installer.backupPath)))
-          }
-        }
         if (sourceRunning) {
           sourceActions.push(h('button', {
             key: 'source-cancel',
@@ -951,14 +920,6 @@ window.__ModuleLoader__.load({
             disabled: sourceBusy,
             onClick: onSourceCancel,
           }, t('sourceCancel')))
-        } else if (sourceValue.installer && typeof sourceValue.installer === 'object') {
-          sourceActions.push(h('button', {
-            key: 'source-cancel-install',
-            type: 'button',
-            className: 'upd-btn',
-            disabled: sourceBusy,
-            onClick: onSourceCancelInstall,
-          }, t('sourceCancelInstall')))
         } else if (sourceJob && sourceJob.status === 'succeeded' && sourceJob.result) {
           sourceActions.push(h('button', {
             key: 'source-install',
