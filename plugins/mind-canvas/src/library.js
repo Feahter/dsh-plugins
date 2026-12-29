@@ -241,7 +241,9 @@ export class Library {
     let visited = 0
     let truncated = false
 
-    for (const root of config.roots) {
+    const rootCount = config.roots.length
+    for (let rootIndex = 0; rootIndex < rootCount; rootIndex += 1) {
+      const root = config.roots[rootIndex]
       let realRoot
       let exists = false
       try {
@@ -253,9 +255,16 @@ export class Library {
       } catch { exists = false }
       roots.push({ ...root, name: root.label || basename(root.path) || root.path, exists })
       if (!exists) continue
+      // 每个根目录分到一份时间片，避免前一个超大目录耗尽预算导致后面的目录完全扫不到。
+      const remainingRoots = Math.max(1, rootCount - rootIndex)
+      const sliceEnd = Math.min(deadline, Date.now() + Math.max(50, Math.floor((deadline - Date.now()) / remainingRoots)))
+      const visitCap = Math.min(MAX_SCAN_VISITS, visited + Math.max(100, Math.ceil((MAX_SCAN_VISITS - visited) / remainingRoots)))
       const dirs = [{ dir: realRoot, depth: 0 }]
       while (dirs.length > 0) {
-        if (truncated) break
+        if (Date.now() > sliceEnd || visited >= visitCap) {
+          truncated = true
+          break
+        }
         if (Date.now() > deadline || files.length >= MAX_SCAN_FILES || visited >= MAX_SCAN_VISITS) {
           truncated = true
           break
@@ -277,7 +286,7 @@ export class Library {
             }
             if (!entry) break
             visited += 1
-            if (visited > MAX_SCAN_VISITS) { truncated = true; break }
+            if (visited > visitCap) { truncated = true; break }
             if (entry.name.startsWith('.')) continue
             if (entry.isDirectory()) {
               if (current.depth >= MAX_SCAN_DEPTH) continue
@@ -321,7 +330,7 @@ export class Library {
           await handle.close().catch(() => {})
         }
       }
-      if (truncated) break
+      if (Date.now() > deadline || files.length >= MAX_SCAN_FILES || visited >= MAX_SCAN_VISITS) break
     }
 
     files.sort((a, b) => (b.mtimeMs - a.mtimeMs) || a.name.localeCompare(b.name))
@@ -381,16 +390,16 @@ export class Library {
     if (allowed.size > MAX_IMPORT_BYTES) {
       throw httpError('文件太大（' + (allowed.size / 1024 / 1024).toFixed(1) + 'MB），上限 ' + (MAX_IMPORT_BYTES / 1024 / 1024) + 'MB', 'file-too-large', 413)
     }
-    let text
+    let buffer
     try {
-      text = await readFile(allowed.file, 'utf8')
+      buffer = await readFile(allowed.file)
     } catch (error) {
       throw httpError('读取文件失败：' + error.message, 'read-failed', 500)
     }
     const now = new Date().toISOString()
     let parsed
     try {
-      parsed = parseMindMapFile(text, extname(allowed.file), { filename: basename(allowed.file), sourcePath: allowed.file, now })
+      parsed = parseMindMapFile(buffer, extname(allowed.file), { filename: basename(allowed.file), sourcePath: allowed.file, now })
     } catch (error) {
       throw httpError('解析失败：' + error.message, 'parse-failed', 400)
     }

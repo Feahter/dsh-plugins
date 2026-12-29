@@ -7,6 +7,7 @@ import { join, parse as parsePath } from 'node:path'
 import { Store } from '../src/store.js'
 import { toFreeMind, toJsonCanvas } from '../src/export.js'
 import { Library, revealCommand, revealInFileManager, defaultRootPaths } from '../src/library.js'
+import { makeZip } from './zip-fixture.mjs'
 
 const dir = await mkdtemp(join(tmpdir(), 'mc-library-'))
 const scanDir = join(dir, 'maps')
@@ -33,6 +34,8 @@ const files = {
   json: join(scanDir, 'c.json'),
   opml: join(scanDir, 'd.opml'),
   nested: join(nestedDir, 'e.mm'),
+  xmind: join(scanDir, 'f.xmind'),
+  itmz: join(scanDir, 'g.itmz'),
   broken: join(scanDir, 'broken.mm'),
   empty: join(scanDir, 'empty.canvas'),
   unsupported: join(scanDir, 'skip.md'),
@@ -41,6 +44,15 @@ await writeFile(files.mm, toFreeMind(sampleDoc()))
 await writeFile(files.canvas, toJsonCanvas(sampleDoc()))
 await writeFile(files.json, JSON.stringify(sampleDoc()))
 await writeFile(files.opml, '<opml version="2.0"><head><title>OPML 图</title></head><body><outline text="根"><outline text="子"/></outline></body></opml>')
+await writeFile(files.xmind, makeZip({
+  'content.json': JSON.stringify([{
+    class: 'sheet',
+    rootTopic: { id: 'r', title: 'XMind 根', children: { attached: [{ id: 'a', title: '子', children: { attached: [{ id: 'b', title: '孙' }] } }] } },
+  }]),
+}))
+await writeFile(files.itmz, makeZip({
+  'mapdata.xml': '<iThoughts><topics><topic uuid="r" text="iThoughts 根"><topic uuid="a" text="子"/></topic></topics></iThoughts>',
+}))
 await writeFile(files.nested, toFreeMind(sampleDoc()))
 await writeFile(files.broken, '<html>not a map</html>')
 await writeFile(files.empty, '{"nodes":[]}')
@@ -76,17 +88,20 @@ test('扫描：只列受支持格式，跳过隐藏项与 node_modules，根目�
   const { library } = makeLibrary('scan')
   const scanned = await library.scan()
   const names = scanned.files.map(file => file.name).sort()
-  assert.deepEqual(names, ['a.mm', 'b.canvas', 'broken.mm', 'c.json', 'd.opml', 'e.mm', 'empty.canvas'])
+  assert.deepEqual(names, ['a.mm', 'b.canvas', 'broken.mm', 'd.opml', 'e.mm', 'empty.canvas', 'f.xmind', 'g.itmz'])
+  assert.ok(!names.includes('c.json'), '普通 JSON 不属于脑图文件')
   assert.ok(!names.includes('skip.md'))
   assert.ok(!names.includes('.hidden.mm'))
   assert.ok(!names.includes('ignored.mm'))
   const formats = new Set(scanned.files.map(file => file.format))
-  assert.deepEqual([...formats].sort(), ['freemind', 'json', 'json-canvas', 'opml'])
+  assert.deepEqual([...formats].sort(), ['freemind', 'ithoughts', 'json-canvas', 'opml', 'xmind'])
   assert.equal(scanned.truncated, false)
   assert.equal(scanned.roots.length, 1)
   assert.equal(scanned.roots[0].path, scanDir)
   assert.equal(scanned.roots[0].exists, true)
   assert.ok(scanned.supported.some(item => item.ext === '.mm' && item.format === 'freemind'))
+  assert.ok(scanned.supported.some(item => item.ext === '.xmind' && item.format === 'xmind'))
+  assert.ok(scanned.supported.some(item => item.ext === '.itmz' && item.format === 'ithoughts'))
   const entry = scanned.files.find(file => file.name === 'a.mm')
   assert.equal(entry.managed, false)
   assert.equal(entry.docId, null)
@@ -189,7 +204,7 @@ test('导入生命线：新建 → 纳管 → 文件更新 stale → 再导入�
   assert.equal(state.activeId, third.docId)
 })
 
-test('其他格式导入：Canvas 保留坐标，OPML 读出标题，空文件报错', async () => {
+test('其他格式导入：Canvas 保留坐标，OPML 读出标题，XMind/iThoughts 可导入，空文件报错', async () => {
   const { library } = makeLibrary('formats')
   const store = makeStore('formats')
   const canvasImport = await library.importFile(store, files.canvas)
@@ -208,14 +223,20 @@ test('其他格式导入：Canvas 保留坐标，OPML 读出标题，空文件�
   assert.equal(opmlImport.imported, 2)
   state = await store.read()
   assert.equal(state.activeId, opmlImport.docId)
-  const jsonImport = await library.importFile(store, files.json)
-  assert.equal(jsonImport.format, 'json')
-  assert.equal(jsonImport.title, '选题')
+  const xmindImport = await library.importFile(store, files.xmind)
+  assert.equal(xmindImport.format, 'xmind')
+  assert.equal(xmindImport.title, 'XMind 根')
+  assert.equal(xmindImport.imported, 3)
+  const itmzImport = await library.importFile(store, files.itmz)
+  assert.equal(itmzImport.format, 'ithoughts')
+  assert.equal(itmzImport.title, 'iThoughts 根')
+  assert.equal(itmzImport.imported, 2)
+  await assert.rejects(() => library.importFile(store, files.json), error => error.status === 400 && error.code === 'unsupported-format')
   await assert.rejects(() => library.importFile(store, files.empty), error => error.status === 400 && error.code === 'parse-failed')
   await assert.rejects(() => library.importFile(store, files.broken), error => error.status === 400 && error.code === 'parse-failed')
   // 失败不应写入新文档
   state = await store.read()
-  assert.equal(state.docs.length, 3)
+  assert.equal(state.docs.length, 4)
 })
 
 test('越界、缺失、不支持的类型和目录路径都被拒绝', async () => {

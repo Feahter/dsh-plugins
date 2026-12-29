@@ -1,12 +1,14 @@
-// 本地脑图文件解析：.canvas / .mm / .opml / .json 四种导入格式。
+// 本地脑图文件解析：.canvas / .mm / .opml / .xmind / .itmz 五种导入格式。
 // 纯函数、零第三方依赖，宿主（扫描/导入）和单元测试共用这一份。
 import { importJsonCanvas, estimateHeight } from './export.js'
+import { openZip } from './zip.js'
 
 export const IMPORT_FORMATS = [
   { ext: '.canvas', format: 'json-canvas', label: 'JSON Canvas' },
   { ext: '.mm', format: 'freemind', label: 'FreeMind' },
   { ext: '.opml', format: 'opml', label: 'OPML' },
-  { ext: '.json', format: 'json', label: 'JSON' },
+  { ext: '.xmind', format: 'xmind', label: 'XMind' },
+  { ext: '.itmz', format: 'ithoughts', label: 'iThoughts' },
 ]
 
 export const MAX_IMPORT_NODES = 5000
@@ -103,12 +105,15 @@ function scanTags(text, wanted) {
   return tokens
 }
 
-/** 把 XML 脑图（FreeMind / OPML）的嵌套 outline 变成扁平节点。 */
+/** 把 XML 脑图（FreeMind / OPML / iThoughts）的嵌套主题变成扁平节点。 */
 function parseOutlineXml(text, ext, context) {
-  const tag = ext === '.mm' ? 'node' : 'outline'
+  const isItmz = ext === '.itmz'
+  const tag = isItmz ? 'topic' : ext === '.mm' ? 'node' : 'outline'
+  const format = isItmz ? 'ithoughts' : ext === '.mm' ? 'freemind' : 'opml'
+  const label = isItmz ? 'iThoughts' : ext === '.mm' ? 'FreeMind' : 'OPML'
   const tokens = scanTags(text, tag)
   if (tokens.length === 0) {
-    throw new Error(ext === '.mm' ? '不是 FreeMind 脑图：没有找到 <node> 元素' : '不是 OPML 脑图：没有找到 <outline> 元素')
+    throw new Error('不是 ' + label + ' 脑图：没有找到 <' + tag + '> 元素')
   }
   const nodes = []
   const stack = []
@@ -136,7 +141,7 @@ function parseOutlineXml(text, ext, context) {
       x: 0,
       y: 0,
       tone,
-      source: { kind: 'file', path: context.sourcePath ?? null, format: ext === '.mm' ? 'freemind' : 'opml' },
+      source: { kind: 'file', path: context.sourcePath ?? null, format },
       createdAt: context.now,
     })
     if (!token.self) stack.push(id)
@@ -153,7 +158,7 @@ function parseOutlineXml(text, ext, context) {
     if (roots.length === 1 && roots[0].text) title = roots[0].text
   }
   return {
-    format: ext === '.mm' ? 'freemind' : 'opml',
+    format,
     title: title || baseName(context.filename),
     nodes,
     positions: false,
@@ -331,9 +336,160 @@ function parseJsonFile(raw, context) {
   }
 }
 
+function xmindNode(topic, parentId, tone, context, nodes) {
+  const id = 'n' + (nodes.length + 1)
+  const title = typeof topic?.title === 'string' ? topic.title.trim() : ''
+  nodes.push({
+    id,
+    text: title || '（未命名）',
+    parentId,
+    x: 0,
+    y: 0,
+    tone,
+    source: { kind: 'file', path: context.sourcePath ?? null, format: 'xmind' },
+    createdAt: context.now,
+  })
+  return { id, title }
+}
+
+function parseXmindJson(raw, context) {
+  const sheets = Array.isArray(raw) ? raw : [raw]
+  const nodes = []
+  let rootCount = 0
+  let truncated = false
+  let title = ''
+  for (const sheet of sheets) {
+    const root = sheet && typeof sheet === 'object' ? sheet.rootTopic : null
+    if (!root || typeof root !== 'object') continue
+    const tone = TONES[rootCount % TONES.length]
+    rootCount += 1
+    const stack = [{ topic: root, parentId: null, tone }]
+    while (stack.length > 0) {
+      if (nodes.length >= MAX_IMPORT_NODES) { truncated = true; break }
+      const item = stack.pop()
+      const made = xmindNode(item.topic, item.parentId, item.tone, context, nodes)
+      if (!title && item.parentId === null && made.title) title = made.title
+      const children = item.topic.children
+      if (!children || typeof children !== 'object') continue
+      for (const key of Object.keys(children)) {
+        const list = children[key]
+        if (!Array.isArray(list)) continue
+        for (let index = list.length - 1; index >= 0; index -= 1) {
+          const child = list[index]
+          if (child && typeof child === 'object') stack.push({ topic: child, parentId: made.id, tone: item.tone })
+        }
+      }
+    }
+    if (truncated) break
+  }
+  if (nodes.length === 0) throw new Error('不是 XMind 脑图：没有找到主题节点')
+  return {
+    format: 'xmind',
+    title: title || baseName(context.filename),
+    nodes,
+    positions: false,
+    skipped: 0,
+    warnings: truncated ? ['节点超过 ' + MAX_IMPORT_NODES + ' 个，后面的已忽略'] : [],
+  }
+}
+
+/** XMind 旧版 content.xml：<topic> 下用 <title> 文本给出主题名。 */
+function parseXmindXml(text, context) {
+  const nodes = []
+  const stack = []
+  let rootCount = 0
+  let truncated = false
+  let title = ''
+  const pattern = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>|<(\/?)\s*([A-Za-z_][\w:.-]*)([^>]*)>/gi
+  let match
+  while ((match = pattern.exec(text))) {
+    if (match[1] !== undefined) {
+      const current = stack[stack.length - 1]
+      if (!current || current.hasTitle) continue
+      const value = decodeXml(match[1].replace(/<[^>]*>/g, '')).trim()
+      current.node.text = value || '（未命名）'
+      current.hasTitle = true
+      if (!title && current.node.parentId === null && value) title = value
+      continue
+    }
+    if (match[3].toLowerCase() !== 'topic') continue
+    if (match[2] === '/') {
+      stack.pop()
+      continue
+    }
+    if (nodes.length >= MAX_IMPORT_NODES) { truncated = true; break }
+    const attrs = match[4] ?? ''
+    const selfClosing = /\/\s*$/.test(attrs)
+    const parent = stack.length > 0 ? stack[stack.length - 1] : null
+    const tone = parent ? parent.node.tone : TONES[rootCount++ % TONES.length]
+    const id = 'n' + (nodes.length + 1)
+    const node = {
+      id,
+      text: '（未命名）',
+      parentId: parent ? parent.node.id : null,
+      x: 0,
+      y: 0,
+      tone,
+      source: { kind: 'file', path: context.sourcePath ?? null, format: 'xmind' },
+      createdAt: context.now,
+    }
+    nodes.push(node)
+    if (!selfClosing) stack.push({ node, hasTitle: false })
+  }
+  if (nodes.length === 0) throw new Error('不是 XMind 脑图：没有找到 <topic> 元素')
+  return {
+    format: 'xmind',
+    title: title || baseName(context.filename),
+    nodes,
+    positions: false,
+    skipped: 0,
+    warnings: truncated ? ['节点超过 ' + MAX_IMPORT_NODES + ' 个，后面的已忽略'] : [],
+  }
+}
+
+function findZipEntry(zip, wanted) {
+  const names = zip.names()
+  const lower = wanted.toLowerCase()
+  return names.find(name => name.toLowerCase() === lower)
+    ?? names.find(name => name.toLowerCase().endsWith('/' + lower))
+    ?? null
+}
+
+function openMindMapZip(buffer, label) {
+  try {
+    return openZip(buffer)
+  } catch (error) {
+    throw new Error('不是 ' + label + ' 脑图：' + error.message)
+  }
+}
+
+function parseXmindBuffer(buffer, context) {
+  const zip = openMindMapZip(buffer, 'XMind')
+  const jsonEntry = findZipEntry(zip, 'content.json')
+  if (jsonEntry) {
+    let raw
+    try { raw = JSON.parse(zip.read(jsonEntry).toString('utf8')) } catch (error) {
+      throw new Error('不是合法 XMind JSON：' + error.message)
+    }
+    return parseXmindJson(raw, context)
+  }
+  const xmlEntry = findZipEntry(zip, 'content.xml')
+  if (!xmlEntry) throw new Error('不是 XMind 脑图：压缩包里没有 content.json 或 content.xml')
+  const xml = zip.read(xmlEntry).toString('utf8').replace(/^\uFEFF/, '')
+  return parseXmindXml(xml, context)
+}
+
+function parseIthoughtsBuffer(buffer, context) {
+  const zip = openMindMapZip(buffer, 'iThoughts')
+  const entry = findZipEntry(zip, 'mapdata.xml')
+  if (!entry) throw new Error('不是 iThoughts 脑图：压缩包里没有 mapdata.xml')
+  const xml = zip.read(entry).toString('utf8').replace(/^\uFEFF/, '')
+  return parseOutlineXml(xml, '.itmz', context)
+}
+
 /**
  * 解析一份本地脑图文件。
- * @param {string} text - 文件内容（UTF-8）。
+ * @param {string | Buffer} text - 文件内容（文本或原始字节，ZIP 容器传 Buffer）。
  * @param {string} ext - 扩展名，如 ".canvas"。
  * @param {{filename?: string, sourcePath?: string, now?: string}} [options]
  */
@@ -344,7 +500,8 @@ export function parseMindMapFile(text, ext, options = {}) {
     filename: options.filename ?? ('mindmap' + normalizedExt),
     sourcePath: options.sourcePath ?? null,
   }
-  const content = String(text ?? '').replace(/^\uFEFF/, '')
+  const buffer = Buffer.isBuffer(text) ? text : Buffer.from(String(text ?? ''), 'utf8')
+  const content = buffer.toString('utf8').replace(/^\uFEFF/, '')
   switch (normalizedExt) {
     case '.canvas': {
       let raw
@@ -360,6 +517,16 @@ export function parseMindMapFile(text, ext, options = {}) {
     case '.mm':
     case '.opml': {
       const parsed = parseOutlineXml(content, normalizedExt, context)
+      layoutTreeNodes(parsed.nodes)
+      return parsed
+    }
+    case '.itmz': {
+      const parsed = parseIthoughtsBuffer(buffer, context)
+      layoutTreeNodes(parsed.nodes)
+      return parsed
+    }
+    case '.xmind': {
+      const parsed = parseXmindBuffer(buffer, context)
       layoutTreeNodes(parsed.nodes)
       return parsed
     }

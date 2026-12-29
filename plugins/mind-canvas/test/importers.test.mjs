@@ -1,8 +1,9 @@
-// 本地脑图文件解析：四种格式的往返、容错与脏数据清洗。
+// 本地脑图文件解析：各格式的往返、容错与脏数据清洗。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { toFreeMind, toOpml, toJson, toJsonCanvas } from '../src/export.js'
 import { formatForPath, decodeXml, layoutTreeNodes, parseMindMapFile } from '../src/importers.js'
+import { makeZip } from './zip-fixture.mjs'
 
 function sampleDoc() {
   return {
@@ -30,7 +31,9 @@ test('formatForPath 大小写不敏感，不支持的扩展名返回 null', () =
   assert.equal(formatForPath('/a/B.MM').format, 'freemind')
   assert.equal(formatForPath('x.Canvas').format, 'json-canvas')
   assert.equal(formatForPath('x.OPML').format, 'opml')
-  assert.equal(formatForPath('x.json').format, 'json')
+  assert.equal(formatForPath('x.XMind').format, 'xmind')
+  assert.equal(formatForPath('x.itmz').format, 'ithoughts')
+  assert.equal(formatForPath('x.json'), null, '普通 JSON 不再当脑图扫描')
   assert.equal(formatForPath('x.md'), null)
   assert.equal(formatForPath('README'), null)
   assert.equal(formatForPath(''), null)
@@ -93,6 +96,54 @@ test('JSON 单文档往返：标题、布局、坐标和来源保留', () => {
   assert.equal(map.get('子二').tone, 'c')
   assert.ok(parsed.positions)
   assert.ok(parsed.nodes.every(node => node.source.kind === 'file' && node.source.format === 'json'))
+})
+
+test('XMind：content.json 与旧版 content.xml 都能导入成树', () => {
+  const modern = makeZip({
+    'content.json': JSON.stringify([{
+      class: 'sheet',
+      rootTopic: {
+        id: 'r', title: '现代 XMind',
+        children: { attached: [{ id: 'a', title: '子', children: { attached: [{ id: 'b', title: '孙' }] } }] },
+      },
+    }]),
+    'content.xml': '<xmap-content><sheet><topic id="ignored"><title>旧版</title></topic></sheet></xmap-content>',
+  })
+  const parsed = parseMindMapFile(modern, '.xmind', { filename: 'modern.xmind', sourcePath: '/tmp/modern.xmind' })
+  assert.equal(parsed.format, 'xmind')
+  assert.equal(parsed.title, '现代 XMind')
+  assert.equal(parsed.nodes.length, 3)
+  const map = byText(parsed)
+  assert.equal(map.get('子').parentId, map.get('现代 XMind').id)
+  assert.equal(map.get('孙').parentId, map.get('子').id)
+  assert.ok(parsed.nodes.every(node => node.source.format === 'xmind' && node.source.path === '/tmp/modern.xmind'))
+  assert.ok(parsed.nodes.every(node => Number.isFinite(node.x) && Number.isFinite(node.y)))
+
+  const legacy = makeZip({
+    'content.xml': '<?xml version="1.0"?><xmap-content><sheet><topic id="r"><title>旧版 XMind</title><children><topics type="attached"><topic id="a"><title>子 &amp; 一</title></topic><topic id="b"><title></title></topic></topics></children></topic></sheet></xmap-content>',
+  })
+  const old = parseMindMapFile(legacy, '.xmind', { filename: 'old.xmind' })
+  assert.equal(old.title, '旧版 XMind')
+  assert.deepEqual(old.nodes.map(node => node.text), ['旧版 XMind', '子 & 一', '（未命名）'])
+  assert.equal(old.nodes[1].parentId, old.nodes[0].id)
+  assert.throws(() => parseMindMapFile(makeZip({ other: 'x' }), '.xmind'), /content\.json 或 content\.xml/)
+  assert.throws(() => parseMindMapFile(Buffer.from('not a zip'), '.xmind'), /不是 XMind 脑图/)
+})
+
+test('iThoughts：mapdata.xml 的 topic 嵌套与实体解码', () => {
+  const zip = makeZip({
+    'mapdata.xml': '<iThoughts version="4.0"><topics><topic uuid="r" text="身心 &amp; 五行"><topic uuid="a" text="子一"><topic uuid="b" text="孙"/></topic></topic></topics></iThoughts>',
+  })
+  const parsed = parseMindMapFile(zip, '.itmz', { filename: '五行.itmz', sourcePath: '/tmp/五行.itmz' })
+  assert.equal(parsed.format, 'ithoughts')
+  assert.equal(parsed.title, '身心 & 五行')
+  assert.equal(parsed.nodes.length, 3)
+  const map = byText(parsed)
+  assert.equal(map.get('子一').parentId, map.get('身心 & 五行').id)
+  assert.equal(map.get('孙').parentId, map.get('子一').id)
+  assert.ok(parsed.nodes.every(node => node.source.format === 'ithoughts'))
+  assert.throws(() => parseMindMapFile(makeZip({ other: 'x' }), '.itmz'), /没有 mapdata\.xml/)
+  assert.throws(() => parseMindMapFile('<iThoughts></iThoughts>', '.itmz'), /不是 iThoughts 脑图/)
 })
 
 test('JSON 状态文件：取 activeId 指向的文档！', () => {

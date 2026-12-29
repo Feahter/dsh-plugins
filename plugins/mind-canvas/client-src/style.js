@@ -454,6 +454,8 @@ html[data-platform='darwin'] .mc-bar{
 .mc-file-ext[data-format="json-canvas"]{ color: var(--tone-a); }
 .mc-file-ext[data-format="freemind"]{ color: var(--tone-b); }
 .mc-file-ext[data-format="opml"]{ color: var(--tone-c); }
+.mc-file-ext[data-format="xmind"]{ color: var(--tone-d); }
+.mc-file-ext[data-format="ithoughts"]{ color: var(--tone-e); }
 .mc-file-ext[data-format="json"]{ color: var(--tone-f); }
 .mc-file-meta{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 10.5px; color: var(--ink3); }
 .mc-file-badge{

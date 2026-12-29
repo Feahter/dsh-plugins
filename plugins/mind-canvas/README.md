@@ -16,15 +16,15 @@ DeepSeek Harness 侧栏里的一个无限画布脑图。一句话起根，`Tab` 
 
 **主题：跟随宿主，或自己调。** 5 套预设（纸墨 / 深夜 / 森林 / 落日 / 靛蓝）+ 自定义 13 个颜色位。「跟随宿主」时一个颜色都不覆盖，完全继承应用明暗主题；14 组配色的对比度都过了 WCAG 4.5:1。
 
-**导出真的能进别的工具。** Markdown 大纲、OPML 2.0（XMind / MindNode / 幕布可导入）、FreeMind `.mm`、原始 JSON（带坐标，可再导回）、JSON Canvas 1.0 `.canvas`（Obsidian / Heptabase 通用；助手也能导入）、PNG 图片。
+**导出真的能进别的工具。** Markdown 大纲、OPML 2.0（XMind / MindNode / 幕布可导入）、FreeMind `.mm`、原始 JSON（带坐标，数据备份）、JSON Canvas 1.0 `.canvas`（Obsidian / Heptabase 通用；助手也能导入）、PNG 图片。
 
 **和自媒体工作台联动。** 「从灵感导入」只读 `~/.dsh/media-desk/state.json` 的标题级字段，把选中的灵感落成根节点；「AI 发散」用宿主当前默认模型给出 3–6 个具体子想法，没有可用模型时明确报错，不编数据。
 
 **导入本机脑图文件。** 顶栏「本地文件」打开文件抽屉：扫描常见目录，按格式/文件名筛选，一键导入画布；已导入的文件再次导入会更新原脑图，而不是越导越多。
 
-## 本地脑图文件（v0.5）
+## 本地脑图文件（v0.6）
 
-- **支持格式**：JSON Canvas `.canvas`、FreeMind `.mm`、OPML `.opml`、插件自己的 `.json`（单文档或整份 state）。
+- **支持格式**：JSON Canvas `.canvas`、FreeMind `.mm`、OPML `.opml`、XMind `.xmind`（`content.json` / 旧版 `content.xml`）、iThoughts `.itmz`。普通 `.json` 不算脑图，不参与扫描和本地导入。
 - **默认扫描范围**：`~/Documents`、`~/Desktop`、`~/Downloads`、iCloud Drive（只收真实存在的目录；macOS 外 iCloud 目录通常不存在）。扫描只读，跳过隐藏目录、`node_modules` 和 `Library` 等系统目录；最多 8 层、1000 个文件、3.5 秒预算（超限会提示，不静默漏）。
 - **自己加目录**：在抽屉的「扫描范围」里填路径（支持 `~`），也可以移除；默认目录和自定义目录都保存在 `$DSH_HOME/mind-canvas/library.json`。
 - **导入与更新**：导入上限 8MB / 5000 节点；同一个文件路径会认成同一张脑图，更新节点内容但保留你改过的标题、主题和布局。源文件改了之后，已纳管的文件会标出「文件有更新」，点「更新画布」即可同步；也可以「打开」已纳管的原脑图。

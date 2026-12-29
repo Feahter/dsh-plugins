@@ -1551,7 +1551,8 @@ const LOCAL_FILTERS = [
   { id: 'json-canvas', label: 'Canvas' },
   { id: 'freemind', label: 'FreeMind' },
   { id: 'opml', label: 'OPML' },
-  { id: 'json', label: 'JSON' },
+  { id: 'xmind', label: 'XMind' },
+  { id: 'ithoughts', label: 'iThoughts' },
 ]
 
 function LocalFilesDrawer(props) {
@@ -1684,7 +1685,7 @@ function LocalFilesDrawer(props) {
         ? h('div', { className: 'mc-drawer-empty' },
           h('span', { className: 'mc-drawer-empty-icon', 'aria-hidden': true }, icons.folder),
           h('b', null, roots.length === 0 ? t('localNoRoots') : t('localNoFiles')),
-          h('p', null, roots.length === 0 ? t('localNoRootsHint') : format(t('localNoFilesHint'), { formats: '.canvas · .mm · .opml · .json' })))
+          h('p', null, roots.length === 0 ? t('localNoRootsHint') : format(t('localNoFilesHint'), { formats: '.canvas · .mm · .opml · .xmind · .itmz' })))
         : null,
       library && files.length > 0 && visible.length === 0
         ? h('div', { className: 'mc-drawer-empty' }, h('b', null, t('localNoMatch')))
