@@ -76,6 +76,17 @@ pnpm add link:<repo>/plugins/archive-rsi
 
 ## 「持续」是怎么做到的
 
+> 2026-12-28 起，本机（desktop profile）把「持续」从 Harness 启动改成了独立心跳：
+> `node scripts/rsi-heartbeat.mjs` 由 macOS LaunchAgent
+> `com.fuzhuo.dsh-rsi-heartbeat` 每 6 小时运行：sync → 到期则跑一轮 PDCA → 生成提案 → 重估已采纳提案，并把一行健康摘要写进
+> `<root>/heartbeat.json`。插件在 cordis 里配成 `exposeTools: false` + `autoRunEveryDays: 0`，只提供面板与 lessons 注入，不注册
+> 模型可见工具（不占 tool catalog）。`node scripts/rsi-heartbeat.mjs --health` 可随时查看一行状态。
+>
+> 心跳每轮还会跑固定验收集 v0.1（`scripts/rsi-evals.mjs`，10 项系统不变量：
+> smoke 测试、规则断链、心跳新鲜度、提案卫生、采纳标记、lessons 索引、LaunchAgent、
+> 插件解耦、错误分类等），结果写入 `<root>/evals/latest.json` 并计入 `heartbeat.json`。
+> 它只覆盖系统级不变量，不是 agent 任务级评测（20–30 个真实任务）——后者尚未实现。
+
 插件不能给自己排定时器（Harness 的 schedule 服务是会话提醒，插件不该占用一个会话），所以
 连续性锚在**进程生命周期**上：每次 Harness 启动 → 增量 sync → 如果上一次 run 已经超过
 `autoRunEveryDays`（默认 7 天）→ 后台跑一轮 Plan/Do/Check，并按 `autoPropose` 生成提案。
@@ -132,7 +143,7 @@ U+F900–U+FAFF）」、单条 ≤32 字符、每条会话合计 ≤24 个，仍
 单会话事实（`SessionFacts`）只做计数，不做判断：
 
 - `toolErrors`：`tool/result.message.isError === true`
-- `edits` / `checks`：写类工具调用（含真正落盘的 shell 重定向；`2>/dev/null` 这类不算）、
+- `edits` / `checks`：写类工具调用（write / edit / apply_patch，以及真正落盘的 shell 重定向；`2>/dev/null` 这类不算）、
   验证类命令（test/build/lint/`--check` …），以及 `afterLastEditChecks` —— **最后一次编辑之后是否还有验证动作**
 - `repeated`：同工具 + 同参数哈希在一次会话内重复 ≥2 次
 - `peakContextRatio`：`max(usage.inputTokens) / request/context.contextWindow`

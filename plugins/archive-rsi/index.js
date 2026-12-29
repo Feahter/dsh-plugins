@@ -64,6 +64,11 @@ export const DEFAULTS = {
   sessionsDir: '',
   protocolSection: true,
   lessonsSection: true,
+  // Register the model-facing tools (session_archive / rsi / rsi_apply). Set
+  // false to run the loop headlessly (see scripts/rsi-heartbeat.mjs) while
+  // keeping the panel and adopted-lessons prompt injection, without paying the
+  // tool-catalog cost for tools the model rarely calls.
+  exposeTools: true,
   syncOnBoot: true,
   maxTranscriptBytes: 262_144,
   days: 30,
@@ -131,6 +136,7 @@ export function readConfig(raw) {
   const booleanKeys = [
     'protocolSection',
     'lessonsSection',
+    'exposeTools',
     'syncOnBoot',
     'autoAdopt',
     'autoPropose',
@@ -407,7 +413,7 @@ function runCohort(args, config) {
  * Shared by `rsi` plan, `rsi` run and the boot-time auto run, so the
  * continuous loop and the on-demand loop can never drift apart.
  */
-async function runOnce({ store, config, args, execute, ensureReady }) {
+export async function runOnce({ store, config, args, execute, ensureReady }) {
   const store1 = ensureReady ? await ensureReady() : store;
   await store1.sync({ refresh: false });
   const now = Date.now();
@@ -478,7 +484,7 @@ async function runOnce({ store, config, args, execute, ensureReady }) {
  * @returns {Promise<{run: object, proposals: object[], created: number, reused: number,
  *   skipped: Array<{fingerprint: string, id: string, reason: string}>}>}
  */
-async function actOnRun({ store, run, config = DEFAULTS }) {
+export async function actOnRun({ store, run, config = DEFAULTS }) {
   const existingIds = Array.isArray(run.act && run.act.proposalIds) ? run.act.proposalIds : [];
   if (existingIds.length) {
     const resolved = [];
@@ -1371,8 +1377,10 @@ export function apply(ctx, rawConfig) {
       });
   }
 
-  for (const definition of buildTools({ store, config, paths, state, ensureReady })) {
-    ctx.effect(() => ctx.tools.register(definition));
+  if (config.exposeTools) {
+    for (const definition of buildTools({ store, config, paths, state, ensureReady })) {
+      ctx.effect(() => ctx.tools.register(definition));
+    }
   }
 
   if (config.protocolSection) {
@@ -1382,7 +1390,10 @@ export function apply(ctx, rawConfig) {
         order: Number.isFinite(ctx.systemPrompt.getSectionOrder('TOOL_SESSION_QUERY'))
           ? ctx.systemPrompt.getSectionOrder('TOOL_SESSION_QUERY') + 10
           : 2310,
-        text: () => [protocolText(), config.lessonsSection ? lessonsBlock(state.lessons) : ''].filter(Boolean).join('\n\n'),
+        text: () => [
+          config.exposeTools ? protocolText() : '',
+          config.lessonsSection ? lessonsBlock(state.lessons) : '',
+        ].filter(Boolean).join('\n\n'),
         interpolate: false,
       }),
     );

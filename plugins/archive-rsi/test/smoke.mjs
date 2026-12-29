@@ -24,6 +24,7 @@ import {
   scanZstdFrames,
 } from '../archive.js';
 import { cohortMetrics, median, percentile, planProposals } from '../alchemy.js';
+import { DEFAULTS, readConfig } from '../index.js';
 
 let pass = 0;
 let fail = 0;
@@ -99,6 +100,57 @@ await check('computeFacts: malformed events degrade instead of throwing', () => 
   });
   assert.equal(facts.counters.toolCalls, 1);
   assert.equal(facts.tools.find((row) => row.name === 'unknown').calls, 1);
+});
+
+await check('computeFacts: apply_patch counts as an edit', () => {
+  const facts = computeFacts({
+    header: HEADER,
+    events: [
+      { type: 'tool/call', seq: 1, time: 1_700_000_001_000, data: { name: 'apply_patch', callId: 'p1', arguments: '{}' } },
+    ],
+  });
+  assert.equal(facts.edits.count, 1);
+  assert.equal(facts.edits.byTool.apply_patch, 1);
+});
+
+await check('computeFacts: CODE_RUN_FAILED is split into sub-causes with a reason', () => {
+  const events = [
+    { type: 'tool/call', seq: 1, time: 1_700_000_001_000, data: { name: 'run_code', callId: 'r1', arguments: '{"code":"await tools.bash({})"}' } },
+    {
+      type: 'tool/result',
+      seq: 2,
+      time: 1_700_000_001_100,
+      data: {
+        message: {
+          toolCallId: 'r1',
+          isError: true,
+          content: [{ type: 'text', text: 'Error: code run failed (timeout): execution timed out during execution (120000ms)' }],
+        },
+        error: { name: 'CodeRunFailedError', code: 'CODE_RUN_FAILED' },
+      },
+    },
+    { type: 'tool/call', seq: 3, time: 1_700_000_001_200, data: { name: 'run_code', callId: 'r2', arguments: '{"code":"await tools.apply_patch({})"}' } },
+    {
+      type: 'tool/result',
+      seq: 4,
+      time: 1_700_000_001_300,
+      data: {
+        message: {
+          toolCallId: 'r2',
+          isError: true,
+          content: [{ type: 'text', text: 'Error: code run failed (exception): ToolCallError: Patch rejected before any change (1 problems): hunk mismatch' }],
+        },
+        error: { name: 'CodeRunFailedError', code: 'CODE_RUN_FAILED' },
+      },
+    },
+  ];
+  const facts = computeFacts({ header: HEADER, events });
+  const row = facts.tools.find((tool) => tool.name === 'run_code');
+  assert.equal(row.errorCodes['CODE_RUN_FAILED:TIMEOUT'], 1);
+  assert.equal(row.errorCodes['CODE_RUN_FAILED:PATCH_REJECTED'], 1);
+  assert.equal(facts.errorSamples.length, 2);
+  assert.match(facts.errorSamples[0].reason, /timed out/);
+  assert.match(facts.errorSamples[1].reason, /Patch rejected/);
 });
 
 await check('scanZstdFrames: a torn tail is reported, not thrown', () => {
@@ -190,6 +242,13 @@ await check('saveBaseline: concurrent writes do not lose entries', async () => {
   await Promise.all(Array.from({ length: 25 }, (_, index) => store.saveBaseline(`run-${index}`, { index })));
   const baselines = await store.readBaselines();
   assert.equal(Object.keys(baselines).length, 25);
+});
+
+await check('config: exposeTools defaults true and can be switched off for headless runs', async () => {
+  assert.equal(DEFAULTS.exposeTools, true);
+  assert.equal(readConfig({ exposeTools: false }).config.exposeTools, false);
+  assert.equal(readConfig({ exposeTools: 'no' }).config.exposeTools, true);
+  assert.ok(readConfig({ exposeTools: 'no' }).warnings.some((w) => w.includes('exposeTools')));
 });
 
 for (const base of tempRoots) await fs.rm(base, { recursive: true, force: true });

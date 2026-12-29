@@ -36,7 +36,9 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { zstdDecompressSync } from 'node:zlib';
 
-export const DEFAULT_EDIT_TOOLS = ['write', 'edit'];
+// apply_patch is the patch-based editor used by code-mode; counting only
+// write/edit made the verification-gap metric blind to most edits.
+export const DEFAULT_EDIT_TOOLS = ['write', 'edit', 'apply_patch'];
 export const DEFAULT_CHECK_TOOLS = ['bash', 'pwsh', 'bash_persistent'];
 
 const INDEX_VERSION = 1;
@@ -652,6 +654,39 @@ function resultIsError(data) {
 }
 
 /**
+ * Classify a CODE_RUN_FAILED wrapper into a stable sub-cause. The code-mode
+ * runtime reports every exception inside run_code under one code, which makes
+ * a 118-hit "systematic defect" finding mostly a taxonomy artefact. The tool
+ * result text still carries the real cause; keep it as a code suffix so R9
+ * splits into actionable buckets (timeout / patch / edit / browser / syntax ...).
+ */
+function classifyCodeRunFailure(text) {
+  const s = String(text || '');
+  const head = firstLine(s);
+  const match = head.match(/^Error: code run failed \(([^)]+)\):\s*(.*)$/i);
+  const kind = match ? match[1].toLowerCase() : '';
+  const rest = match ? match[2] : head;
+  if (kind === 'timeout' || /timed out/i.test(head)) return 'TIMEOUT';
+  if (/Patch rejected/i.test(s)) return 'PATCH_REJECTED';
+  if (/^ToolCallError:.*(old_string|matched \d+ times|cannot edit|cannot modify|not observed|stale)/i.test(rest)) return 'EDIT_FAILED';
+  if (/tabId is required|No tab with id/i.test(s)) return 'BROWSER_TAB';
+  if (/A page expression is required|Content Security Policy|is not a valid selector|querySelectorAll/i.test(s)) return 'BROWSER_SCRIPT';
+  if (/SyntaxError|Expression expected|Expected .* got|Expected a semicolon|Expected unicode escape|Unexpected token|Unexpected end of input/.test(s)) return 'SYNTAX';
+  if (/\bTypeError\b/.test(s)) return 'TYPE_ERROR';
+  if (/\bReferenceError\b/.test(s)) return 'REFERENCE_ERROR';
+  if (/^ToolCallError:/.test(rest)) return 'TOOL_CALL_FAILED';
+  if (/failed to fetch|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|network/i.test(s)) return 'NETWORK';
+  return 'EXCEPTION';
+}
+
+/** Human-readable failure reason: explicit reason, else the first result line. */
+function failureReason(error, message) {
+  const explicit = stringOr(error && error.reason, '');
+  if (explicit) return explicit;
+  return firstLine(messageText(message && message.content)).slice(0, 240);
+}
+
+/**
  * Compute the `SessionFacts` contract (DESIGN §3) for one decoded session.
  *
  * Pure: no I/O, no clock, no randomness. Percentiles and medians belong to
@@ -857,24 +892,27 @@ export function computeFacts({
         const call = callsById.get(callId);
         const contentBytes = jsonBytes(message.content);
         const failed = resultIsError(data);
+        const error = isObject(data.error) ? data.error : {};
+        const rawCode = stringOr(error.code, stringOr(error.name, ''));
+        const wrappedCodeRun = rawCode === 'CODE_RUN_FAILED' || error.name === 'CodeRunFailedError';
+        const code = wrappedCodeRun ? `${rawCode || 'CODE_RUN_FAILED'}:${classifyCodeRunFailure(messageText(message.content))}` : rawCode;
+        const reason = failed ? failureReason(error, message) : '';
         if (call) {
           const row = toolRow(call.name);
           row.resultBytes += contentBytes;
           if (failed) {
             row.errors += 1;
-            const error = isObject(data.error) ? data.error : {};
-            bumpCode(row, stringOr(error.code, stringOr(error.name, '')));
+            bumpCode(row, code);
           }
         }
         if (failed) {
           counters.toolErrors += 1;
-          const error = isObject(data.error) ? data.error : {};
           if (errorSamples.length < MAX_ERROR_SAMPLES) {
             errorSamples.push({
               seq,
               tool: call ? call.name : '',
-              code: stringOr(error.code, stringOr(error.name, '')),
-              reason: stringOr(error.reason, ''),
+              code,
+              reason,
               callPreview: call ? call.preview : '',
             });
           }
