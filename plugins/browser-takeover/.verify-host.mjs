@@ -71,8 +71,20 @@ const registered = new Map();
 const commands = [];
 const sections = [];
 const logs = [];
+let hostQuestionAnswer = undefined;
+let hostQuestionError = undefined;
+const askedQuestions = [];
 const ctx = {
-  get: () => undefined,
+  get: (name) => (name === 'userQuestions' ? {
+    ask: async (request) => {
+      askedQuestions.push(request);
+      if (hostQuestionError !== undefined) throw hostQuestionError;
+      if (hostQuestionAnswer === undefined) {
+        throw Object.assign(new Error('no user-questions answerer accepted the request'), { code: 'NO_PROVIDER' });
+      }
+      return hostQuestionAnswer;
+    },
+  } : undefined),
   logger: {
     info: (line) => logs.push({ level: 'info', line }),
     warn: (line) => logs.push({ level: 'warn', line }),
@@ -106,7 +118,7 @@ assert.equal(sections.length, 1, 'the setup system-prompt section must register'
 await new Promise((resolve) => setTimeout(resolve, 100));
 assert.equal(logs.length >= 1, true, 'load-time onboarding line must be logged');
 
-const call = (name, args) => registered.get(name).execute(args);
+const call = (name, args, exec) => registered.get(name).execute(args, exec);
 
 // 1. Not installed: no bridge.json yet, and it must not throw.
 const missing = await call('browser_status', {});
@@ -115,7 +127,7 @@ assert.equal(missing.reachable, false);
 assert.match(missing.hint, /bridge\.json/);
 assert.equal(missing.setup.stage, 'needs-host');
 
-// 1b. Setup guide is actionable and install refuses to write without confirmation.
+// 1b. Setup guide is actionable and install refuses to write without host-UI confirmation.
 const guide = await call('browser_setup', {});
 assert.equal(guide.stage, 'needs-host');
 assert.equal(guide.ready, false);
@@ -124,7 +136,18 @@ assert.match(guide.next, /安装本机桥接/);
 assert.match(guide.paths.extensionDir, /extension$/);
 const gated = await call('browser_setup', { action: 'install' });
 assert.equal(gated.needsConfirm, true);
-assert.equal(existsSync(join(home, 'app')), false, 'install must not write without confirm:true');
+assert.equal(existsSync(join(home, 'app')), false, 'install must not write without a host-UI confirmation');
+const gatedWithAgent = await call('browser_setup', { action: 'install' }, { agent: { id: 'a' }, signal: new AbortController().signal });
+assert.equal(gatedWithAgent.needsConfirm, true, 'a missing answerer fails closed');
+assert.equal(askedQuestions.length, 1, 'install with an agent asks the host question UI');
+assert.equal(existsSync(join(home, 'app')), false, 'a missing answerer must not write');
+const gatedByRejection = await (async () => {
+  hostQuestionAnswer = { answers: [{ id: 'browser-takeover-install', selected: ['取消'] }] };
+  return call('browser_setup', { action: 'install' }, { agent: { id: 'a' }, signal: new AbortController().signal });
+})();
+assert.equal(gatedByRejection.needsConfirm, true, 'a rejected confirmation must not install');
+assert.equal(existsSync(join(home, 'app')), false, 'a rejected confirmation must not write');
+hostQuestionAnswer = undefined;
 const verified = await call('browser_setup', { action: 'verify' });
 assert.equal(verified.ok, false);
 assert.equal(verified.checks.some((check) => check.id === 'live' && check.ok === false), true);
@@ -156,9 +179,14 @@ const commandVerify = await commands[0].handler({ rawInput: 'verify' });
 assert.equal(commandVerify.kind, 'error', 'verify must not claim success without the host install');
 assert.match(commandVerify.text, /安装|install|missing|未通过/);
 const commandInstall = await commands[0].handler({ rawInput: 'install' });
-assert.equal(commandInstall.kind, 'success');
-assert.match(commandInstall.text, /--yes/, 'install must require --yes in the command too');
-assert.equal(existsSync(join(home, 'app')), false, 'command install without --yes must not write');
+assert.equal(commandInstall.kind, 'error', 'command install without a host agent must not install');
+assert.match(commandInstall.text, /宿主界面/);
+assert.equal(existsSync(join(home, 'app')), false, 'command install without host-UI confirmation must not write');
+hostQuestionAnswer = { answers: [{ id: 'browser-takeover-install', selected: ['确认安装'] }] };
+const commandInstallConfirmed = await commands[0].handler({ rawInput: 'install', agent: { id: 'a' }, signal: new AbortController().signal });
+assert.equal(commandInstallConfirmed.kind, 'success', 'confirmed command install succeeds');
+assert.equal(existsSync(join(home, 'app')), true, 'confirmed command install writes the host');
+hostQuestionAnswer = undefined;
 
 // 4. A real batch: workspace + tab + snapshot, console captured.
 const batch = await call('browser_run', {

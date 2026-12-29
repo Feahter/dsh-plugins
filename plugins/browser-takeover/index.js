@@ -39,6 +39,79 @@ function clipped(value) {
   return { truncated: true, chars: text.length, value: text.slice(0, MAX_RESULT_CHARS) + '\n…[truncated at ' + MAX_RESULT_CHARS + ' chars]' };
 }
 
+const INSTALL_CONFIRM_ID = 'browser-takeover-install';
+const INSTALL_CONFIRM_LABEL = '确认安装';
+const INSTALL_CANCEL_LABEL = '取消';
+
+/**
+ * Ask the user to confirm the host installation in the host UI. The model
+ * cannot answer this prompt: only a real answer from the host's question UI
+ * counts as consent, and any missing channel fails closed.
+ * @param {any} ctx Host context (uses ctx.get('userQuestions')).
+ * @param {{ agent?: any, signal?: AbortSignal }} [execution]
+ */
+async function requestInstallConfirmation(ctx, { agent, signal } = {}) {
+  const questions = typeof ctx.get === 'function' ? ctx.get('userQuestions') : undefined;
+  if (agent === undefined || questions === undefined || questions === null || typeof questions.ask !== 'function') {
+    return {
+      ok: false,
+      code: 'needs-host-confirm',
+      reason: '安装需要由用户在宿主界面确认；当前没有可用的宿主确认界面。',
+    };
+  }
+  const detail = '写入 ~/.dsh/browser-takeover/app 并注册 Chrome Native Messaging 宿主 com.feahter.browser_takeover（可逆；node install.mjs --check 可复核）。';
+  try {
+    const result = await questions.ask({
+      questions: [{
+        id: INSTALL_CONFIRM_ID,
+        header: '安装 Browser Takeover 本机宿主',
+        question: '允许安装 Browser Takeover 本机宿主并注册 Chrome Native Messaging 宿主吗？',
+        detail,
+        options: [
+          { label: INSTALL_CONFIRM_LABEL, description: '复制宿主到 ~/.dsh/browser-takeover/app 并写入 Chrome 注册项' },
+          { label: INSTALL_CANCEL_LABEL, description: '不写入任何文件' },
+        ],
+        intent: {
+          kind: 'approval',
+          approve: INSTALL_CONFIRM_LABEL,
+          reject: INSTALL_CANCEL_LABEL,
+          display: {
+            question: {
+              en: 'Allow installing the Browser Takeover host and registering it with Chrome?',
+              zh: '允许安装 Browser Takeover 本机宿主并注册 Chrome Native Messaging 宿主吗？',
+            },
+            detail: {
+              en: 'Writes ~/.dsh/browser-takeover/app and registers com.feahter.browser_takeover with Chrome (reversible; verify with node install.mjs --check).',
+              zh: detail,
+            },
+            approve: { en: 'Allow install', zh: INSTALL_CONFIRM_LABEL },
+          },
+        },
+      }],
+      agent,
+      ...(signal === undefined ? {} : { signal }),
+    });
+    const answer = Array.isArray(result?.answers) ? result.answers[0] : undefined;
+    const approved = answer?.id === INSTALL_CONFIRM_ID
+      && Array.isArray(answer.selected)
+      && answer.selected.length === 1
+      && answer.selected[0] === INSTALL_CONFIRM_LABEL
+      && !(typeof answer.custom === 'string' && answer.custom.trim() !== '');
+    return approved
+      ? { ok: true }
+      : { ok: false, code: 'rejected', reason: '用户未在宿主界面确认安装，未执行安装。' };
+  } catch (error) {
+    if (error?.code === 'ASK_CANCELLED') {
+      return { ok: false, code: 'rejected', reason: '用户取消了宿主界面安装确认，未执行安装。' };
+    }
+    return {
+      ok: false,
+      code: 'needs-host-confirm',
+      reason: '宿主界面确认未完成，未执行安装：' + String(error?.message || error),
+    };
+  }
+}
+
 const HELPERS = 'enterWorkspace, switchWorkspace, keepWorkspace, complete, listWorkspaces, listTabs, openTab, selectTab, closeTab, moveTabsToWorkspace, pinTab, unpinTab, unloadTabs, navigate, back, forward, reload, waitForLoad, pageInfo, observe, viewportSnapshot, readerArticle, click, hover, fill, press, type, scroll, evalInPage, waitFor, screenshot, detach, status, health, clientId, sleep';
 
 async function setupSummary(ready) {
@@ -122,7 +195,7 @@ const SETUP_PROMPT = [
   '## Browser Takeover 初始化（串连三件套）',
   'Browser Takeover 需要三样东西同时就位才可用：本机 Native 宿主（app/ + Chrome 注册项）、Chrome 里的扩展、DSH 插件。只有 browser_status/setup.stage 为 connected 才算接通。',
   '- 用户第一次要用浏览器能力、或浏览器工具报错时，先看 browser_status 的 setup.stage；未 connected 就调用 browser_setup({action:"guide"})，按返回的 steps 顺序推进，一次只做一步。',
-  '- 第 1 步（本机宿主）可用 browser_setup({action:"install",confirm:true}) 完成；这会写本机文件与 Chrome 注册项，必须先拿到用户明确同意，未确认时不要传 confirm。',
+  '- 第 1 步（本机宿主）调用 browser_setup({action:"install"}) 后会弹出宿主界面确认；只有用户本人在宿主界面点确认后才会写本机文件与 Chrome 注册项。模型不能代替用户确认，用户未确认时不要反复重试。',
   '- 第 2 步（加载扩展）只能由用户在 chrome://extensions → 开发者模式 → 加载已解压的扩展程序 完成；把 guide 返回的绝对路径原样告诉用户，不要代劳、不要声称已加载。',
   '- 每一步之后调用 browser_setup({action:"verify"}) 重新检测；ready=false 时不要声称浏览器可用，也不要伪造成功。',
   '- 用户可随时输入 /browser-setup（guide | install | verify）自己跑同一套步骤。',
@@ -184,25 +257,26 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register(defineTool(
     'browser_setup',
-    'First-run wiring guide for Browser Takeover: the DSH plugin, the local Native Messaging host and the Chrome extension must be connected before any browser action works. Actions: "guide" (default) returns stage-aware steps and the exact next action; "verify" runs read-only install + live bridge checks; "install" copies the host into ~/.dsh/browser-takeover/app and registers com.feahter.browser_takeover with Chrome — it writes local files and a Chrome registration, so it only runs with confirm:true after the user agrees. The Chrome extension itself can only be loaded by the user via chrome://extensions, so walk them through the printed path and re-verify after each step. Never claim the browser works while setup.ready is false.',
+    'First-run wiring guide for Browser Takeover: the DSH plugin, the local Native Messaging host and the Chrome extension must be connected before any browser action works. Actions: "guide" (default) returns stage-aware steps and the exact next action; "verify" runs read-only install + live bridge checks; "install" asks the user to confirm in the host UI, then copies the host into ~/.dsh/browser-takeover/app and registers com.feahter.browser_takeover with Chrome — it writes local files and a Chrome registration, so it runs only after that host-UI confirmation. The Chrome extension itself can only be loaded by the user via chrome://extensions, so walk them through the printed path and re-verify after each step. Never claim the browser works while setup.ready is false.',
     {
       type: 'object',
       properties: {
-        action: { type: 'string', enum: ['guide', 'install', 'verify'], description: 'guide (default) | install (needs confirm:true) | verify' },
-        confirm: { type: 'boolean', description: 'Required true for action=install: the user agreed to write the local host and Chrome registration.' },
+        action: { type: 'string', enum: ['guide', 'install', 'verify'], description: 'guide (default) | install (user confirms in the host UI) | verify' },
       },
       additionalProperties: false,
     },
-    async (args) => {
+    async (args, exec) => {
       const action = args?.action || 'guide';
       if (action === 'install') {
-        if (args?.confirm !== true) {
+        const confirmed = await requestInstallConfirmation(ctx, { agent: exec?.agent, signal: exec?.signal });
+        if (!confirmed.ok) {
           const setup = await detectSetup({ probe: false });
           return {
             ok: false,
             needsConfirm: true,
+            reason: confirmed.reason,
             plan: formatSetup(setup),
-            hint: '安装会写 ~/.dsh/browser-takeover/app 与 Chrome Native Messaging 注册项（可逆，node install.mjs --check 可复核）。先向用户确认，再调用 browser_setup({action:"install",confirm:true})。',
+            hint: confirmed.reason + ' 安装会在宿主界面请求用户确认，用户点确认后才会执行。',
           };
         }
         const installed = installHost({});
@@ -253,20 +327,15 @@ export function apply(ctx) {
   ctx.inject(['commands'], (commandCtx) => {
     commandCtx.effect(() => commandCtx.commands.register({
       name: 'browser-setup',
-      description: 'Browser Takeover 初始化引导：guide | install --yes | verify',
-      input: { hint: '[guide | install --yes | verify]' },
+      description: 'Browser Takeover 初始化引导：guide | install | verify（install 先在宿主界面确认）',
+      input: { hint: '[guide | install | verify]' },
       handler: async (invocation) => {
         const raw = String(invocation?.rawInput || '').trim();
         const sub = raw.split(/\s+/)[0] || 'guide';
         try {
           if (sub === 'install') {
-            if (!/(^|\s)--yes(\s|$)/.test(raw)) {
-              const setup = await detectSetup({ probe: true });
-              return {
-                kind: 'success',
-                text: formatSetup(setup) + '\n\n安装会写 ~/.dsh/browser-takeover/app 与 Chrome Native Messaging 注册项（可逆，node install.mjs --check 可复核）。确认后输入：/browser-setup install --yes',
-              };
-            }
+            const confirmed = await requestInstallConfirmation(ctx, { agent: invocation?.agent, signal: invocation?.signal });
+            if (!confirmed.ok) return { kind: 'error', text: confirmed.reason };
             installHost({});
             const setup = await detectSetup({ probe: true });
             return { kind: 'success', text: formatSetup(setup) };

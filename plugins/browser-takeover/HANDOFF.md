@@ -106,8 +106,8 @@ node scripts/check-manifest.mjs
 
 用户/agent 的三条入口（同一套状态机）：
 
-1. `/browser-setup`（guide | install --yes | verify）——用户自己敲；`install` 不带 `--yes` 只打印计划。
-2. `browser_setup({ action: "guide" | "verify" | "install", confirm? })`——agent 调；`install` 不带 `confirm:true` 只返回计划，不写任何文件。
+1. `/browser-setup`（guide | install | verify）——用户自己敲；`install` 会在宿主界面弹出确认，用户确认后才写文件。
+2. `browser_setup({ action: "guide" | "verify" | "install" })`——agent 调；`install` 会请求宿主界面确认，模型不能代替用户确认，未确认时不写任何文件。
 3. `browser_status` 每次都带 `setup: { stage, ready, next }`。
 
 四步：**装宿主**（browser_setup install，或 `node install.mjs`）→ **加载扩展**（chrome://extensions → 开发者模式 → 加载已解压 → 绝对路径由 guide 给出，只能手动）→ **打开 Chrome 连接**（扩展自动拉起宿主并写 bridge.json；若先加载扩展后装宿主，扩展按 0.5s→30s 退避重试）→ **验收**（`/browser-setup verify` 或 `browser_status` 的 `reachable:true`）。

@@ -29,8 +29,8 @@ function composeSetup({ install, root, home, live }) {
         ? '已安装：' + root
         : (install.issues && install.issues[0] && !/^missing /.test(install.issues[0].detail)
           ? '未完成：' + install.issues[0].detail
-          : '未安装本机桥接：运行 browser_setup({action:"install",confirm:true}) 或 node install.mjs'),
-      action: 'browser_setup({action:"install",confirm:true})',
+          : '未安装本机桥接：运行 browser_setup({action:"install"})（由用户在宿主界面确认）或 node install.mjs'),
+      action: 'browser_setup({action:"install"})',
     },
     {
       id: 'extension',
@@ -120,7 +120,7 @@ export function formatSetup(setup) {
       : '下一步：' + setup.next);
   }
   if (setup.ready && setup.install && setup.install.ok === false) {
-    lines.push('修复命令：browser_setup({action:"install",confirm:true}) 或 /browser-setup install --yes，然后重新 verify。');
+    lines.push('修复命令：browser_setup({action:"install"}) 或 /browser-setup install（由用户在宿主界面确认安装），然后重新 verify。');
   }
   return lines.join('\n');
 }

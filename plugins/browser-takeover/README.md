@@ -8,7 +8,7 @@ Drive your own logged-in Chrome from DeepSeek Harness: a background window, real
 
 The plugin owns the wiring guide: on load it self-checks the host install and logs the next step; type `/browser-setup` (or ask the agent to call `browser_setup`) for the full stage-aware guide. The agent is instructed to drive the four steps in order, and never to claim the browser works while `setup.ready` is false.
 
-1. **Host** — `/browser-setup install --yes` or `browser_setup({ action: "install", confirm: true })` (or `node plugins/browser-takeover/install.mjs`) copies the Native Messaging host to `~/.dsh/browser-takeover/app` and registers `com.feahter.browser_takeover` with Chrome (macOS, reversible).
+1. **Host** — `/browser-setup install` or `browser_setup({ action: "install" })` asks you to confirm in the host UI, then copies the Native Messaging host to `~/.dsh/browser-takeover/app` and registers `com.feahter.browser_takeover` with Chrome (macOS, reversible). The model cannot answer that confirmation; with no host-UI confirmation channel the install fails closed. `node plugins/browser-takeover/install.mjs` does the same from a terminal you control.
 2. **Extension** — `chrome://extensions` → Developer mode → **Load unpacked** → `plugins/browser-takeover/extension` (one time; unpacked extensions cannot be installed headlessly). The guide prints the absolute path.
 3. **Connect** — open Chrome; the extension starts the host and writes `bridge.json`. Re-run `/browser-setup` to confirm `stage: connected`.
 4. **Verify** — `/browser-setup verify` checks install bytes/modes plus the live bridge; `node plugins/browser-takeover/tools/verify-installed.mjs` additionally launches the Native host without Chrome (authenticated `/health`, large Unicode RPC, clean stdin EOF).
@@ -20,7 +20,7 @@ The plugin owns the wiring guide: on load it self-checks the host install and lo
 | `browser_status` | Self-diagnosis: bridge installed? host reachable? who owns the browser? which temporary workspaces exist. Never throws. |
 | `browser_run` | Runs one JavaScript batch against the page and returns the last expression plus `console.log` output. Put a whole flow in one script instead of calling step by step. |
 | `browser_handoff` | Locks control to the human for a login or CAPTCHA. Only a real click on the page capsule can unlock. |
-| `browser_setup` | First-run wiring: `guide` (default) shows the stage-aware steps, `verify` checks install + live bridge, `install` (requires `confirm: true`) writes the host and Chrome registration. |
+| `browser_setup` | First-run wiring: `guide` (default) shows the stage-aware steps, `verify` checks install + live bridge, `install` asks you to confirm in the host UI, then writes the host and Chrome registration. |
 
 Helpers inside `browser_run`: `enterWorkspace, switchWorkspace, keepWorkspace, complete, listWorkspaces, listTabs, openTab, selectTab, closeTab, moveTabsToWorkspace, pinTab, unpinTab, unloadTabs, navigate, back, forward, reload, waitForLoad, pageInfo, observe, viewportSnapshot, readerArticle, click, hover, fill, press, type, scroll, evalInPage, waitFor, screenshot, detach, status, health, clientId, sleep`.
 
